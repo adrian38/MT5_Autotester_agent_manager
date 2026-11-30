@@ -112,6 +112,16 @@ def fork_live_account_source(project: Path) -> str:
     return _fork_source(project, "live_account")
 
 
+def manager_snapshot_source() -> str:
+    """El sondeo del manager entero, la otra mitad de `fork_live_account_source`.
+
+    La tanda salió a `live_account_snapshot_batch` el 2026-11-30, y con ella
+    `self._honour_snapshot_stop()`: una guarda que leyera sólo
+    `live_account_snapshot` daría por perdido lo que sólo cambió de fichero.
+    """
+    return module_source("live_account_snapshot") + module_source("live_account_snapshot_batch")
+
+
 def fork_portfolio_source(project: Path) -> str:
     """Las reglas de portafolio del agente, `portfolio_save` y lo que salió de él."""
     return _fork_source(project, "portfolio")

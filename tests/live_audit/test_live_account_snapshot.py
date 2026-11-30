@@ -160,7 +160,9 @@ class SnapshotHarness(unittest.TestCase):
         self.controller._export_native_account_report = self._export
         self.controller._close_terminal_pids = lambda *_args: None
         self.controller._restore_tester_login = self._restore
+        self.controller.snapshot_retry_pause_seconds = 0.0
         self.failing: set[str] = set()
+        self.failing_once: set[str] = set()
         self.history_deals: tuple[object, ...] = ("un deal",)
 
     def _login(self, login, password, server, remember_for=None):
@@ -186,6 +188,9 @@ class SnapshotHarness(unittest.TestCase):
         self.read.append(str(login))
         if str(login) in self.failing:
             raise RuntimeError("MT5 no entregó el HTML nativo")
+        if str(login) in self.failing_once:
+            self.failing_once.discard(str(login))
+            raise RuntimeError("authorization failed (Invalid account)")
         Path(destination).parent.mkdir(parents=True, exist_ok=True)
         Path(destination).write_text("<html></html>", encoding="utf-8")
         return {
@@ -241,6 +246,24 @@ class SnapshotRunTests(SnapshotHarness):
         self.assertIn("HTML nativo", state["accounts"]["111@Axi-US50-Live"]["error"])
         self.assertEqual(state["accounts"]["222@RoboForex-ECN"]["status"], "completed")
         self.assertEqual(self.owner.resume_calls, 1)
+
+    def test_a_failed_account_is_read_again_after_the_others(self) -> None:
+        """Vantage, 18-30 de noviembre: 34933859 falló seis sondeos seguidos
+        de forma intermitente, y cada fallo costaba una semana de patrimonio."""
+        self.failing_once = {"111"}
+        self.controller.start_account_snapshot(payload())
+        state = self._wait()
+        self.assertEqual(self.read, ["111", "222", "111"])
+        row = state["accounts"]["111@Axi-US50-Live"]
+        self.assertEqual((row["status"], row["error"]), ("completed", None))
+        self.assertTrue(any("Segundo intento para 111" in line for line in state["log_lines"]))
+
+    def test_the_second_try_is_only_one_and_keeps_its_error(self) -> None:
+        self.failing = {"111"}
+        self.controller.start_account_snapshot(payload())
+        state = self._wait()
+        self.assertEqual(self.read, ["111", "222", "111"])
+        self.assertEqual(state["accounts"]["111@Axi-US50-Live"]["status"], "failed")
 
     def test_an_account_whose_history_never_arrived_is_not_published(self) -> None:
         """El 2026-11-09 el informe salió sin una sola fila y se publicó igual.
@@ -310,6 +333,7 @@ class SnapshotRunTests(SnapshotHarness):
         controller._export_native_account_report = self._export
         controller._close_terminal_pids = lambda *_args: None
         controller._restore_tester_login = self._restore
+        controller.snapshot_retry_pause_seconds = 0.0
         controller.start_account_snapshot(payload())
         self.controller = controller
         self._wait()

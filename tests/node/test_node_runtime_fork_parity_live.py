@@ -9,14 +9,14 @@ try:
         FORK_CANDIDATES, MANAGER_ROOT, NodeRuntimeForkParityBase,
         fork_live_account_source, fork_live_audit_source, fork_node_source,
         fork_node_tests, fork_node_tests_source,
-        domain_sources, manager_node_source, module_source,
+        domain_sources, manager_node_source, manager_snapshot_source, module_source,
     )
 except ImportError:
     from tests.node.node_runtime_parity_base import (
         FORK_CANDIDATES, MANAGER_ROOT, NodeRuntimeForkParityBase,
         fork_live_account_source, fork_live_audit_source, fork_node_source,
         fork_node_tests, fork_node_tests_source,
-        domain_sources, manager_node_source, module_source,
+        domain_sources, manager_node_source, manager_snapshot_source, module_source,
     )
 
 
@@ -286,7 +286,7 @@ class NodeRuntimeForkParityLiveTests(NodeRuntimeForkParityBase):
         audit_token = "_login, _server, connected = self._settled_account("
         snapshot_tokens = ("def _settled_connection", "if not _settled_connection(mt5, ")
         self.assertIn(audit_token, self._manager_auditor_source(), "El manager lo perdió.")
-        manager_snapshot = module_source("live_account_snapshot")
+        manager_snapshot = manager_snapshot_source()
         for token in snapshot_tokens:
             self.assertIn(token, manager_snapshot, f"El manager perdió `{token}`.")
 

@@ -14,12 +14,12 @@ from pathlib import Path
 try:
     from .node_runtime_parity_base import (
         MANAGER_ROOT, NodeRuntimeForkParityBase, fork_live_account_source,
-        fork_node_source, module_source,
+        fork_node_source, manager_snapshot_source, module_source,
     )
 except ImportError:
     from tests.node.node_runtime_parity_base import (
         MANAGER_ROOT, NodeRuntimeForkParityBase, fork_live_account_source,
-        fork_node_source, module_source,
+        fork_node_source, manager_snapshot_source, module_source,
     )
 
 
@@ -65,7 +65,7 @@ class AccountSnapshotForkParityTests(NodeRuntimeForkParityBase):
             "history_empty_after_sync",
             "mt5.history_deals_get(end - timedelta(days=DEFAULT_HISTORY_DAYS), end)",
         )
-        manager_snapshot = module_source("live_account_snapshot")
+        manager_snapshot = manager_snapshot_source()
         for token in tokens:
             self.assertIn(token, manager_snapshot, f"El manager perdió `{token}`.")
 
@@ -98,7 +98,7 @@ class AccountSnapshotForkParityTests(NodeRuntimeForkParityBase):
             "class SnapshotStopped",
             "except SnapshotStopped as exc:",
         )
-        manager_snapshot = module_source("live_account_snapshot")
+        manager_snapshot = manager_snapshot_source()
         for token in tokens:
             self.assertIn(token, manager_snapshot, f"El manager perdió `{token}`.")
         # Lo que la pantalla llama: la ruta del agente y la capacidad que la
@@ -127,3 +127,25 @@ class AccountSnapshotForkParityTests(NodeRuntimeForkParityBase):
                 )
 
         self._assert_on_every_fork(check, "detener el sondeo de cuentas")
+
+    def test_a_failed_account_is_read_again_on_every_fork(self) -> None:
+        # Vantage tiene una cuenta, 34933859, y falló seis sondeos entre el 18
+        # y el 30 de noviembre de forma intermitente; la cuenta siguiente de
+        # cada tanda entraba sin problema. Con un sondeo semanal, cada fallo
+        # era una semana de patrimonio. El segundo intento lo hace el agente.
+        tokens = ("def _read_snapshot_account", "Segundo intento para")
+        manager_snapshot = manager_snapshot_source()
+        for token in tokens:
+            self.assertIn(token, manager_snapshot, f"El manager perdió `{token}`.")
+
+        def check(project: Path, _source: str) -> None:
+            for token in tokens:
+                self._assert_present(
+                    fork_live_account_source(project), re.escape(token),
+                    f"{project}: el sondeo da por perdida la cuenta que falla a la "
+                    "primera. Portar mt5_manager/live_account/"
+                    "live_account_snapshot_batch.py y el `_AccountSnapshotMixin` "
+                    "que la hereda, y reiniciar el agente.",
+                )
+
+        self._assert_on_every_fork(check, "segundo intento del sondeo")

@@ -48,6 +48,7 @@ from pathlib import Path
 from typing import Any
 
 from ..common import load_json, save_json, utc_now
+from .live_account_snapshot_batch import _SnapshotBatchMixin
 
 RUNNING_SNAPSHOT_STATUSES = frozenset({
     "queued", "pausing", "extracting", "finalizing", "resuming",
@@ -238,8 +239,12 @@ def _confirmed_account(
     return info, actual_server
 
 
-class _AccountSnapshotMixin:
-    """Mezclado en `LiveAuditController`: comparte terminales y candado."""
+class _AccountSnapshotMixin(_SnapshotBatchMixin):
+    """Mezclado en `LiveAuditController`: comparte terminales y candado.
+
+    El recorrido de las cuentas, con el segundo intento de las que fallan,
+    vive en `live_account_snapshot_batch`.
+    """
 
     def _snapshot_path(self) -> Path:
         return self.runtime_dir / "account_snapshot.json"
@@ -523,32 +528,6 @@ class _AccountSnapshotMixin:
                 str(exc), error=str(exc),
             )
         self._finish_account_snapshot(request, snapshot_id, paused, status)
-
-    def _read_all_accounts(self, request: dict[str, Any], snapshot_id: str) -> None:
-        """Una cuenta tras otra. Un fallo se anota y no detiene la tanda."""
-        start, end = (
-            datetime.fromisoformat(str(self.account_snapshot["period_start"])),
-            datetime.fromisoformat(str(self.account_snapshot["period_end"])),
-        )
-        total = len(request["accounts"])
-        for index, account in enumerate(request["accounts"], start=1):
-            self._honour_snapshot_stop()
-            key = account["account_key"]
-            self._snapshot_update(
-                "extracting", f"Leyendo la cuenta {index} de {total}: {account['login']}.",
-                f"Entrando en {account['login']} ({account['server']})",
-            )
-            self._snapshot_account_update(key, status="extracting")
-            try:
-                self._snapshot_account_update(
-                    key, **self._read_account(request, account, snapshot_id, start, end)
-                )
-            except Exception as exc:
-                self._snapshot_account_update(key, status="failed", error=str(exc))
-                self._snapshot_update(
-                    "extracting", f"La cuenta {account['login']} no se pudo leer: {exc}",
-                    f"{account['login']}: {exc}",
-                )
 
     def _finish_account_snapshot(
         self, request: dict[str, Any], snapshot_id: str, paused: bool, status: str,
