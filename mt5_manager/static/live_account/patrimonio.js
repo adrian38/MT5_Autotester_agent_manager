@@ -994,9 +994,12 @@
   element('#refresh').addEventListener('click', () => load());
   // El panel común ve cuándo el manager termina de archivar una tanda. La
   // pantalla abierta se relee entonces sola: no obliga a pulsar «Actualizar»
-  // para ver el patrimonio que acaba de entrar.
+  // para ver el patrimonio que acaba de entrar. Escucha **su** archivo
+  // (`wealth_revision`), no el del sondeo diario: Patrimonio sólo lee
+  // `wealth_accounts`, y atada al diario no se repintaba nunca al acabar su
+  // propia relectura (2026-11-30).
   document.addEventListener(
-    'live-account-data-updated',
+    'live-account-wealth-updated',
     () => load('Actualizando patrimonio…', true),
   );
   // El detalle se escucha en el contenedor, no en cada banda: el SVG se

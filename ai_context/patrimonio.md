@@ -399,3 +399,19 @@ La fase del manager también puede ser más corta que esos dos segundos. Por eso
 el registro de la tanda conserva `manager_status=done` visible veinte segundos y
 la API lo publica como «TERMINADO» al 100 %: aunque el navegador no alcance el
 intervalo `RECOGIENDO`, sí ve inequívocamente que el manager archivó la tanda.
+
+## Patrimonio escucha su propia revisión (2026-11-30)
+
+Lo de arriba dejaba un hueco: Patrimonio se repintaba con
+`live-account-data-updated`, que dispara `account_revision`, y ésa sólo mira
+las tandas `__daily__`. La relectura del patrimonio archiva en
+`wealth_accounts` y nunca la movía, así que la pantalla abierta se quedaba
+quieta al acabar **su** proceso. Visto el 2026-11-30: relectura terminada a
+las 23:13 en AXI, RoboForex y Vantage, y la cabecera seguía en «Leído a las
+…» hasta recargar a mano.
+
+Ahora `/api/live-audit-activity` publica además `wealth_revision`
+(`live_account_ingest.wealth_revision`, las tandas `__wealth__`), el panel
+común emite `live-account-wealth-updated` cuando cambia y Patrimonio escucha
+sólo ése. No enciende la fila «Cuentas en real actualizadas»: el final de la
+relectura ya lo pinta la fila del manager.

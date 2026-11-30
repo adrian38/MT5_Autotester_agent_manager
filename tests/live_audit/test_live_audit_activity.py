@@ -229,6 +229,22 @@ class ActivityTests(unittest.TestCase):
         revision = self._snapshot({"11": {"status": "idle"}})["account_revision"]
         self.assertIn("daily-v7", revision)
 
+    def test_the_wealth_revision_changes_only_after_a_new_wealth_ingestion(self) -> None:
+        """Patrimonio tiene su propia revisión, que el diario no mueve."""
+        self.server = FakeServer(self.root, audit_state())
+        self.server.live_account_runs = LiveAuditRunState(self.root / "accounts.json")
+        self.assertEqual(self._snapshot({"11": {"status": "idle"}})["wealth_revision"], "")
+        self.server.live_account_runs.update(
+            LiveAuditRunState.key("n", "__daily__"), ingested="daily-v7",
+        )
+        self.assertEqual(self._snapshot({"11": {"status": "idle"}})["wealth_revision"], "")
+        self.server.live_account_runs.update(
+            LiveAuditRunState.key("n", "__wealth__"), ingested="wealth-v7",
+        )
+        revision = self._snapshot({"11": {"status": "idle"}})["wealth_revision"]
+        self.assertIn("wealth-v7", revision)
+        self.assertNotIn("daily-v7", revision)
+
     def _wealth(self, waiting: list[dict] = (), launched: list[dict] = ()):
         """La cita del patrimonio, sin tocar el registro de cuentas reales."""
         return mock.patch(

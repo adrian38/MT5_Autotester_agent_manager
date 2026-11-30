@@ -144,10 +144,24 @@ def manager_rows(server: Any) -> list[dict[str, Any]]:
 
 def account_revision(server: Any) -> str:
     """Versión del archivo diario; una relectura de Patrimonio no la cambia."""
+    return _archive_revision(server, DAILY_KEY)
+
+
+def wealth_revision(server: Any) -> str:
+    """Versión del archivo de Patrimonio; el sondeo diario no la cambia.
+
+    Sin ella, la pantalla de Patrimonio no se enteraba de que su relectura
+    había terminado: escuchaba `account_revision`, que sólo mira el diario
+    (visto el 2026-11-30, relectura acabada a las 23:13 y pantalla quieta).
+    """
+    return _archive_revision(server, WEALTH_KEY)
+
+
+def _archive_revision(server: Any, owner: str) -> str:
     runs = getattr(server, "live_account_runs", None)
     if runs is None:
         return ""
-    suffix = f"/{DAILY_KEY}"
+    suffix = f"/{owner}"
     return "|".join(sorted(
         f"{key}:{record.get('ingested')}"
         for key, record in runs.state().items()

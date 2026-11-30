@@ -222,6 +222,7 @@
 
   let current = [];
   let accountRevision;
+  let wealthRevision;
   let completionPending = false;
   let completionUntil = 0;
   let completionAt = '';
@@ -272,6 +273,17 @@
       }));
     }
     accountRevision = revision;
+    // Patrimonio archiva aparte y tiene su propia revisión. Su relectura no
+    // toca `account_revision`, así que sin este aviso la pantalla seguía
+    // enseñando lo de antes al terminar (2026-11-30). No enciende la fila de
+    // «Cuentas en real actualizadas»: su final ya lo pinta la fila del manager.
+    const wealth = String(state.wealth_revision || '');
+    if (wealthRevision !== undefined && wealth !== wealthRevision) {
+      document.dispatchEvent(new CustomEvent('live-account-wealth-updated', {
+        detail: {revision: wealth},
+      }));
+    }
+    wealthRevision = wealth;
   }
 
   // **Un solo botón, y para todo** (corrección del usuario, 2026-11-17). Un

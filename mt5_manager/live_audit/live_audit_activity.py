@@ -142,6 +142,7 @@ def snapshot(server: Any) -> dict[str, Any]:
         "account_snapshots": snapshots,
         "manager_account_processing": manager_rows,
         "account_revision": live_account_ingest.account_revision(server),
+        "wealth_revision": live_account_ingest.wealth_revision(server),
         "wealth_waiting": waiting,
         "recovery": pending,
         "issues": issues,

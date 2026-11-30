@@ -257,11 +257,17 @@ class ScreenTests(unittest.TestCase):
         self.assertIn("clearTimeout(timer)", self.monitor)
         self.assertNotIn("setTimeout(poll, delay)", self.monitor)
 
-    def test_patrimonio_refreshes_when_the_manager_archives_a_snapshot(self) -> None:
-        self.assertIn("live-account-data-updated", self.monitor)
-        self.assertIn(
-            "live-account-data-updated", static_source("patrimonio.js"),
-        )
+    def test_patrimonio_refreshes_when_the_manager_archives_its_reread(self) -> None:
+        """Patrimonio escucha su archivo, no el del sondeo diario.
+
+        El 2026-11-30 la relectura acabó a las 23:13 y la pantalla abierta no
+        se movió: estaba atada a `account_revision`, que sólo mira el diario.
+        """
+        self.assertIn("state.wealth_revision", self.monitor)
+        self.assertIn("live-account-wealth-updated", self.monitor)
+        patrimonio = static_source("patrimonio.js")
+        self.assertIn("'live-account-wealth-updated'", patrimonio)
+        self.assertNotIn("'live-account-data-updated'", patrimonio)
 
     def test_the_finished_batch_stays_visible_long_enough_to_be_read(self) -> None:
         """Desaparecer al terminar no permite distinguir final de fallo."""
