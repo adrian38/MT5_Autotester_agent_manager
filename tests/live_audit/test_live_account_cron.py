@@ -22,7 +22,7 @@ from mt5_manager.live_account import (
     live_account_alternate, live_account_dashboard, live_account_expectation,
     live_account_expectation_refresh, live_account_ingest,
     live_account_inventory, live_account_rates, live_account_report,
-    live_account_watch,
+    live_account_targets, live_account_watch,
 )
 from mt5_manager.live_account.live_account_archive import account_key
 
@@ -587,7 +587,7 @@ class WatchTests(unittest.TestCase):
         state = node_state()
         state["credential_state"]["audit-105"] = {"source_password_saved": False}
         server = FakeServer(Path(self.folder.name), state)
-        targets = live_account_watch.targets(server)
+        targets = live_account_targets.targets(server)
         self.assertEqual([row["login"] for row in targets["blocked"]], ["60082017"])
         self.assertEqual([row["login"] for row in targets["accounts"]], ["60082303"])
 

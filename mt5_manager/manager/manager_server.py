@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from ..live_account import (
-    live_account_ingest, live_account_schedule, live_account_watch,
+    live_account_ingest, live_account_schedule, live_account_targets, live_account_watch,
     live_account_wealth_watch,
 )
 from ..live_audit import live_audit_schedule, live_audit_watch
@@ -275,7 +275,7 @@ class ManagerServer(ThreadingHTTPServer):
             ).isoformat(),
             "timezone_warning": timezone_warning,
             "description": live_account_schedule.schedule_description(settings),
-            **live_account_watch.targets(self),
+            **live_account_targets.targets(self),
         }
 
     def update_live_account_scheduler(self, changes: dict[str, Any]) -> dict[str, Any]:
