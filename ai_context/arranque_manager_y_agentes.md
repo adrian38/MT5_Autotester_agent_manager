@@ -42,7 +42,20 @@ escucha ahí, no se abre otra ventana. La línea de comandos no sirve para esto:
 Queda un hueco: el nodo tarda unos segundos en escuchar después de abrir la
 ventana. Si se lanza el script dos veces seguidas, se pueden abrir dos copias.
 
-## Codificación
+## Dos trampas de PowerShell 5.1
 
-PowerShell 5.1 lee como ANSI un `.ps1` sin BOM y destroza los acentos de los
-mensajes. El fichero va en UTF-8 **con BOM** y CRLF.
+- Lee como ANSI un `.ps1` sin BOM y destroza los acentos de los mensajes. El
+  fichero va en UTF-8 **con BOM** y CRLF.
+- Compose escribe su progreso («Container … Running») en stderr. Con
+  `ErrorActionPreference = 'Stop'`, `& docker compose up -d 2>&1` convierte la
+  primera línea en un `NativeCommandError` que corta el script antes de abrir
+  ningún agente. Pasó en la primera ejecución real: el contenedor llegó a
+  arrancar y los agentes no. Esa llamada va con `Continue`, y lo que manda es
+  `$LASTEXITCODE`.
+
+## Instalado en este equipo
+
+El 2026-11-30 quedó el acceso directo
+`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\MT5 Autotester - manager y agentes.lnk`.
+Ese mismo día se corrigió la ruta de AXI en `.env`, `manager.json` y
+`config/axi-192.168.1.152.deploy.json`, todos ignorados por Git.

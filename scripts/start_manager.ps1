@@ -150,14 +150,20 @@ function Start-Manager([hashtable]$Env) {
         Write-Log "MANAGER NO ARRANCADO: Docker no respondió en $DockerTimeoutSeconds s."
         return $false
     }
+    # Compose escribe su progreso en stderr. En PowerShell 5.1, con
+    # ErrorActionPreference=Stop, `2>&1` convierte la primera línea en un error
+    # que corta el script: aquí se baja a Continue y manda el código de salida.
     Push-Location $RepoRoot
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     try {
         $output = & docker compose up -d 2>&1
         $code = $LASTEXITCODE
     } finally {
+        $ErrorActionPreference = $previous
         Pop-Location
     }
-    foreach ($line in $output) { Write-Log "  docker: $line" }
+    foreach ($line in $output) { Write-Log "  docker: $($line.ToString().Trim())" }
     if ($code -ne 0) {
         Write-Log "MANAGER NO ARRANCADO: docker compose up -d salió con código $code."
         return $false

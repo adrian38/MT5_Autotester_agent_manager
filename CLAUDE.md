@@ -59,7 +59,8 @@ viejas de `ai_context/`**, escritas en una máquina donde el manager colgaba de
 máquina** desde esos checkouts, no en otra PC.
 
 El acceso del asistente a `C:\Users\13199\Adrian\TRADING`, `F:\TRADING` y
-`G:\TRADING` está concedido en `~/.claude/settings.json`
+`G:\TRADING` está concedido en `~/.claude/settings.json` (falta
+`G:\TRADING_AXI`, donde vive AXI desde que `F:` desapareció)
 (`permissions.additionalDirectories`), no en el `settings.local.json` del
 repositorio: ése está trackeado y arrastraría estas rutas a los demás equipos.
 

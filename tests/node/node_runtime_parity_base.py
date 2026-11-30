@@ -118,6 +118,7 @@ def fork_portfolio_source(project: Path) -> str:
 
 
 FORK_CANDIDATES = IC_PROJECT_CANDIDATES + (
+    Path(r"G:\TRADING_AXI\MT5_Autotester_agent_AXI"),
     Path(r"F:\TRADING\MT5_Autotester_agent_AXI"),
     Path(r"G:\TRADING\MT5_Autotester_agent"),
     Path(r"I:\TRADING\MT5_Autotester_agent_Vantage"),
