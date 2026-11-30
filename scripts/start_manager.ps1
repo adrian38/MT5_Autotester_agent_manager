@@ -14,6 +14,9 @@
     Un agente cuyo nodo ya escucha en su puerto (el "port" de su
     manager_node.json) se da por arrancado y no se abre otra vez.
 
+    Al final espera a que cada nodo conteste /api/v1/status con su token
+    (hasta NodeTimeoutSeconds) y apunta cuál quedó respondiendo y cuál no.
+
 .PARAMETER DryRun
     Sólo dice lo que haría: no arranca Docker ni abre ningún agente.
 
@@ -33,7 +36,8 @@ param(
     [switch]$SkipManager,
     [switch]$InstallAtLogon,
     [switch]$UninstallAtLogon,
-    [int]$DockerTimeoutSeconds = 300
+    [int]$DockerTimeoutSeconds = 300,
+    [int]$NodeTimeoutSeconds = 600
 )
 
 $ErrorActionPreference = 'Stop'
@@ -104,11 +108,53 @@ function Test-PortListening([int]$Port) {
 }
 
 function Get-NodePort([string]$ProjectDir) {
-    $config = [IO.Path]::Combine($ProjectDir, 'manager_node.json')
-    if (-not (Test-Path $config)) { return $null }
-    $node = Get-Content -Path $config -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($node.port) { return [int]$node.port }
+    $node = Get-NodeConfig $ProjectDir
+    if ($node -and $node.port) { return [int]$node.port }
     return $null
+}
+
+function Get-NodeConfig([string]$ProjectDir) {
+    $config = [IO.Path]::Combine($ProjectDir, 'manager_node.json')
+    if (-not (Test-Path -LiteralPath $config)) { return $null }
+    return Get-Content -LiteralPath $config -Raw -Encoding UTF8 | ConvertFrom-Json
+}
+
+function Test-NodeAnswers($Node) {
+    # /health sólo dice que el proceso escucha; /status exige el token y
+    # recorre el estado del nodo, que es lo que usa el manager.
+    try {
+        $status = Invoke-RestMethod -Uri "http://127.0.0.1:$($Node.port)/api/v1/status" `
+            -Headers @{ Authorization = "Bearer $($Node.token)" } -TimeoutSec 15
+        return [bool]$status.node
+    } catch {
+        return $false
+    }
+}
+
+function Wait-Nodes([hashtable]$Env) {
+    # El nodo tarda en escuchar después de abrir la ventana (IC, unos 4 min
+    # el 2026-11-30), así que se espera a todos juntos y se dice cuál falta.
+    $pending = @{}
+    foreach ($agent in $Agents) {
+        $dir = $Env["$($agent.Key)_PROJECT_DIR"]
+        if (-not $dir) { continue }
+        $node = Get-NodeConfig $dir
+        if ($node -and $node.port) { $pending[$agent.Name] = $node }
+    }
+    $deadline = (Get-Date).AddSeconds($NodeTimeoutSeconds)
+    while ($pending.Count -and (Get-Date) -lt $deadline) {
+        foreach ($name in @($pending.Keys)) {
+            if (Test-NodeAnswers $pending[$name]) {
+                Write-Log "$($name): nodo respondiendo en $($pending[$name].port)."
+                $pending.Remove($name)
+            }
+        }
+        if ($pending.Count) { Start-Sleep -Seconds 5 }
+    }
+    foreach ($name in $pending.Keys) {
+        Write-Log "$($name): EL NODO NO RESPONDE en $($pending[$name].port) tras $NodeTimeoutSeconds s."
+    }
+    return ($pending.Count -eq 0)
 }
 
 function Test-DockerReady {
@@ -215,4 +261,6 @@ foreach ($agent in $Agents) {
         $ok = $false
     }
 }
+if (-not $DryRun) { $ok = (Wait-Nodes $envValues) -and $ok }
+Write-Log $(if ($ok) { '--- todo en marcha ---' } else { '--- terminado con fallos ---' })
 if ($ok) { exit 0 } else { exit 1 }

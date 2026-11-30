@@ -39,8 +39,22 @@ Por el puerto de su nodo: el `port` de `<proyecto>\manager_node.json`
 escucha ahí, no se abre otra ventana. La línea de comandos no sirve para esto:
 `py app_ui.py` no lleva la carpeta, así que no distingue a un agente de otro.
 
-Queda un hueco: el nodo tarda unos segundos en escuchar después de abrir la
-ventana. Si se lanza el script dos veces seguidas, se pueden abrir dos copias.
+Queda un hueco: el nodo tarda en escuchar después de abrir la ventana. IC
+tardó unos 4 minutos el 2026-11-30, y los demás menos de uno. Si se lanza el
+script dos veces dentro de ese margen, se pueden abrir dos copias.
+
+## Que escuche no es que funcione
+
+Abrir la ventana no basta, y `/api/v1/health` sólo dice que el proceso
+contesta. Al final, el script espera hasta `-NodeTimeoutSeconds` (600 por
+defecto) a que cada nodo responda `/api/v1/status` con el token de su
+`manager_node.json`. Apunta cuál quedó respondiendo y cuál no, y sale con código
+1 si falta alguno.
+
+Desde el contenedor, el `live-audit-scheduler` registra «No se pudo consultar
+el agente» mientras los nodos arrancan. Eso es normal durante esos minutos: sólo
+indica un problema si sigue saliendo después de que el script diga
+«todo en marcha».
 
 ## Dos trampas de PowerShell 5.1
 
