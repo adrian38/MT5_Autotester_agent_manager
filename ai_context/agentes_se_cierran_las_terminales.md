@@ -160,3 +160,29 @@ no deja que una vuelva a adelantar a la otra.
   intentos de `export_native_history_report`. Cuando hace falta relanzar, la
   línea del log lo dice («relanzada: su proceso ya no existía»), para que una
   captura recuperada no se lea igual que una normal.
+
+## La terminal restaurada se quedaba abierta tras cada sondeo (2026-11-30)
+
+El usuario vio abierta la terminal de RoboForex (`MT5_1`, `C:\Program
+Files\RoboForex MT5 Terminal`) después de la relectura del patrimonio. El
+Journal de su `data_dir` lo cuenta entero: hasta el 27-11 la reapertura final
+en la cuenta de restauración terminaba con `exit with code 0` tres segundos
+después; desde el 30-11 a las 10:52, en cinco sondeos seguidos, no.
+
+`_persist_terminal_account` decide si dejarla abierta con
+`leave_open = bool(existing)`, mirando si la instalación tiene procesos **al
+empezar a restaurar**. La idea es respetar una terminal que el usuario tenía
+abierta. Pero `_read_account` cerraba la terminal de cada cuenta con
+`_close_terminal_pids` (`taskkill /F`) y seguía sin esperar, y `/F` vuelve
+antes de que Windows retire el proceso: la restauración veía todavía viva la
+terminal de la última cuenta y la daba por «abierta de antes». Que en el
+Journal esa última terminal no escriba `exit` es la firma: murió por `/F`, no
+por el WM_CLOSE de la restauración.
+
+Arreglo (commits hermanos en IC, AXI, RoboForex y Vantage): `_read_account`
+usa `_close_terminal_pids_gracefully`, que espera a que el PID desaparezca. La
+guarda `test_no_terminal_is_ever_force_killed_outside_the_graceful_close`
+prohibía exactamente ese `/F`, pero sólo miraba `live_audit*.py`; ahora mira
+también `live_account*.py`. Comprobación tras el próximo sondeo: en el Journal
+de la terminal, un `exit with code 0` pocos segundos después de la última
+autorización de la cuenta de restauración.
