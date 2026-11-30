@@ -231,7 +231,7 @@ descubre por nombre?» sino «¿lo busca algo **de verdad** aquí?».
 | `config/` | plantillas `*.example.json` y la configuración por nodo de este equipo |
 | `assets/` | dato de producción por broker (`<broker>_assets.ini`), que la imagen copia; **no** son estáticos de la interfaz |
 | `docs/` | entregables para el usuario, como la plantilla de enlace manual |
-| `scripts/` | lanzadores de diagnóstico: `run_manager.bat` y `run_node.bat` |
+| `scripts/` | lanzadores: `run_manager.bat` y `run_node.bat` de diagnóstico, y `start_manager.ps1`/`.bat`, que levanta el manager y los agentes |
 | `runtime/` | generado y desechable: logs, estado y lo que se arrincona; ignorado |
 
 ### El código se agrupa por dominio, no por prefijo

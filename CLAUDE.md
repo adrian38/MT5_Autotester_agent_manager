@@ -39,7 +39,7 @@ Todas escribibles (`AGENTS.md`, «Alcance obligatorio»). Comprobado el
 | Manager (este repositorio) | `I:\TRADING\MT5_Autotester_agent_manager` | `main` |
 | ICTrading | `C:\Users\13199\Adrian\TRADING\MT5_Autotester_agent_IC\MT5_Autotester_agent` | `IC` |
 | FUTURE (**congelado**) | `C:\Users\13199\Adrian\TRADING\MT5_Autotester_agent_FUTURE` | `future` |
-| AXI | `F:\TRADING\MT5_Autotester_agent_AXI` | `AXI` |
+| AXI | `G:\TRADING_AXI\MT5_Autotester_agent_AXI` (antes `F:\TRADING`; `F:` ya no existe, comprobado el 2026-11-30) | `AXI` |
 | RoboForex / genérico | `G:\TRADING\MT5_Autotester_agent` | `dev` |
 | Vantage | `I:\TRADING\MT5_Autotester_agent_Vantage` | `vantage` |
 

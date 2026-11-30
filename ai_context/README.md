@@ -292,6 +292,9 @@ peor que ninguno: quien lo lea creerá que ya ha visto lo que hay.
 - `ictrading_regression_button.md`: contrato de interfaz y proxy para ejecutar únicamente la prueba regresiva en ICTrading.
 - `historical_cleanup_cards.md`: contrato del botón manual y de la limpieza
   automática de datos históricos al terminar cada run.
+- `arranque_manager_y_agentes.md`: `scripts/start_manager.ps1` levanta el
+  manager en Docker y abre los cuatro agentes desde el lado del equipo. Las
+  rutas salen de `.env` y un agente cuyo nodo ya escucha no se abre otra vez.
 - `manager_self_restart.md`: secuencia Git/Compose del botón de reinicio del
   manager, trabajador Docker auxiliar y persistencia del estado/log.
 - `failed_to_fetch_es_una_excepcion_sin_respuesta.md`: el aviso «Failed to

@@ -1,0 +1,48 @@
+# Arranque conjunto del manager y los agentes
+
+Pedido el 2026-11-30: que al iniciar el manager se levanten también los cuatro
+agentes (AXI, RoboForex, Vantage e ICTrading), cada uno con su
+`scripts\run_ui.bat`.
+
+## Por qué no lo hace el propio manager
+
+El manager corre en el contenedor `mt5-autotester-manager`. Desde ahí no se
+puede abrir un programa de Windows, y los agentes son ventanas Tk
+(`app_ui.py`) que tienen que vivir en la sesión del usuario. Así que el
+arranque va del lado del equipo, no en Python del manager:
+
+- `scripts/start_manager.ps1` (y `start_manager.bat`, para hacer doble clic)
+  espera a Docker (abre Docker Desktop si no responde), hace
+  `docker compose up -d` y abre con `Start-Process` el `run_ui.bat` de cada
+  agente.
+- `-InstallAtLogon` deja un acceso directo en la carpeta Inicio de Windows, que
+  no pide permisos de administrador. Con `-UninstallAtLogon` se quita. `-DryRun`
+  sólo dice lo que haría, y `-SkipManager` no toca Docker.
+- Deja el registro en `runtime/start_manager.log`.
+
+## Las rutas salen de `.env`
+
+El script no lleva ninguna ruta escrita. Usa `IC_PROJECT_DIR`, `AXI_PROJECT_DIR`,
+`ROBOFOREX_PROJECT_DIR` y `VANTAGE_PROJECT_DIR`, que son los mismos orígenes que
+monta Compose. Si un agente cambia de disco, se cambia en un solo sitio.
+
+Pasó con AXI: se movió de `F:\TRADING` a `G:\TRADING_AXI` y `.env` siguió
+apuntando a `F:`, que ya no existe. Con un origen de bind mount que falta,
+`docker compose up` se niega a levantar el contenedor, y su error no dice cuál
+falta. Por eso el script comprueba las `*_PROJECT_DIR` antes de llamar a Docker y
+nombra la que no existe. Aun así abre los agentes que sí existen.
+
+## Cómo sabe que un agente ya corre
+
+Por el puerto de su nodo: el `port` de `<proyecto>\manager_node.json`
+(RoboForex 8761, AXI 8762, IC 8763 y Vantage 8764 en este equipo). Si alguien
+escucha ahí, no se abre otra ventana. La línea de comandos no sirve para esto:
+`py app_ui.py` no lleva la carpeta, así que no distingue a un agente de otro.
+
+Queda un hueco: el nodo tarda unos segundos en escuchar después de abrir la
+ventana. Si se lanza el script dos veces seguidas, se pueden abrir dos copias.
+
+## Codificación
+
+PowerShell 5.1 lee como ANSI un `.ps1` sin BOM y destroza los acentos de los
+mensajes. El fichero va en UTF-8 **con BOM** y CRLF.
