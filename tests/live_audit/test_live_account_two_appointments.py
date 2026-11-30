@@ -56,6 +56,8 @@ class TwoAppointmentsTests(unittest.TestCase):
                 return 200, {"capabilities": {"live_account_snapshot": True}}
             if path == "/api/v1/live-accounts":
                 return 200, {"snapshot": state}
+            if path == "/api/v1/live-audits":
+                return 200, {"audits": {}}
             if path == "/api/v1/live-accounts/snapshot":
                 return 202, {"snapshot": {"status": "queued"}}
             raise AssertionError(f"ruta inesperada {path}")

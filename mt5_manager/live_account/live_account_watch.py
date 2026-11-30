@@ -10,9 +10,10 @@ Mismo reparto y mismas dos cautelas que `live_audit_watch`, por la misma razón:
    2026-08-21 una ejecución desatendida dejó un terminal sin cuenta y dos días
    de discovery a cero.
 
-Un agente por vuelta como mucho, y nunca dos sondeos a la vez en el mismo nodo:
-el candado de verdad está en el agente (`is_running` mira auditorías y sondeos),
-pero pedirlo igualmente evita contar como fallo un rechazo que ya sabíamos.
+Un agente por vuelta como mucho, y nunca un sondeo encima de otro sondeo ni de
+una auditoría en el mismo nodo: el candado de verdad está en el agente
+(`is_running` mira auditorías y sondeos), pero pedirlo igualmente evita contar
+como fallo un rechazo que ya sabíamos (`live_account_terminals`).
 """
 from __future__ import annotations
 
@@ -31,6 +32,7 @@ from . import (
     live_account_rates,
     live_account_report,
     live_account_schedule,
+    live_account_terminals,
 )
 from ..manager import manager_http
 from ..common import utc_now
@@ -312,13 +314,43 @@ def _launch_failed(
     server.live_audit_notifications.add("error", title, detail, **common)
 
 
+def _missing(
+    restore: dict[str, Any], found: list[live_account_alternate.Reading],
+    payload_accounts: list[dict[str, Any]],
+) -> str:
+    """Lo que falta para poder sondear, o cadena vacía si no falta nada."""
+    if any(reading.terminal == "mt5" for reading in found) and not restore:
+        return "Falta la cuenta final de terminales MT5 o la contraseña de las cuentas reales."
+    if not payload_accounts:
+        return "Ninguna cuenta real tiene su contraseña guardada."
+    return ""
+
+
+def _post(
+    node: dict[str, Any], window: str, period: tuple[str, str],
+    restore: dict[str, Any], payload_accounts: list[dict[str, Any]],
+) -> tuple[int, Any]:
+    """La petición al agente; los errores de red los trata quien llama."""
+    start, end = period
+    return manager_http.node_request(
+        node, "POST", "/api/v1/live-accounts/snapshot", {
+            "snapshot_key": window, "period_start_date": start,
+            "period_end_date": end, **restore, "accounts": payload_accounts,
+        }, timeout=30,
+    )
+
+
 def launch(
     server: Any, node: dict[str, Any], node_id: str,
     window: str, attempts: int, now: datetime,
     period: tuple[str, str] | None = None, reason: str = "",
     cita: str = DAILY_KEY, readings: list[live_account_alternate.Reading] | None = None,
-) -> None:
-    """Pide el sondeo al agente y deja escrito cómo fue.
+    wait_if_busy: bool = False,
+) -> str:
+    """Pide el sondeo al agente y deja escrito cómo fue: `launched`, `failed` o `busy`.
+
+    `busy` (terminales ocupadas) sólo sale con `wait_if_busy`, sin escribir ni
+    avisar: quien lo pide espera turno en vez de gastar un intento.
 
     `readings` es la población explícita; sin ella se resuelve el agente entero.
     Ambas pasan por `live_account_alternate`, que respeta tarjetas desviadas.
@@ -342,36 +374,29 @@ def launch(
     restore = server.live_audit_settings.restore_credentials(node_id)
     found = readings if readings is not None else live_account_alternate.readings(server, node_id)
     payload_accounts = live_account_alternate.payload(found)
-    needs_restore = any(reading.terminal == "mt5" for reading in found)
-    if (needs_restore and not restore) or not payload_accounts:
-        _launch_failed(
-            server, key, base, common, f"No se pudo sondear {name}",
-            "Falta la cuenta final de terminales MT5 o la contraseña de las cuentas reales."
-            if needs_restore and not restore else
-            "Ninguna cuenta real tiene su contraseña guardada.",
-        )
-        return
+    missing = _missing(restore, found, payload_accounts)
+    if missing:
+        _launch_failed(server, key, base, common, f"No se pudo sondear {name}", missing)
+        return "failed"
     start, end = period if period is not None else _period(server, found, now)
     try:
-        status, response = manager_http.node_request(
-            node, "POST", "/api/v1/live-accounts/snapshot", {
-                "snapshot_key": window, "period_start_date": start,
-                "period_end_date": end, **restore, "accounts": payload_accounts,
-            }, timeout=30,
-        )
+        status, response = _post(node, window, (start, end), restore, payload_accounts)
     except (OSError, urllib.error.URLError, TimeoutError, ValueError) as exc:
         _launch_failed(server, key, base, common, f"No se pudo sondear {name}", str(exc))
-        return
+        return "failed"
     if status >= 400:
+        if wait_if_busy and live_account_terminals.rejected_as_busy(status, response):
+            return "busy"
         _launch_failed(
             server, key, base, common, f"El agente rechazó el sondeo de {name}",
             f"HTTP {status}: {response}",
         )
-        return
+        return "failed"
     _launched(
         server, node_id, key, cita, base, common,
         len(payload_accounts), (start, end), reason,
     )
+    return "launched"
 
 
 def _launched(
@@ -493,7 +518,9 @@ def launch_due(
             kind="account_snapshot_exhausted",
         )
         return
-    if not decision:
+    # Una auditoría en marcha tiene las mismas terminales: lanzar sólo serviría
+    # para gastar un intento en el 409 que ya sabíamos (2026-11-30, Vantage).
+    if not decision or live_account_terminals.audit_running(node):
         return
     launch(
         server, node, node_id, window,

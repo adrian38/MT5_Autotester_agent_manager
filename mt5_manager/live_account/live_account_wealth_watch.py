@@ -31,8 +31,8 @@ from pathlib import Path
 from typing import Any
 
 from . import (
-    live_account_alternate, live_account_collect_lock, live_account_watch,
-    live_account_wealth,
+    live_account_alternate, live_account_collect_lock, live_account_terminals,
+    live_account_watch, live_account_wealth,
 )
 from .live_account_ingest import SNAPSHOT_KEY
 from .live_account_wealth import WEALTH_KEY  # noqa: F401  (API de este módulo)
@@ -112,6 +112,12 @@ def node_busy(server: Any, node: dict[str, Any], node_id: str) -> str:
     kind = str(job.get("job_type") or "trabajo")
     if str(job.get("status") or "") in BUSY_JOB_STATUSES:
         return f"el agente está ocupado ({kind})"
+    # Las auditorías no salen en `job`: viven en su propia ruta. Sin esto, el
+    # 2026-11-30 la relectura de Vantage entró 5 s después de una auditoría
+    # larga y el 409 cerró la cita hasta el domingo siguiente.
+    audit = live_account_terminals.audit_running(node)
+    if audit:
+        return audit
     # Lo último, y después de preguntarle al agente: la pregunta de arriba
     # tarda hasta diez segundos, la recogida corre en el otro hilo y puede
     # empezar dentro de ellos. Mirarlo sólo al entrar deja abierta esa misma
@@ -232,23 +238,38 @@ def cancel_wait(server: Any, node: dict[str, Any], node_id: str) -> dict[str, An
     return {"stopped": True, "status": "stopped"}
 
 
+BUSY_REJECTION = "el agente rechazó la relectura: sus terminales están ocupadas"
+"""El motivo de espera cuando el «libre» de `node_busy` llegó tarde.
+
+Entre preguntar y lanzar pasan segundos, y el cron de auditoría corre en otro
+hilo: si entra justo ahí, el agente contesta 409. Eso no es un fallo de la
+cita sino la misma espera de siempre, así que no la cierra.
+"""
+
+
 def _launch(
     server: Any, node: dict[str, Any], node_id: str, window: str, now: datetime,
-) -> None:
+) -> str:
     """Pide la relectura completa y deja la cita a la espera de su informe.
 
     Entra sólo en las que suman, que es lo que `summing_readings` ya decide
     para saber si hay cita. Antes se las pedía todas al agente: el 2026-11-17
     RoboForex releyó seis cuentas cuando cuatro entran en el patrimonio, y a
     cada una se le pidió el informe de toda la vida.
+
+    Devuelve `busy` sin tocar el registro si el agente la rechazó por tener
+    las terminales ocupadas: quien llama la deja esperando turno.
     """
     runs = server.live_account_runs
-    live_account_watch.launch(
+    result = live_account_watch.launch(
         server, node, node_id, window, 1, now,
         period=("", now.astimezone(timezone.utc).date().isoformat()),
         reason="relectura completa para el patrimonio",
         cita=WEALTH_KEY, readings=summing_readings(server, node_id),
+        wait_if_busy=True,
     )
+    if result == "busy":
+        return "busy"
     outcome = str(_record(server, node_id).get("outcome") or "")
     runs.update(
         runs.key(node_id, WEALTH_KEY),
@@ -256,6 +277,7 @@ def _launch(
         window=window, launched_at=utc_now(), waiting_since="", waiting_reason="",
         completed_at="" if outcome == "running" else utc_now(),
     )
+    return "launched" if outcome == "running" else "failed"
 
 
 def summing_readings(server: Any, node_id: str) -> list[live_account_alternate.Reading]:
@@ -296,8 +318,9 @@ def consider(
         return
     reason = node_busy(server, node, node_id)
     if not reason:
-        _launch(server, node, node_id, window, now)
-        return
+        if _launch(server, node, node_id, window, now) != "busy":
+            return
+        reason = BUSY_REJECTION
     _wait(server, node_id, window, reason, now)
     if _expired(_record(server, node_id), settings, now):
         _give_up(server, node, node_id, window)
@@ -331,10 +354,11 @@ def run_now(server: Any) -> dict[str, Any]:
         if not node_id or not summing_readings(server, node_id):
             continue
         reason = node_busy(server, node, node_id)
+        if not reason and _launch(server, node, node_id, now.isoformat(), now) == "busy":
+            reason = BUSY_REJECTION
         if reason:
             skipped.append({"node_id": node_id, "reason": reason})
             continue
-        _launch(server, node, node_id, now.isoformat(), now)
         launched.append(node_id)
     server.live_account_wakeup.set()
     return {"launched": launched, "skipped": skipped}
