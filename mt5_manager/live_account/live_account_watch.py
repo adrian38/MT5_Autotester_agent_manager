@@ -509,7 +509,14 @@ def launch_due(
         settings, retry_record(record), window, now,
     )
     if decision == "exhausted":
-        runs.update(key, window=window, outcome="exhausted")
+        # Un aviso por turno. «Sondear ahora» relanza sobre el turno ya
+        # agotado y, si vuelve a fallar, su recogida ya avisa de qué cuenta
+        # no se leyó: repetir «reintentos agotados» tras un solo clic sólo
+        # duplicaba el error (2026-12-01, ICTrading).
+        repeated = str(record.get("exhausted_window") or "") == window
+        runs.update(key, window=window, outcome="exhausted", exhausted_window=window)
+        if repeated:
+            return
         server.live_audit_notifications.add(
             "error", f"Reintentos agotados: sondeo de {node.get('name') or node_id}",
             "El sondeo falló o volvió con cuentas sin leer en todos los intentos "
