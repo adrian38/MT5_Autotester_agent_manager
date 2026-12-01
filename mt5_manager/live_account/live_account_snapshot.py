@@ -75,6 +75,9 @@ MAXIMUM_ACCOUNTS = 24
 """Cuentas por tanda. Hoy son nueve; el tope es para que un payload raro no
 tenga al agente horas entrando y saliendo de cuentas."""
 
+HISTORY_GRACE_SECONDS, HISTORY_GRACE_STEP_SECONDS = 60.0, 2.0
+"""Cuánto más se espera un historial vacío de una cuenta con saldo, y cada cuánto se mira."""
+
 DEFAULT_HISTORY_DAYS = 3650
 """Cuánto se pide hacia atrás cuando no se pide fecha de inicio.
 
@@ -441,6 +444,12 @@ class _AccountSnapshotMixin(_SnapshotBatchMixin):
         sin un solo movimiento no existe, porque hasta el ingreso que la fundó
         es un deal. Sin saldo —una cuenta abierta y todavía sin fondear— no
         hay nada que distinguir.
+
+        Y vacío a los seis segundos no es vacío: desde el 2026-11-30, con el
+        servidor demo buscando punto de acceso nada más conectar, 52560280
+        falló seis tandas seguidas, y la misma consulta sobre ese terminal
+        abierto a mano devolvía 2.246 operaciones. Se espera hasta
+        `HISTORY_GRACE_SECONDS` antes de rechazar.
         """
         if not sync.get("history_empty_after_sync"):
             return
@@ -450,12 +459,14 @@ class _AccountSnapshotMixin(_SnapshotBatchMixin):
             funded = 0.0
         if not funded:
             return
-        if mt5.history_deals_get(end - timedelta(days=DEFAULT_HISTORY_DAYS), end):
-            return
-        raise RuntimeError(
-            "El terminal no tiene el historial de la cuenta: el informe saldría "
-            "sin una sola operación y no se puede distinguir de un periodo en calma"
-        )
+        since, deadline = end - timedelta(days=DEFAULT_HISTORY_DAYS), time.monotonic() + HISTORY_GRACE_SECONDS
+        while not mt5.history_deals_get(since, end):
+            if time.monotonic() >= deadline:
+                raise RuntimeError(
+                    f"El terminal no tiene el historial de la cuenta tras {HISTORY_GRACE_SECONDS:.0f} s: "
+                    "el informe saldría sin una sola operación y no se puede distinguir de un periodo en calma"
+                )
+            time.sleep(HISTORY_GRACE_STEP_SECONDS)
 
     def _read_account(
         self, request: dict[str, Any], account: dict[str, str], snapshot_id: str,

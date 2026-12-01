@@ -63,7 +63,12 @@ class AccountSnapshotForkParityTests(NodeRuntimeForkParityBase):
             "def _require_loaded_history",
             "self._require_loaded_history(mt5, sync,",
             "history_empty_after_sync",
-            "mt5.history_deals_get(end - timedelta(days=DEFAULT_HISTORY_DAYS), end)",
+            "end - timedelta(days=DEFAULT_HISTORY_DAYS)",
+            # Y se espera antes de rechazar: a los seis segundos el historial
+            # de 52560280 seguía sin llegar y estaba en el servidor
+            # (2026-12-01).
+            "while not mt5.history_deals_get(since, end):",
+            "HISTORY_GRACE_SECONDS",
         )
         manager_snapshot = manager_snapshot_source()
         for token in tokens:
