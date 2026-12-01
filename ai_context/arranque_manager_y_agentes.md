@@ -46,10 +46,23 @@ script dos veces dentro de ese margen, se pueden abrir dos copias.
 ## Que escuche no es que funcione
 
 Abrir la ventana no basta, y `/api/v1/health` sólo dice que el proceso
-contesta. Al final, el script espera hasta `-NodeTimeoutSeconds` (600 por
-defecto) a que cada nodo responda `/api/v1/status` con el token de su
-`manager_node.json`. Apunta cuál quedó respondiendo y cuál no, y sale con código
-1 si falta alguno.
+contesta. Al final, el script espera a que cada nodo responda `/api/v1/status`
+con el token de su `manager_node.json`. Apunta cuál quedó respondiendo y cuál
+no, y sale con código 1 si falta alguno.
+
+Cuánto esperar no lo decide un reloj sino la ventana. El 2026-12-01 AXI y
+RoboForex tardaron más de 10 minutos en contestar por lo grande de su base, y
+el plazo de entonces (600 s) los dio por caídos con la ventana abierta y
+cargando: a las 07:02 ya respondían los dos. Ahora:
+
+- `Start-Process -PassThru` guarda el `cmd.exe` de cada `run_ui.bat` que abre
+  el script. Ese `cmd` espera a `py app_ui.py`, así que vive lo que la ventana.
+  Si se cierra antes de que el nodo conteste, es fallo en el acto.
+- Mientras siga abierta, se espera hasta `-NodeTimeoutSeconds` (1800 por
+  defecto), que sólo cubre un cuelgue, y cada `-NodeProgressSeconds` (120)
+  se apunta «sigue cargando tras N min: …» para que no parezca parado.
+- Un agente que ya estaba en marcha no lo abrió el script y no tiene ventana
+  que vigilar: para él sólo cuenta el plazo.
 
 Desde el contenedor, el `live-audit-scheduler` registra «No se pudo consultar
 el agente» mientras los nodos arrancan. Eso es normal durante esos minutos: sólo

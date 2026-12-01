@@ -14,8 +14,11 @@
     Un agente cuyo nodo ya escucha en su puerto (el "port" de su
     manager_node.json) se da por arrancado y no se abre otra vez.
 
-    Al final espera a que cada nodo conteste /api/v1/status con su token
-    (hasta NodeTimeoutSeconds) y apunta cuál quedó respondiendo y cuál no.
+    Al final espera a que cada nodo conteste /api/v1/status con su token y
+    apunta cuál quedó respondiendo y cuál no. Un agente con la base grande
+    tarda más de 10 min: mientras su ventana siga abierta se le espera (hasta
+    NodeTimeoutSeconds, con una línea cada NodeProgressSeconds); si la ventana
+    se cierra, es fallo en el acto.
 
 .PARAMETER DryRun
     Sólo dice lo que haría: no arranca Docker ni abre ningún agente.
@@ -37,13 +40,16 @@ param(
     [switch]$InstallAtLogon,
     [switch]$UninstallAtLogon,
     [int]$DockerTimeoutSeconds = 300,
-    [int]$NodeTimeoutSeconds = 600
+    [int]$NodeTimeoutSeconds = 1800,
+    [int]$NodeProgressSeconds = 120
 )
 
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $LogPath = Join-Path $RepoRoot 'runtime\start_manager.log'
 $ShortcutName = 'MT5 Autotester - manager y agentes.lnk'
+# cmd.exe de cada run_ui.bat abierto aquí, por nombre de agente.
+$Launchers = @{}
 
 # Orden en que se abren. La clave es el prefijo de <CLAVE>_PROJECT_DIR en .env.
 $Agents = @(
@@ -131,9 +137,20 @@ function Test-NodeAnswers($Node) {
     }
 }
 
+function Test-LauncherClosed([string]$Name) {
+    # Sólo se sabe de los agentes abiertos por este script: run_ui.bat espera
+    # a `py app_ui.py`, así que su cmd.exe vive mientras viva la ventana.
+    $process = $Launchers[$Name]
+    if (-not $process) { return $false }
+    $process.Refresh()
+    return $process.HasExited
+}
+
 function Wait-Nodes([hashtable]$Env) {
-    # El nodo tarda en escuchar después de abrir la ventana (IC, unos 4 min
-    # el 2026-11-30), así que se espera a todos juntos y se dice cuál falta.
+    # El nodo tarda en escuchar después de abrir la ventana: IC unos 4 min el
+    # 2026-11-30 y AXI y RoboForex más de 10 el 2026-12-01, por lo grande de
+    # su base. Mientras la ventana siga abierta está cargando, no fallando:
+    # el fallo inmediato es que se cierre, y el plazo sólo cubre un cuelgue.
     $pending = @{}
     foreach ($agent in $Agents) {
         $dir = $Env["$($agent.Key)_PROJECT_DIR"]
@@ -141,20 +158,32 @@ function Wait-Nodes([hashtable]$Env) {
         $node = Get-NodeConfig $dir
         if ($node -and $node.port) { $pending[$agent.Name] = $node }
     }
-    $deadline = (Get-Date).AddSeconds($NodeTimeoutSeconds)
+    $started = Get-Date
+    $deadline = $started.AddSeconds($NodeTimeoutSeconds)
+    $nextProgress = $started.AddSeconds($NodeProgressSeconds)
+    $failed = 0
     while ($pending.Count -and (Get-Date) -lt $deadline) {
         foreach ($name in @($pending.Keys)) {
             if (Test-NodeAnswers $pending[$name]) {
                 Write-Log "$($name): nodo respondiendo en $($pending[$name].port)."
                 $pending.Remove($name)
+            } elseif (Test-LauncherClosed $name) {
+                Write-Log "$($name): SE CERRÓ LA VENTANA sin que el nodo respondiera en $($pending[$name].port)."
+                $pending.Remove($name)
+                $failed++
             }
+        }
+        if ($pending.Count -and (Get-Date) -ge $nextProgress) {
+            $minutes = [int]((Get-Date) - $started).TotalMinutes
+            Write-Log ("sigue cargando tras $minutes min: " + (($pending.Keys | Sort-Object) -join ', '))
+            $nextProgress = (Get-Date).AddSeconds($NodeProgressSeconds)
         }
         if ($pending.Count) { Start-Sleep -Seconds 5 }
     }
     foreach ($name in $pending.Keys) {
-        Write-Log "$($name): EL NODO NO RESPONDE en $($pending[$name].port) tras $NodeTimeoutSeconds s."
+        Write-Log "$($name): EL NODO NO RESPONDE en $($pending[$name].port) tras $NodeTimeoutSeconds s con la ventana abierta."
     }
-    return ($pending.Count -eq 0)
+    return ($pending.Count -eq 0 -and $failed -eq 0)
 }
 
 function Test-DockerReady {
@@ -240,7 +269,7 @@ function Start-Agent([hashtable]$Agent, [hashtable]$Env) {
         Write-Log "$($Agent.Name): [simulado] abriría $bat"
         return $true
     }
-    Start-Process -FilePath $bat -WorkingDirectory (Split-Path -Parent $bat) | Out-Null
+    $Launchers[$Agent.Name] = Start-Process -FilePath $bat -WorkingDirectory (Split-Path -Parent $bat) -PassThru
     Write-Log "$($Agent.Name): abierto $bat (nodo en el puerto $port)."
     return $true
 }
