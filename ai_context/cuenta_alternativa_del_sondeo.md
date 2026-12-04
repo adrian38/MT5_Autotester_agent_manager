@@ -146,3 +146,26 @@ Y el periodo del sondeo (`live_account_watch._period`) pasó a medirse sobre
 las lecturas en vez de sobre las tarjetas del nodo. Eso arregla de paso algo
 que nadie había notado: una cuenta **bloqueada** no viaja en el sondeo, pero
 su serie vacía arrastraba el periodo a «toda la vida» en cada vuelta.
+
+## El «To» de MT4 deja fuera su propio día
+
+Visto el 2026-12-04 en la tarjeta de 67187867, que lee la MT4 3083784 de Axi:
+«Ayer 0 cierres» todos los días, diciembre en −19,36 USD cuando el saldo real
+ya había subido 32,49 el día 3, y la serie de saldo desplazada 20–32 USD.
+
+- El Custom Period de MT4 **excluye** el día del «To», al revés que MT5. Cada
+  informe pedido «hasta hoy» llegaba sólo hasta ayer; todos los de
+  `account_snapshots/` de AXI desde el 18-11 lo confirman.
+- `live_account_mt4_report.raw_deals_from_mt4` rehace el saldo hacia atrás
+  desde el `Balance` del Summary, que es el de **ahora**. Lo que falta en la
+  tabla acaba sumado al primer día: 23,62 USD en la lectura completa del 18-11
+  (los cierres del propio 18) y 20,09 en la del 30-11.
+- Los cierres no se perdían, llegaban una noche tarde: la siguiente ventana los
+  traía. Por eso el mes cuadra días después y «Ayer» nunca.
+- Arreglo en el exportador (`mt4_native_history_report._set_last_day`): el
+  «To» va dos días más allá —el servidor de Axi ya está en el día siguiente a
+  la hora del sondeo— y uno si el selector rechazara fechas futuras. Nunca el
+  día pedido tal cual.
+- La serie de saldo ya archivada no se corrige sola: el sondeo diario sólo
+  rehace su ventana. Hace falta una relectura completa (la del patrimonio) con
+  el agente de AXI ya reiniciado.

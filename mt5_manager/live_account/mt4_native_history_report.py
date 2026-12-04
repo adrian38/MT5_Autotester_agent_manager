@@ -8,7 +8,7 @@ import struct
 import sys
 import time
 from ctypes import wintypes
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Iterable
 
@@ -22,6 +22,22 @@ WM_LBUTTONDOWN = 0x0201
 WM_LBUTTONUP = 0x0202
 MK_RBUTTON = 0x0002
 HISTORY_PAGE_ID = 33208
+LAST_DAY_MARGINS = (2, 1)
+"""Cuántos días más allá del último pedido se pone el «To» de MT4, por orden.
+
+El «To» del Custom Period de MT4 **deja fuera su propio día**, al revés que el
+de MT5. Medido el 2026-12-04 en la MT4 3083784 de Axi: el sondeo de las 23:02
+del 3 de diciembre pidió hasta el 3 y la tabla llegó hasta el 2, mientras el
+`Balance` del Summary ya llevaba los 32,49 USD cerrados el día 3. Como
+`live_account_mt4_report.raw_deals_from_mt4` rehace el saldo hacia atrás desde
+ese `Balance`, todo lo que faltaba en la tabla se le sumaba al primer día de la
+serie, y la tarjeta enseñaba «Ayer 0 cierres» siempre.
+
+Uno solo no basta: el servidor de Axi va por delante de este equipo, y a la
+hora del sondeo ya es el día siguiente allí. Dos cubre hasta «ahora» en hora
+del servidor, y un día futuro no añade nada porque nada ha cerrado todavía.
+Si el selector se negara a una fecha futura, se prueba con uno.
+"""
 
 
 class NativeMt4HistoryReportError(RuntimeError):
@@ -278,11 +294,30 @@ class _WindowsMt4ReportExporter(mt5_report._WindowsTerminalReportExporter):
         process = self._process(pid)
         try:
             self._set_date(process, ordered[0], start)
-            self._set_date(process, ordered[1], end)
+            self._set_last_day(process, ordered[1], end)
         finally:
             self.kernel32.CloseHandle(process)
         self.user32.SendMessageW(self._descendant(dialog, 1, "Button"), mt5_report.BM_CLICK, 0, 0)
         self._wait(lambda: not self.user32.IsWindow(dialog), "MT4 no cerró Custom Period")
+
+    def _set_last_day(self, process: int, control: int, end: date) -> date:
+        """Pone el «To» de modo que el último día pedido entre en la tabla.
+
+        Ver `LAST_DAY_MARGINS`: el día del «To» no sale, así que se pone más
+        allá. Lo que no se hace nunca es volver a poner `end` tal cual, que es
+        justo lo que dejaba fuera el último día.
+        """
+        refused: Exception | None = None
+        for margin in LAST_DAY_MARGINS:
+            candidate = end + timedelta(days=margin)
+            try:
+                self._set_date(process, control, candidate)
+                return candidate
+            except mt5_report.NativeHistoryReportError as error:
+                refused = error
+        raise NativeMt4HistoryReportError(
+            f"MT4 no aceptó un «To» posterior al {end.isoformat()}: {refused}"
+        )
 
     def _screen_left(self, hwnd: int) -> int:
         rect = wintypes.RECT()

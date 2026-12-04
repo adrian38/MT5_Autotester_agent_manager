@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -174,6 +174,46 @@ class Mt4HistoryTabTests(unittest.TestCase):
 
         self.assertEqual(exporter._history_tab(20, 1), (4, -1, -1))
         self.assertEqual(exporter._custom_history_tab.call_count, 2)
+
+
+class Mt4LastDayTests(unittest.TestCase):
+    """El «To» de MT4 deja fuera su día: el último pedido tiene que entrar."""
+
+    def _exporter(self, refused: set[date]) -> tuple[object, list[date]]:
+        exporter = object.__new__(mt4_native_history_report._WindowsMt4ReportExporter)
+        tried: list[date] = []
+
+        def set_date(_process: int, _control: int, value: date) -> None:
+            tried.append(value)
+            if value in refused:
+                raise mt4_native_history_report.mt5_report.NativeHistoryReportError("no")
+
+        exporter._set_date = set_date
+        return exporter, tried
+
+    def test_the_to_date_goes_past_the_last_requested_day(self) -> None:
+        exporter, tried = self._exporter(set())
+
+        chosen = exporter._set_last_day(1, 2, date(2026, 12, 3))
+
+        self.assertEqual(chosen, date(2026, 12, 5))
+        self.assertEqual(tried, [date(2026, 12, 5)])
+
+    def test_a_picker_that_refuses_the_future_still_gets_the_next_day(self) -> None:
+        exporter, tried = self._exporter({date(2026, 12, 5)})
+
+        chosen = exporter._set_last_day(1, 2, date(2026, 12, 3))
+
+        self.assertEqual(chosen, date(2026, 12, 4))
+        self.assertEqual(tried, [date(2026, 12, 5), date(2026, 12, 4)])
+
+    def test_the_requested_day_itself_is_never_the_to_date(self) -> None:
+        end = date(2026, 12, 3)
+        exporter, tried = self._exporter({end + timedelta(days=1), end + timedelta(days=2)})
+
+        with self.assertRaises(mt4_native_history_report.NativeMt4HistoryReportError):
+            exporter._set_last_day(1, 2, end)
+        self.assertNotIn(end, tried)
 
 
 if __name__ == "__main__":
