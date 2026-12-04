@@ -194,6 +194,15 @@ class CronScreenTests(unittest.TestCase):
         self.assertIn("instala runtime/tls/ca.crt", self.script)
         self.assertIn("result === 'default'", self.script)
 
+    def test_emptying_the_bell_does_not_depend_on_a_browser_dialog(self) -> None:
+        # Un navegador con los dialogos silenciados contesta «no» a
+        # `window.confirm` sin enseñarlo, y «Vaciar» no hacia nada.
+        start = self.script.index("field('#cron-clear').addEventListener")
+        handler = self.script[start:self.script.index("});", start)]
+        self.assertNotIn("confirm(", handler)
+        self.assertIn("Pulsa otra vez para vaciar", self.script)
+        self.assertIn(".cron-clear-armed", static_source("live_audit_schedule.css"))
+
     def test_the_first_poll_does_not_replay_the_whole_bell(self) -> None:
         self.assertIn("'cron-push-last-id'", self.script)
         self.assertIn("pushNew(notifications.events)", self.script)

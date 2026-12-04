@@ -892,10 +892,31 @@
     try { applyNotifications(await post('/api/live-audit-notifications/read', {})); }
     catch (error) { notify(error.message, true); }
   });
+  // Se confirma con un segundo toque, no con `window.confirm`: el navegador que
+  // tiene silenciados los diálogos de la página devuelve «no» sin enseñar nada,
+  // y el botón parecía muerto. Pasó el 2026-12-04: ningún «vaciar» llegó al
+  // manager mientras el usuario lo pulsaba.
+  let clearArmed = 0;
+  const disarmClear = () => {
+    const button = field('#cron-clear');
+    clearTimeout(clearArmed);
+    clearArmed = 0;
+    button.textContent = 'Vaciar';
+    button.classList.remove('cron-clear-armed');
+  };
   field('#cron-clear').addEventListener('click', async () => {
-    if (!window.confirm('¿Vaciar todos los avisos?')) return;
+    const button = field('#cron-clear');
+    if (!clearArmed) {
+      button.textContent = 'Pulsa otra vez para vaciar';
+      button.classList.add('cron-clear-armed');
+      clearArmed = setTimeout(disarmClear, 4000);
+      return;
+    }
+    disarmClear();
+    button.disabled = true;
     try { applyNotifications(await post('/api/live-audit-notifications/clear', {})); }
     catch (error) { notify(error.message, true); }
+    finally { button.disabled = false; }
   });
 
   applyPushState();
