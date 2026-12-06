@@ -35,6 +35,17 @@ un portafolio manual. Si el detalle del nodo pierde `set_path`, el auditor sólo
 recibe el nombre y falla con «Se encontraron varios sets distintos para …»:
 detalle y estado del port en `node_runtime_is_forked_per_agent.md`.
 
+El mismo mensaje sale con `set_path` intacto **si el checkout cambió de sitio**.
+`set_path` guarda la ruta absoluta de Windows de la copia estable, y AXI pasó de
+`F:\TRADING` a `G:\TRADING_AXI`: la auditoría semanal de AXI_Select_2
+(2026-12-06) recibió `F:\…\manual_portfolios\<uuid>\sets\btcusd_…_v008.set`, no
+la pudo abrir y el `rglob` encontró tres homónimos distintos (`outputs/`,
+`reports/` y la copia manual). Desde entonces `resolve_portfolio_set` prueba,
+antes del `rglob`, el sufijo más largo de la ruta guardada que exista bajo el
+proyecto; el nombre pelado sigue sin adivinarse. Está en el manager y en las
+cuatro copias del agente (`manager_node_runtime/live_audit_sets.py`), que son
+idénticas.
+
 ## Histórico y auditorías
 
 Después del guardado, la pantalla ofrece primero `Generar histórico OHLC`. Las
