@@ -75,8 +75,14 @@ function portfolioRow(id) {
   return portfolios.find(item => Number(item.id) === Number(id)) || null;
 }
 
+// El alias manda: es el nombre que el usuario le puso, y una mejora lo hereda de
+// su base aunque su `name` siga siendo «Mejora del portafolio #N | modo …».
+function portfolioTitle(row, id) {
+  return String(row?.alias || '').trim() || row?.name || `Portafolio #${id}`;
+}
+
 function portfolioName(id) {
-  return portfolioRow(id)?.name || `Portafolio #${id}`;
+  return portfolioTitle(portfolioRow(id), id);
 }
 
 // Una mejora —y la mejora de una mejora— no es un bundle A/M/C: guarda una sola
@@ -149,13 +155,14 @@ function renderPortfolios() {
   const rows = portfolios.map(row => {
     const id = Number(row.id);
     const checked = selectedPortfolioIds.has(id) ? ' checked' : '';
-    const title = row.name || `Portafolio #${id}`;
+    const title = portfolioTitle(row, id);
+    const originalName = row.name && row.name !== title ? `<small class="live-audit-portfolio-name">${escapeHtml(row.name)}</small>` : '';
     const meta = [row.portfolio_type || 'sin tipo', row.created_at || '', `${row.active_strategies || 0} estrategias`]
       .filter(Boolean).join(' · ');
     const uses = selectedAuditIds.filter(auditId => portfolioForAudit(auditId) === id).length;
     const liveUses = Object.values(profiles).filter(profile => Number(profile.portfolio_id) === id && profile.live_trading).length;
     const liveMeta = liveUses ? ` · ${liveUses} EN REAL` : '';
-    return `<label class="live-audit-portfolio"><input type="checkbox" data-portfolio-id="${id}"${checked}><span><strong>${escapeHtml(title)}</strong><small>#${id} · ${escapeHtml(meta)} · ${uses} uso${uses === 1 ? '' : 's'}${liveMeta}</small></span><button type="button" class="secondary" data-add-portfolio="${id}">Añadir otro uso</button></label>`;
+    return `<label class="live-audit-portfolio"><input type="checkbox" data-portfolio-id="${id}"${checked}><span><strong>${escapeHtml(title)}</strong>${originalName}<small>#${id} · ${escapeHtml(meta)} · ${uses} uso${uses === 1 ? '' : 's'}${liveMeta}</small></span><button type="button" class="secondary" data-add-portfolio="${id}">Añadir otro uso</button></label>`;
   });
   missingIds.forEach(id => rows.push(`<label class="live-audit-portfolio missing"><input type="checkbox" data-portfolio-id="${id}" checked><span><strong>Portafolio no disponible</strong><small>#${id} · desmárcalo si ya no debe auditarse</small></span></label>`));
   portfolioList.innerHTML = rows.length ? rows.join('') : '<p class="live-audit-empty">No hay portafolios guardados en este nodo.</p>';

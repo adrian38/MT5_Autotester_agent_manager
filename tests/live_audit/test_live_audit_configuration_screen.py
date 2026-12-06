@@ -46,6 +46,14 @@ class LiveAuditConfigurationScreenTests(unittest.TestCase):
         self.assertIn('data-field="portfolio_type"', self.script)
         self.assertIn("Añadir otro uso", self.script)
 
+    def test_the_portfolio_alias_is_the_title_and_the_original_name_stays_below(self) -> None:
+        # Una mejora hereda el alias de su base, pero su `name` sigue siendo
+        # «Mejora del portafolio #N»: sin esto la tarjeta escondía el alias.
+        self.assertIn("String(row?.alias || '').trim() || row?.name", self.script)
+        self.assertIn("return portfolioTitle(portfolioRow(id), id);", self.script)
+        self.assertIn("const title = portfolioTitle(row, id);", self.script)
+        self.assertIn("<strong>${escapeHtml(title)}</strong>${originalName}", self.script)
+
     def test_each_use_can_be_marked_as_operating_live(self) -> None:
         self.assertIn('data-field="live_trading" type="checkbox"', self.script)
         self.assertIn("Este uso está operando en real", self.script)
