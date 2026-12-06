@@ -52,7 +52,7 @@
 .cron-panel header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;border-bottom:1px solid var(--line,#27394b)}
 .cron-panel h2{font-size:17px}
 .cron-panel .cron-events{flex:1;overflow-y:auto;margin:0;padding:12px;list-style:none}
-.cron-panel .cron-events li{display:grid;gap:4px;padding:12px;border:1px solid var(--line,#27394b);border-left-width:4px;border-radius:10px;margin-bottom:9px;background:#0b1520}
+.cron-panel .cron-events li{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;overflow-wrap:anywhere;padding:12px;border:1px solid var(--line,#27394b);border-left-width:4px;border-radius:10px;margin-bottom:9px;background:#0b1520}
 .cron-panel .cron-events li.unread{background:#101f2c}
 .cron-panel .cron-events li.success{border-left-color:var(--accent,#20c997)}
 .cron-panel .cron-events li.error{border-left-color:var(--danger,#ff6b6b)}

@@ -203,6 +203,16 @@ class CronScreenTests(unittest.TestCase):
         self.assertIn("Pulsa otra vez para vaciar", self.script)
         self.assertIn(".cron-clear-armed", static_source("live_audit_schedule.css"))
 
+    def test_a_long_word_in_a_bell_notice_wraps_instead_of_overflowing(self) -> None:
+        # Un aviso de fallo cita el nombre del .set, una sola palabra de 80
+        # caracteres. La tarjeta es una rejilla de columna `auto`, que crece hasta
+        # el ancho mínimo de su contenido: el texto se salía del panel y se cortaba.
+        styles = static_source("live_audit_schedule.css")
+        rule = styles[styles.index(".cron-panel .cron-events li{"):]
+        rule = rule[:rule.index("}")]
+        self.assertIn("grid-template-columns:minmax(0,1fr)", rule)
+        self.assertIn("overflow-wrap:anywhere", rule)
+
     def test_the_first_poll_does_not_replay_the_whole_bell(self) -> None:
         self.assertIn("'cron-push-last-id'", self.script)
         self.assertIn("pushNew(notifications.events)", self.script)
