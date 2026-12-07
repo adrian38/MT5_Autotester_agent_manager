@@ -129,7 +129,7 @@ def _section(rows: list[list[str]], titles: tuple[str, ...]) -> list[list[str]]:
     return collected
 
 
-def _closed_position(cells: list[str], comments: dict[tuple[str, str], str]) -> dict | None:
+def _closed_position(cells: list[str], comments: dict[Any, str]) -> dict | None:
     """Una posición cerrada, con la forma que usa el auditor para las reales."""
     if len(cells) != CLOSED_COLUMNS:
         return None
@@ -137,7 +137,7 @@ def _closed_position(cells: list[str], comments: dict[tuple[str, str], str]) -> 
     position = _identifier(cells[1])
     if open_time is None or close_time is None or not position:
         return None
-    comment = comments.get((cells[2].casefold(), cells[0]), "")
+    comment = comments.get(position) or comments.get((cells[2].casefold(), cells[0]), "")
     return {
         "strategy": comment or str(position),
         "symbol": cells[2], "side": _side(cells[3]),
@@ -177,16 +177,30 @@ def _opening_view(trade: dict) -> dict:
     }
 
 
-def _entry_comments(rows: list[list[str]]) -> dict[tuple[str, str], str]:
+def _entry_comments(rows: list[list[str]]) -> dict[Any, str]:
     """Comentario del EA en la transacción que abrió cada posición.
 
     Es la única huella que el EA deja en la operación real —en AXI nombra el
-    `.set`—, y la tabla de posiciones no la trae. Las transacciones no dicen a
-    qué posición pertenecen, así que se casan por símbolo y hora exacta de
-    apertura. Una posición abierta antes del periodo no tiene su transacción en
-    el informe y se queda sin comentario.
+    `.set`—, y la tabla de posiciones no la trae. **Se casa por la columna
+    «Orden»**: la transacción de entrada lleva la orden que la abrió, y en MT5
+    el número de la posición es el de esa orden.
+
+    Se casaba por símbolo y segundo de apertura, y eso es una fusión
+    silenciosa: varias posiciones del mismo símbolo que abren en el mismo
+    segundo —las órdenes stop que salta la apertura de las 16:30 en Tesla—
+    se quedaban todas con el comentario de la última transacción. En
+    `audit-105` de AXI, 49291725 decía `tesla_001` en el informe y salió
+    `tesla_006`; dos `tesla_003` del 04/11 salieron `tesla_001`. El auditor
+    obedeció al comentario y enlazó mal las tres.
+
+    La hora sólo queda de suplente para una transacción sin orden legible, y
+    sólo si en ese símbolo y segundo hay **una**: sin comentario la real se
+    reparte por geometría; con el de otra, el comentario le cierra la puerta
+    a la estrategia buena. Una posición abierta antes del periodo no tiene su
+    transacción en el informe y se queda sin comentario.
     """
-    comments: dict[tuple[str, str], str] = {}
+    comments: dict[Any, str] = {}
+    by_moment: dict[tuple[str, str], set[str]] = {}
     headers: list[str] | None = None
     for cells in _section(rows, DEAL_TITLES):
         if headers is None or len(cells) != len(headers):
@@ -196,9 +210,17 @@ def _entry_comments(rows: list[list[str]]) -> dict[tuple[str, str], str]:
         if _value(row, "Dirección", "Direccion", "Direction").casefold() != "in":
             continue
         comment = _value(row, "Comentario", "Comment")
-        if comment:
-            moment = _value(row, "Fecha/Hora", "Time")
-            comments[(_value(row, "Símbolo", "Simbolo", "Symbol").casefold(), moment)] = comment
+        moment = (
+            _value(row, "Símbolo", "Simbolo", "Symbol").casefold(),
+            _value(row, "Fecha/Hora", "Time"),
+        )
+        by_moment.setdefault(moment, set()).add(comment)
+        order = _identifier(_value(row, "Orden", "Order"))
+        if order and comment:
+            comments[order] = comment
+    for moment, found in by_moment.items():
+        if len(found) == 1 and "" not in found:
+            comments[moment] = next(iter(found))
     return comments
 
 

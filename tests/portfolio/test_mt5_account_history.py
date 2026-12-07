@@ -143,6 +143,54 @@ class NativeAccountHistoryTests(unittest.TestCase):
         self.assertEqual(trade["comment"], "NAS_VOL_M15_C")
         self.assertEqual(trade["strategy"], "NAS_VOL_M15_C")
 
+    def test_positions_opened_in_the_same_second_keep_their_own_comment(self) -> None:
+        """`audit-105` de AXI: tres Tesla abren a las 16:30:00 del 30/11.
+
+        Casando por símbolo y segundo, las tres salían con el comentario de la
+        última transacción y 49291725 pasaba de `tesla_001` a `tesla_006`.
+        """
+        def deal(ticket: str, order: str, comment: str) -> str:
+            return (
+                f'<tr align="right"><td>2026.10.20 16:30:00</td><td>{ticket}</td>'
+                "<td>Tesla+</td><td>buy</td><td>in</td><td>5</td><td>415.48</td>"
+                f"<td>{order}</td><td>0.00</td><td>0.00</td><td>0.00</td><td>0.00</td>"
+                f"<td>1 168.44</td><td>{comment}</td></tr>"
+            )
+        header = DEALS.split("<tr align=\"right\">")[0]
+        deals = header + deal("48685112", "49291725", "tesla_001") + deal(
+            "48685113", "49284387", "tesla_006",
+        ) + deal("48685114", "49284385", "tesla_006")
+        closed = [
+            _closed_row(
+                "2026.10.20 16:30:00", position, "Tesla+", "buy", volume, "415.48",
+                "0", "0", "2026.10.20 16:32:29", "410.28", "0.00", "0.00", "-1.00",
+            )
+            for position, volume in (("49291725", "5"), ("49284387", "11"), ("49284385", "11"))
+        ]
+        history = self._read(_report(closed, deals=deals))
+        self.assertEqual(
+            {trade["position_id"]: trade["comment"] for trade in history.closed},
+            {49291725: "tesla_001", 49284387: "tesla_006", 49284385: "tesla_006"},
+        )
+
+    def test_an_ambiguous_second_without_order_gives_no_comment_rather_than_a_wrong_one(
+        self,
+    ) -> None:
+        def deal(comment: str) -> str:
+            return (
+                '<tr align="right"><td>2026.10.20 16:30:00</td><td>1</td>'
+                "<td>Tesla+</td><td>sell</td><td>in</td><td>4</td><td>379.78</td>"
+                "<td></td><td>0.00</td><td>0.00</td><td>0.00</td><td>0.00</td>"
+                f"<td>1 000.00</td><td>{comment}</td></tr>"
+            )
+        header = DEALS.split("<tr align=\"right\">")[0]
+        history = self._read(_report([_closed_row(
+            "2026.10.20 16:30:00", "47858920", "Tesla+", "sell", "4", "379.78",
+            "0", "0", "2026.10.20 16:30:04", "380.06", "0.00", "0.00", "-0.99",
+        )], deals=header + deal("tesla_003") + deal("tesla_001")))
+        self.assertEqual(history.closed[0]["comment"], "")
+        self.assertEqual(history.closed[0]["strategy"], "47858920")
+
     def test_without_a_matching_deal_the_position_id_names_the_strategy(self) -> None:
         history = self._read(_report([_closed_row(
             "2026.10.19 09:00:00", "99", "EURUSD", "buy", "0.08", "1.1", "0", "0",

@@ -189,6 +189,10 @@ peor que ninguno: quien lo lea creerá que ya ha visto lo que hay.
   `.set` pisaba al primero en silencio; en el portafolio #186 llevó reales
   ajenas al importe Real de dos estrategias y dejó a otras dos «SIN REAL» con
   su real a 0 s delante y el motivo acusando a la tolerancia.
+- `live_audit_native_report_comments.md`: el lector del HTML del terminal
+  casaba el comentario por segundo de apertura y daba el de la última
+  transacción a todas las posiciones de ese segundo; ahora casa por la columna
+  «Orden», y la copia de cada agente tiene que ser idéntica.
 - `live_audit_manual_lot_change.md`: subir el lote de la cuenta real a mitad del
   periodo sin borrar el anterior; por qué la banda admite todos los lotes
   declarados y el veredicto sólo el vigente en la apertura.

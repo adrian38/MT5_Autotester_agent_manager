@@ -394,6 +394,9 @@ class NodeRuntimeForkParityLiveTests(NodeRuntimeForkParityBase):
         manager_engine = self._manager_auditor_source()
         for token in tokens:
             self.assertIn(token, manager_engine, f"El manager perdió `{token}`.")
+        reader = (
+            Path(__file__).resolve().parents[2] / "portfolio_manager" / "mt5_account_history.py"
+        ).read_text(encoding="utf-8")
 
         def check(project: Path, _source: str) -> None:
             source = fork_live_audit_source(project)
@@ -417,6 +420,14 @@ class NodeRuntimeForkParityLiveTests(NodeRuntimeForkParityBase):
                 "def read_native_account_history",
                 parser.read_text(encoding="utf-8"),
                 f"{project}: su copia del lector del informe nativo no publica la función.",
+            )
+            # El lector es el mismo fichero en los dos lados. Casaba el
+            # comentario por segundo de apertura y en AXI, RoboForex e IC
+            # repartía el de la última transacción a todas las posiciones de
+            # ese segundo: arreglarlo sólo aquí dejaba el nodo publicándolo mal.
+            self.assertEqual(
+                parser.read_text(encoding="utf-8").splitlines(), reader.splitlines(),
+                f"{project}: su portfolio_manager/mt5_account_history.py no es el del manager.",
             )
 
         self._assert_on_every_fork(check, "informe nativo como red de la API vacía")
