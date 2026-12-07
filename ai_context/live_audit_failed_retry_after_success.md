@@ -41,15 +41,25 @@ Cualquier otra sigue cerrada. Cambio en `manager_node_runtime/live_audit_state.p
 de los cuatro agentes (idéntico en los cuatro) y en el señuelo
 `live_audit_engine.py`; **cada agente necesita reinicio**.
 
-## 3. Un intento fallido borra su carpeta
+## 3. Sólo se guarda la ejecución publicada
 
-Pedido por el usuario: quedarse con los ficheros de la ejecución buena y borrar
-los de la mala. Al cerrar un intento que no termina en `completed`,
-`_discard_unpublished_run` (en `live_audit_outcome.py` de cada agente) borra
-`audit_<uso>/<intento>/`, salvo que sea la ejecución de `last_payload`. El
-motivo del fallo sigue en `error` y `log_lines` del estado. Las cuatro carpetas
-fallidas de `audit-105` de hoy se borraron a mano. Las de semanas anteriores,
-buenas viejas y fallidas, siguen ahí: barrerlas es otra decisión.
+Pedido por el usuario: quedarse con la ejecución buena, borrar la mala y,
+después, «si no se usan, bórralas». Al cerrar cada intento,
+`_prune_unused_runs` (en `live_audit_outcome.py` de cada agente) deja entera
+sólo la carpeta de `last_payload`, que es la que analiza el manager. De las
+demás conserva únicamente `reports/manual_*.htm`, porque
+`live_audit_manual_inherit._legacy_reports` los busca ahí para reaplicar
+reportes subidos antes de que el manager guardase su propia copia. El motivo de
+un fallo sigue en `error` y `log_lines`.
+
+Lo que **no** depende de estas carpetas, comprobado tras el barrido: Demo contra
+real · todo el histórico y Contra el histórico leen el archivo del manager
+(`runtime/runtime/live_audit_history/`, una copia del análisis por ejecución) y
+la memoria del agente, y salieron idénticas.
+
+Ese día se barrieron a mano 266 carpetas (830 MB): AXI 103, RoboForex 88, IC 52
+y Vantage 23. En AXI quedaron 4 carpetas viejas vacías salvo sus 12 reportes
+manuales.
 
 ## Lo que no se cambió
 
