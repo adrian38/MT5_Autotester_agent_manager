@@ -17,7 +17,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from mt5_manager.live_audit import live_audit_executions, live_audit_history, live_audit_watch
-from mt5_manager.common import save_json
+from mt5_manager.common import load_json, save_json
 from mt5_manager.live_audit.live_audit_archive import LiveAuditArchive, strategies_of, trimmed_detail
 from tests.live_audit.test_live_audit_autolot import SET_STEM, STRATEGY, audit_payload, audit_profile
 from tests.live_audit.live_audit_cron_base import FakeServer as CronServer, audit_state
@@ -210,14 +210,108 @@ class MutableExecutionArchiveTests(unittest.TestCase):
         first = stored["operation_comparisons"][0]
         self.assertEqual(first["tester"]["profit"], 9.0)
 
-    def test_a_failed_attempt_cannot_archive_the_previous_success_payload(self) -> None:
+    def test_a_failed_attempt_never_lends_its_id_to_the_previous_success(self) -> None:
         failed = self._audit(1.0)
         failed["status"] = "failed"
         failed["audit_id"] = "new-failed-attempt"
         live_audit_executions.archive_execution(
             self.server, {}, "n", "11", failed, audit_profile(portfolio_id=11),
         )
-        self.assertEqual(self.archive.index("n"), [])
+        self.assertEqual(
+            [(row["execution_id"], row["status"]) for row in self.archive.index("n")],
+            [(failed["last_payload"]["audit_id"], "completed")],
+        )
+
+    def test_the_published_success_is_re_archived_after_a_failed_attempt(self) -> None:
+        """`audit-105` de AXI, 2026-12-07: el análisis corregido no entraba.
+
+        La buena de las 04:32 estaba archivada con las parejas viejas de
+        Tesla y el uso quedó `failed` por los intentos posteriores. La ruta
+        del histórico archiva el estado ya analizado, sin `last_payload`.
+        """
+        profile = audit_profile(portfolio_id=11)
+        live_audit_executions.archive_execution(
+            self.server, {}, "n", "11", self._audit(1.0), profile,
+        )
+        failed = self._audit(9.0)
+        failed.update(status="failed", audit_id="new-failed-attempt")
+        analysed = live_audit_executions.analysed_node_state({}, {"audit": failed}, profile)
+        self.assertNotIn("last_payload", analysed["audit"])
+        live_audit_executions.archive_execution(
+            self.server, {}, "n", "11", analysed["audit"], profile, refresh=True,
+        )
+        entries = self.archive.index("n")
+        self.assertEqual(len(entries), 1)
+        first = self.archive.detail("n", entries[0])["operation_comparisons"][0]
+        self.assertEqual(first["tester"]["profit"], 9.0)
+
+    def test_the_raw_material_is_kept_next_to_the_verdict(self) -> None:
+        """Con el veredicto solo, las tablas del histórico no se pueden rehacer.
+
+        El 2026-12-07 se borraron 266 carpetas de ejecuciones de los agentes:
+        su HTML nativo y sus reportes eran lo único con lo que recalcularlas.
+        """
+        audit = self._audit(1.0)
+        live_audit_executions.archive_execution(
+            self.server, {}, "n", "11", audit, audit_profile(portfolio_id=11),
+        )
+        execution_id = audit["last_payload"]["audit_id"]
+        payload, native = self.archive.raw("n", "11", execution_id)
+        self.assertEqual(payload["tester_trades"][0]["profit"], 1.0)
+        self.assertEqual(payload["audit_id"], execution_id)
+        self.assertIsNone(native)
+
+    def test_a_criterion_fix_rebuilds_the_archive_from_its_raw_material(self) -> None:
+        """Lo que permite rehacer las tablas del histórico sin el agente."""
+        profile = audit_profile(portfolio_id=11)
+        audit = self._audit(1.0)
+        execution_id = audit["last_payload"]["audit_id"]
+        live_audit_executions.archive_execution(self.server, {}, "n", "11", audit, profile)
+        payload, _native = self.archive.raw("n", "11", execution_id)
+        payload["tester_trades"][0]["profit"] = 7.0
+        self.archive.keep_raw("n", "11", execution_id, payload, None)
+
+        # Archivado con el criterio de hoy: no se toca.
+        self.assertEqual(
+            live_audit_executions.rebuild_stale_executions(self.server, "n", "11", profile), 0,
+        )
+        # Archivado con un criterio anterior: se rehace desde su materia prima.
+        index = self.archive._index_path("n")
+        stored = load_json(index)
+        stored["executions"][0].pop("criterion_version")
+        save_json(index, stored)
+        self.assertEqual(
+            live_audit_executions.rebuild_stale_executions(self.server, "n", "11", profile), 1,
+        )
+        entry = self.archive.index("n")[0]
+        first = self.archive.detail("n", entry)["operation_comparisons"][0]
+        self.assertEqual(first["tester"]["profit"], 7.0)
+        self.assertEqual(
+            entry["criterion_version"], live_audit_executions.live_audit_analysis.CRITERION_VERSION,
+        )
+
+    def test_a_native_report_that_does_not_arrive_is_retried_not_skipped(self) -> None:
+        html = "<html>informe</html>".encode("utf-16")
+        audit = self._audit(1.0)
+        audit["last_payload"]["real_account_report"] = {
+            "filename": "real_account_mt5_report.html", "native_terminal_report": True,
+            "sha256": hashlib.sha256(html).hexdigest(),
+        }
+        execution_id = audit["last_payload"]["audit_id"]
+        profile = audit_profile(portfolio_id=11)
+        with mock.patch(
+            "mt5_manager.manager.manager_http.node_artifact_request",
+            return_value=(404, b"", "application/json"),
+        ):
+            live_audit_executions.archive_execution(self.server, {}, "n", "11", audit, profile)
+        self.assertFalse(self.archive.has_raw("n", "11", execution_id))
+
+        with mock.patch(
+            "mt5_manager.manager.manager_http.node_artifact_request",
+            return_value=(200, html, "text/html"),
+        ):
+            live_audit_executions.archive_execution(self.server, {}, "n", "11", audit, profile)
+        self.assertEqual(self.archive.raw("n", "11", execution_id)[1], html)
 
 
 class RunningExecutionArchiveTests(unittest.TestCase):

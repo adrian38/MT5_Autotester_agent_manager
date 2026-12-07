@@ -59,6 +59,10 @@ def _native_report_source(
 
     El sha256 guardado es lo que ata el archivo al uso: sin comprobarlo, una
     ejecucion podria analizarse con el informe de otra.
+
+    Al recalcular desde el archivo (`rebuild_stale_executions`) el HTML ya
+    está en el manager y llega en `node["_archived_native"]`: no se pide al
+    agente, que puede no tenerlo ya. Pasa por la misma comprobación de sha.
     """
     report = payload.get("real_account_report") or {}
     filename = str(report.get("filename") or "")
@@ -68,11 +72,16 @@ def _native_report_source(
         raise ValueError(f"La ejecución no publicó el HTML nativo necesario para {purpose}")
     encoded = [urllib.parse.quote(item, safe="") for item in (audit_key, execution_id, filename)]
 
+    archived = node.get("_archived_native")
+
     def load() -> bytes:
-        status, body, _content_type = manager_http.node_artifact_request(
-            node, f"/api/v1/live-audits/{encoded[0]}/artifacts/{encoded[1]}/{encoded[2]}",
-            timeout=120,
-        )
+        if isinstance(archived, bytes):
+            status, body = 200, archived
+        else:
+            status, body, _content_type = manager_http.node_artifact_request(
+                node, f"/api/v1/live-audits/{encoded[0]}/artifacts/{encoded[1]}/{encoded[2]}",
+                timeout=120,
+            )
         if status != 200:
             raise ValueError(f"El nodo devolvió {status} al leer el HTML nativo para {purpose}")
         expected_sha = str(report.get("sha256") or "").lower()
@@ -272,6 +281,7 @@ def _archive_entry(
         "period_end": str(result.get("period_end") or ""),
         "currency": str((result.get("account") or {}).get("currency") or ""),
         "status": str(audit.get("status") or ""),
+        "criterion_version": live_audit_analysis.CRITERION_VERSION,
     }
 
 
@@ -334,6 +344,107 @@ def _archivable_execution(audit: dict[str, Any], execution_id: str) -> bool:
     return True
 
 
+def _published_view(audit: dict[str, Any]) -> dict[str, Any]:
+    """El uso visto desde la ejecución que sigue publicando.
+
+    Un intento fallido o detenido deja `audit_id` en él, y la última ejecución
+    buena en `last_payload` (o en `last_result`, ya analizada: el análisis
+    quita el payload). Archivarla con el identificador del intento era la
+    trampa del 2026-10-20; no archivarla, la del 2026-12-07: `audit-105` de
+    AXI quedó `failed` con la buena de las 04:32 publicada, y su análisis
+    corregido —las parejas de Tesla— no podía sustituir al archivado. Esa
+    ejecución cubre 01/10→06/12 y, por cubrir más, es la que pone todas las
+    operaciones de las tablas del histórico.
+    """
+    published = ""
+    for holder in ("last_payload", "last_result"):
+        value = audit.get(holder)
+        if isinstance(value, dict) and value.get("audit_id"):
+            published = str(value["audit_id"])
+            break
+    if (
+        published and published != str(audit.get("audit_id") or "")
+        and str(audit.get("status") or "") in NON_ARCHIVABLE_STATUSES
+    ):
+        return {**audit, "status": "completed", "audit_id": published}
+    return audit
+
+
+def rebuild_stale_executions(
+    server: Any, node_id: str, audit_key: str, profile: dict[str, Any],
+) -> int:
+    """Rehace desde su materia prima lo archivado con un criterio anterior.
+
+    Es la respuesta a «si se borra la carpeta del agente, ¿cómo se reconstruyen
+    las tablas del histórico?»: con el payload y el HTML que guarda el propio
+    archivo, sin preguntar al agente. Sólo toca las entradas de otra
+    `CRITERION_VERSION` que tengan materia prima; las demás se quedan con el
+    veredicto de su día. Aplica el perfil de hoy, porque recalcular con la
+    lógica corregida es justo lo que se pide. Devuelve cuántas rehizo.
+    """
+    archive = getattr(server, "live_audit_archive", None)
+    if archive is None:
+        return 0
+    rebuilt = 0
+    for entry in list(archive.index(node_id)):
+        execution_id = str(entry.get("execution_id") or "")
+        if (
+            str(entry.get("audit_key") or "") != audit_key
+            or entry.get("criterion_version") == live_audit_analysis.CRITERION_VERSION
+        ):
+            continue
+        raw = archive.raw(node_id, audit_key, execution_id)
+        if raw is None:
+            continue
+        payload, native = raw
+        state = {"status": "completed", "audit_id": execution_id, "last_payload": payload}
+        analysed = analysed_node_state(
+            {"_archived_native": native} if native else {}, {"audit": state}, profile,
+        )
+        result = ((analysed or {}).get("audit") or {}).get("last_result")
+        if not isinstance(result, dict) or not result.get("comparison_detail"):
+            continue
+        archive.remember(
+            node_id, _archive_entry(state, profile, audit_key, execution_id, result),
+            dict(result["comparison_detail"]),
+        )
+        rebuilt += 1
+    return rebuilt
+
+
+def _keep_raw_material(
+    archive: Any, node: dict[str, Any], node_id: str, audit_key: str,
+    execution_id: str, audit: dict[str, Any],
+) -> None:
+    """Guarda una vez el payload del agente y su HTML nativo junto al veredicto.
+
+    Se copia antes de analizar, tal como lo publicó el agente: el análisis
+    relee las reales encima del mismo diccionario. Si la ejecución tiene HTML
+    nativo y el agente no lo entrega (apagado, o el 404 de un agente sin
+    reiniciar), no se guarda nada y se reintenta en la vuelta siguiente: un
+    payload sin su HTML ya no podría releer el comentario de sus reales.
+    """
+    payload = audit.get("last_payload")
+    if (
+        not isinstance(payload, dict) or str(payload.get("audit_id") or "") != execution_id
+        or archive.has_raw(node_id, audit_key, execution_id)
+    ):
+        return
+    original = json.loads(json.dumps(payload, default=str))
+    native: bytes | None = None
+    if payload.get("real_account_report"):
+        try:
+            native = _native_report_source(node, payload, "el archivo")[0]()
+        except BALANCE_ERRORS:
+            return
+    try:
+        archive.keep_raw(node_id, audit_key, execution_id, original, native)
+    except OSError as exc:
+        sys.stderr.write(
+            f"[live-audit-archive] {node_id}/{audit_key}: materia prima sin guardar: {exc}\n"
+        )
+
+
 def archive_execution(
     server: Any, node: dict[str, Any], node_id: str, audit_key: str,
     audit: dict[str, Any], profile: dict[str, Any], *, refresh: bool = False,
@@ -352,9 +463,12 @@ def archive_execution(
     una copia archivada con un criterio anterior.
     """
     archive = getattr(server, "live_audit_archive", None)
+    audit = _published_view(audit)
     execution_id = _execution_id(audit)
     if archive is None or not execution_id or not _archivable_execution(audit, execution_id):
         return
+    _keep_raw_material(archive, node, node_id, audit_key, execution_id, audit)
+    rebuild_stale_executions(server, node_id, audit_key, profile)
     if not refresh and archive.knows(
         node_id, audit_key, execution_id, manual_evidence(audit),
     ):

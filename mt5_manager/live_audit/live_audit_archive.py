@@ -114,11 +114,55 @@ class LiveAuditArchive:
     def _prune(self, node_id: str, executions: list[dict[str, Any]]) -> list[dict[str, Any]]:
         extra = len(executions) - MAXIMUM_EXECUTIONS
         for row in executions[:max(0, extra)]:
-            try:
-                (self._node_directory(node_id) / str(row.get("file") or "")).unlink(True)
-            except OSError:
-                pass
+            stem = self._raw_stem(node_id, row.get("audit_key"), row.get("execution_id"))
+            for path in (
+                self._node_directory(node_id) / str(row.get("file") or ""),
+                stem.with_suffix(".json"), stem.with_suffix(".html"),
+            ):
+                try:
+                    path.unlink(True)
+                except OSError:
+                    pass
         return executions[max(0, extra):]
+
+    def _raw_stem(self, node_id: str, audit_key: Any, execution_id: Any) -> Path:
+        return self._node_directory(node_id) / "raw" / (
+            f"{_slug(str(audit_key or ''))}__{_slug(str(execution_id or ''))}"
+        )
+
+    def has_raw(self, node_id: str, audit_key: str, execution_id: str) -> bool:
+        return self._raw_stem(node_id, audit_key, execution_id).with_suffix(".json").is_file()
+
+    def keep_raw(
+        self, node_id: str, audit_key: str, execution_id: str,
+        payload: dict[str, Any], native_html: bytes | None,
+    ) -> None:
+        """La materia prima de una ejecución, para poder recalcularla siempre.
+
+        El veredicto archivado es el de su día; el payload del agente y el HTML
+        nativo son lo único con lo que rehacerlo con un criterio corregido. El
+        agente borra o sustituye su copia, y el 2026-12-07 se borraron a mano
+        266 carpetas de ejecuciones creyendo que nadie las usaba: las tablas
+        del histórico ya no se pueden recalcular para esas semanas.
+        """
+        stem = self._raw_stem(node_id, audit_key, execution_id)
+        with self.lock:
+            stem.parent.mkdir(parents=True, exist_ok=True)
+            if native_html:
+                stem.with_suffix(".html").write_bytes(native_html)
+            save_json(stem.with_suffix(".json"), payload)
+
+    def raw(
+        self, node_id: str, audit_key: str, execution_id: str,
+    ) -> tuple[dict[str, Any], bytes | None] | None:
+        """El payload y el HTML nativo guardados, o `None` si no hay."""
+        stem = self._raw_stem(node_id, audit_key, execution_id)
+        try:
+            payload = load_json(stem.with_suffix(".json"))
+        except (OSError, ValueError):
+            return None
+        html_path = stem.with_suffix(".html")
+        return payload, (html_path.read_bytes() if html_path.is_file() else None)
 
     def remember(
         self, node_id: str, meta: dict[str, Any], detail: dict[str, Any],

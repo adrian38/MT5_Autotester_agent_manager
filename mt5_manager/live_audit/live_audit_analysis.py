@@ -64,6 +64,16 @@ REANALYSABLE_TOLERANCES = (
     # lo trae la materia prima y esto sólo dice cómo leerlo.
     "comment_links",
 )
+CRITERION_VERSION = 2
+"""Versión de la lógica que convierte materia prima en veredicto.
+
+**Súbela al corregir esa lógica** (lectura de reales, emparejado, veredicto):
+cada ejecución archivada con otro número y con su materia prima guardada se
+vuelve a analizar sola (`live_audit_executions.rebuild_stale_executions`), y
+con ella las tablas del histórico. Sin subirla, el archivo sigue enseñando el
+veredicto de su día. 2 = el comentario de la real casado por la orden
+(2026-12-07); lo archivado antes no lleva número."""
+
 # Lo que describe la ejecución y no se puede reinterpretar sin repetirla.
 EXECUTION_FACTS = (
     "audit_key", "portfolio_id", "portfolio_type",
