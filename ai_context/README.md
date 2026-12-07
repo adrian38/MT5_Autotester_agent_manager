@@ -192,7 +192,11 @@ peor que ninguno: quien lo lea creerá que ya ha visto lo que hay.
 - `live_audit_native_report_comments.md`: el lector del HTML del terminal
   casaba el comentario por segundo de apertura y daba el de la última
   transacción a todas las posiciones de ese segundo; ahora casa por la columna
-  «Orden», y la copia de cada agente tiene que ser idéntica.
+  «Orden», y la copia de cada agente tiene que ser idéntica. El manager relee
+  ese HTML al analizar, así que corregir el lector corrige lo ya guardado.
+- `live_audit_failed_retry_after_success.md`: un intento fallido después de
+  una ejecución buena escondía sus ficheros (404 del nodo) y reabría la cita
+  semanal ya cumplida; el cron relanzó tres veces un domingo sin mercado.
 - `live_audit_manual_lot_change.md`: subir el lote de la cuenta real a mitad del
   periodo sin borrar el anterior; por qué la banda admite todos los lotes
   declarados y el veredicto sólo el vigente en la apertura.

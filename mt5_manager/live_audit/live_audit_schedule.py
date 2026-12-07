@@ -260,6 +260,26 @@ def schedule_description(settings: dict[str, Any]) -> str:
     )
 
 
+def last_completion(audit: dict[str, Any]) -> datetime | None:
+    """Cuándo terminó la última ejecución **buena** de este uso.
+
+    El nodo sólo publica payload al completar, y un intento fallido después
+    lo deja donde estaba. Mirar el estado del último intento reabría una cita
+    ya cumplida: el 2026-12-07 `audit-105` de AXI había cumplido la del 05/12
+    a las 04:08 UTC, se relanzó 01/10→06/12 a las 14:51, falló en el tester, y el
+    cron gastó tres reintentos con el periodo encadenado 06/12→07/12 —un
+    domingo sin mercado, «0 barras / 0 ticks» en 11 de 13 sets—.
+    """
+    payload = audit.get("last_payload") if isinstance(audit.get("last_payload"), dict) else {}
+    result = audit.get("last_result") if isinstance(audit.get("last_result"), dict) else {}
+    completed = payload.get("completed_at") or result.get("completed_at")
+    if completed:
+        return parse_timestamp(completed)
+    if str(audit.get("status") or "") in {"failed", "stopped", "idle"}:
+        return None
+    return parse_timestamp(audit.get("finished_at"))
+
+
 def pending_window(
     settings: dict[str, Any], previous_completion: datetime | None, now: datetime,
     eligible_since: datetime | None = None,

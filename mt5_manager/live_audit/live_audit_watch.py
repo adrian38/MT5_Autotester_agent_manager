@@ -421,15 +421,6 @@ def _exhausted(server: Any, node: dict[str, Any], node_id: str, audit_id: str,
     )
 
 
-def _completion(audit: dict[str, Any]) -> datetime | None:
-    if str(audit.get("status") or "") in {"failed", "stopped", "idle"}:
-        return None
-    result = audit.get("last_result") if isinstance(audit.get("last_result"), dict) else {}
-    return live_audit_schedule.parse_timestamp(
-        result.get("completed_at") or audit.get("finished_at")
-    )
-
-
 def request_catch_up(server: Any, now: datetime | None = None) -> dict[str, Any]:
     """Encola los huecos de los usos reales hasta la ultima cita ya vencida."""
     return live_audit_catch_up.request(
@@ -463,7 +454,8 @@ def launch_due(
         key = runs.key(node_id, audit_id)
         record = runs.record(key)
         window, pending = live_audit_schedule.pending_window(
-            settings, _completion(audit), now, _audit_use_created_at(audit_id),
+            settings, live_audit_schedule.last_completion(audit), now,
+            _audit_use_created_at(audit_id),
         )
         if not pending or live_audit_catch_up.covers_scheduled_window(
             record, window, settings, now):

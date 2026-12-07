@@ -441,6 +441,40 @@ class WatchTickTests(unittest.TestCase):
         self.assertEqual([path for path, _payload in posted], ["/api/v1/live-audits/11/run"])
         self.assertEqual(server.live_audit_runs.record(key)["attempts"], 2)
 
+    def test_a_failed_retry_does_not_reopen_an_appointment_already_met(self) -> None:
+        """`audit-105` de AXI, 2026-12-07: la cita del 05/12 ya estaba cumplida.
+
+        Un relanzamiento posterior falló y el cron lo tomó por la cita
+        sin hacer: tres reintentos con un periodo de un domingo.
+        """
+        server = FakeServer(self.root, audit_state(), enabled=True)
+        now = datetime(2026, 12, 7, 16, 0, tzinfo=timezone.utc)
+        window, _pending = live_audit_schedule.pending_window(
+            server.live_audit_scheduler_settings, None, now,
+        )
+        key = LiveAuditRunState.key("n", "11")
+        server.live_audit_runs.update(
+            key, window=window, outcome="failed", attempts=1,
+            last_attempt_at="2026-12-07T14:51:43+00:00",
+        )
+        failed = {
+            "status": "failed", "audit_id": "20261207_155143_834611",
+            "finished_at": "2026-12-07T15:12:00+00:00",
+            "last_payload": {
+                "audit_id": "20261207_043224_161495",
+                "completed_at": "2026-12-07T04:08:46+00:00",
+            },
+        }
+        posted: list[object] = []
+        with mock.patch(
+            "mt5_manager.manager.manager_http.node_request",
+            side_effect=self.node_answers({"11": failed}, posted),
+        ):
+            live_audit_watch.launch_due(
+                server, server.nodes[0], "n", audit_state(), {"11": failed}, now,
+            )
+        self.assertEqual(posted, [])
+
     def test_an_unreachable_node_warns_once_and_reports_its_recovery(self) -> None:
         server = FakeServer(self.root, audit_state(), enabled=True)
         with mock.patch("mt5_manager.manager.manager_http.node_request", side_effect=OSError("sin red")):

@@ -75,7 +75,7 @@ vez que se analizan (con caché por sha y periodo: el HTML pesa megas). Las
 reales que dio la API no se tocan, porque su comentario viene de cada deal. Si
 el agente no contesta, se queda lo que publicó.
 
-Reanalizando así la ejecución guardada `20261207_043224_161495`, **sin las 18
+Reanalizando así la ejecución guardada `20261207_043224_161495`, **sin las 19
 parejas manuales del perfil**, el comentario solo ya da lo que el usuario
 corrigió a mano: T204→49284385 y T280→49291725, T186/T187 dejan de salir
 «SIN REAL» (47845653 y 47858920, `tesla_003`), T288 pasa a la posición aún
