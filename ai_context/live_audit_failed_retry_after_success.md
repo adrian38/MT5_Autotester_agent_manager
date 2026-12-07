@@ -53,8 +53,7 @@ buenas viejas y fallidas, siguen ahí: barrerlas es otra decisión.
 
 ## Lo que no se cambió
 
-Un set que falla en el tester sigue haciendo fallar la auditoría entera. Los
-reportes de los otros doce se quedan en la carpeta de la ejecución, pero no hay
-payload. Publicar una ejecución parcial cambiaría el veredicto: las reales del
+Un set que falla en el tester sigue haciendo fallar la auditoría entera, y con
+el punto 3 los reportes de los sets que sí terminaron se borran con el intento. Publicar una ejecución parcial cambiaría el veredicto: las reales del
 set sin tester saldrían como sobrantes. Además hay que decidir cómo se presenta,
 y eso le toca al usuario.
