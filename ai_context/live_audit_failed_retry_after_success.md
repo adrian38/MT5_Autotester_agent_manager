@@ -41,6 +41,16 @@ Cualquier otra sigue cerrada. Cambio en `manager_node_runtime/live_audit_state.p
 de los cuatro agentes (idéntico en los cuatro) y en el señuelo
 `live_audit_engine.py`; **cada agente necesita reinicio**.
 
+## 3. Un intento fallido borra su carpeta
+
+Pedido por el usuario: quedarse con los ficheros de la ejecución buena y borrar
+los de la mala. Al cerrar un intento que no termina en `completed`,
+`_discard_unpublished_run` (en `live_audit_outcome.py` de cada agente) borra
+`audit_<uso>/<intento>/`, salvo que sea la ejecución de `last_payload`. El
+motivo del fallo sigue en `error` y `log_lines` del estado. Las cuatro carpetas
+fallidas de `audit-105` de hoy se borraron a mano. Las de semanas anteriores,
+buenas viejas y fallidas, siguen ahí: barrerlas es otra decisión.
+
 ## Lo que no se cambió
 
 Un set que falla en el tester sigue haciendo fallar la auditoría entera. Los
