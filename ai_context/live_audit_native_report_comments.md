@@ -58,8 +58,32 @@ montada sea idéntica a la del manager: con la copia vieja en cualquiera de los
 cuatro, falla.
 
 Las ejecuciones ya guardadas llevan el comentario malo dentro de
-`last_payload.real_trades`. Para corregirlas hay que reiniciar el agente y
-volver a ejecutar el uso.
+`last_payload.real_trades`. ~~Para corregirlas hay que volver a ejecutar el
+uso.~~ Ya no: ver la sección siguiente.
+
+## Corregir el lector corrige lo guardado (2026-12-07)
+
+Repetir la auditoría para arreglar una *lectura* no tiene sentido —y ese mismo
+día las cuatro repeticiones de `audit-105` fallaron en el tester por motivos
+ajenos—. El HTML nativo es el hecho observado y está atado a la ejecución por
+su sha256; leerlo es criterio, y el criterio vive en el manager.
+
+`live_audit_executions.recover_real_trades` ya rellenaba las ejecuciones sin
+ninguna real. Ahora además **relee** las que dicen
+`real_trades_source: native_terminal_report`, con el lector del manager, cada
+vez que se analizan (con caché por sha y periodo: el HTML pesa megas). Las
+reales que dio la API no se tocan, porque su comentario viene de cada deal. Si
+el agente no contesta, se queda lo que publicó.
+
+Reanalizando así la ejecución guardada `20261207_043224_161495`, **sin las 18
+parejas manuales del perfil**, el comentario solo ya da lo que el usuario
+corrigió a mano: T204→49284385 y T280→49291725, T186/T187 dejan de salir
+«SIN REAL» (47845653 y 47858920, `tesla_003`), T288 pasa a la posición aún
+abierta 49617169 abierta en el mismo segundo y T237 a 47859105. Emparejadas
+339→342, sin real 20→17.
+
+Queda una pareja de la segunda pasada a mirar: T247 (09/11 16:32) se lleva
+48999920, abierta el 23/11, la real que antes robaba T280.
 
 ## Lo que no se tocó
 

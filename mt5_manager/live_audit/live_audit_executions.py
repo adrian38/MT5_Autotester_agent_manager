@@ -20,6 +20,7 @@ import json
 import sys
 import urllib.error
 import urllib.parse
+from collections import OrderedDict
 from datetime import datetime
 from typing import Any, Callable
 
@@ -92,27 +93,38 @@ def balance_history(node: dict[str, Any], value: Any) -> list[dict[str, Any]]:
 
 
 def recover_real_trades(node: dict[str, Any], value: Any) -> int:
-    """Rellena con el informe nativo una ejecucion guardada sin ninguna real.
+    """Rellena o relee con el informe nativo las reales de una ejecucion guardada.
 
-    El nodo ya contrasta las dos fuentes al extraer, pero las ejecuciones
-    anteriores a eso quedaron guardadas con `real_trades` vacio porque
-    `history_deals_get` devolvio una cache vacia: el uso #170 del 18→24/10
-    publico cero con 50 posiciones cerradas en su propio HTML. Como el
-    veredicto lo calcula el manager al leer, aqui se recuperan sin relanzar
-    nada.
+    Dos casos, y los dos se arreglan aqui sin relanzar nada porque el veredicto
+    lo calcula el manager al leer:
 
-    Devuelve cuantas operaciones se recuperaron; 0 si no habia nada que
-    recuperar. No levanta: una ejecucion guardada tiene que poder leerse
-    aunque su agente este apagado.
+    - **Sin ninguna real.** Las ejecuciones anteriores al contraste del nodo
+      quedaron guardadas con `real_trades` vacio porque `history_deals_get`
+      devolvio una cache vacia: el uso #170 del 18→24/10 publico cero con 50
+      posiciones cerradas en su propio HTML.
+    - **Reales que ya salieron de ese informe.** El HTML es el hecho observado
+      (atado a la ejecucion por su sha256); leerlo es criterio. Cuando el
+      lector se corrige, la ejecucion guardada tiene que verlo: el 2026-12-07
+      `audit-105` de AXI llevaba tres comentarios mal casados por segundo de
+      apertura, y obligar a repetir la auditoria para arreglar una lectura es
+      lo que el reparto nodo/manager vino a evitar.
+
+    Las reales que dio la API no se tocan: su comentario viene de cada deal.
+    Devuelve cuantas operaciones quedaron leidas del informe; 0 si no habia
+    nada que leer. No levanta: una ejecucion guardada tiene que poder leerse
+    aunque su agente este apagado, y entonces se queda con lo que publico.
     """
     payload = _node_payload(value)
-    if not payload or payload.get("real_trades") or not payload.get("real_account_report"):
+    if not payload or not payload.get("real_account_report"):
+        return 0
+    from_report = (
+        (payload.get("real_history_detail") or {}).get("real_trades_source")
+        == "native_terminal_report"
+    )
+    if payload.get("real_trades") and not from_report:
         return 0
     try:
-        load, _cache_key = _native_report_source(node, payload, "las operaciones reales")
-        native = mt5_account_history.read_native_account_history_bytes(
-            load(), _moment(payload.get("period_start")), _moment(payload.get("period_end")),
-        )
+        native = _native_history(node, payload)
     except (*BALANCE_ERRORS, SyntaxError) as exc:
         payload.setdefault("real_history_detail", {})["native_history_error"] = str(exc)
         return 0
@@ -132,6 +144,29 @@ def recover_real_trades(node: dict[str, Any], value: Any) -> int:
         _transportable(row) for row in native.open_at_end
     ]
     return len(native.closed)
+
+
+_NATIVE_CACHE: "OrderedDict[tuple[str, str, str], Any]" = OrderedDict()
+
+
+def _native_history(node: dict[str, Any], payload: dict[str, Any]) -> Any:
+    """El informe nativo leido con el lector actual, una vez por informe y periodo.
+
+    Cada apertura de Analisis pasa por aqui; sin cache bajaria del agente un
+    HTML de megas cada vez.
+    """
+    load, cache_key = _native_report_source(node, payload, "las operaciones reales")
+    key = (cache_key, str(payload.get("period_start")), str(payload.get("period_end")))
+    if key in _NATIVE_CACHE:
+        _NATIVE_CACHE.move_to_end(key)
+        return _NATIVE_CACHE[key]
+    native = mt5_account_history.read_native_account_history_bytes(
+        load(), _moment(payload.get("period_start")), _moment(payload.get("period_end")),
+    )
+    _NATIVE_CACHE[key] = native
+    while len(_NATIVE_CACHE) > 32:
+        _NATIVE_CACHE.popitem(last=False)
+    return native
 
 
 def _moment(value: Any) -> datetime:
