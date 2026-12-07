@@ -41,25 +41,29 @@ Cualquier otra sigue cerrada. Cambio en `manager_node_runtime/live_audit_state.p
 de los cuatro agentes (idéntico en los cuatro) y en el señuelo
 `live_audit_engine.py`; **cada agente necesita reinicio**.
 
-## 3. Sólo se guarda la ejecución publicada
+## 3. El intento fallido borra su carpeta; las buenas antiguas NO
 
-Pedido por el usuario: quedarse con la ejecución buena, borrar la mala y,
-después, «si no se usan, bórralas». Al cerrar cada intento,
-`_prune_unused_runs` (en `live_audit_outcome.py` de cada agente) deja entera
-sólo la carpeta de `last_payload`, que es la que analiza el manager. De las
-demás conserva únicamente `reports/manual_*.htm`, porque
-`live_audit_manual_inherit._legacy_reports` los busca ahí para reaplicar
-reportes subidos antes de que el manager guardase su propia copia. El motivo de
-un fallo sigue en `error` y `log_lines`.
+Al cerrar un intento que no termina en `completed`, `_discard_unpublished_run`
+(`live_audit_outcome.py` de cada agente) borra su carpeta, salvo que sea la de
+`last_payload`. El motivo del fallo sigue en `error` y `log_lines`.
 
-Lo que **no** depende de estas carpetas, comprobado tras el barrido: Demo contra
-real · todo el histórico y Contra el histórico leen el archivo del manager
-(`runtime/runtime/live_audit_history/`, una copia del análisis por ejecución) y
-la memoria del agente, y salieron idénticas.
+Se probó también limpiar las ejecuciones **buenas** antiguas y se revirtió el
+mismo día: es un error. Las tablas «Demo contra real · todo el histórico» y
+«Contra el histórico» (`strategy_history` → `accumulate`, `series`, la campana
+de degradación) leen sólo `live_audit_archive`, que guarda **el veredicto** de
+cada ejecución, no su materia prima. Las carpetas del agente (HTML nativo,
+reportes del tester, sets) eran lo único con lo que recalcular esa serie con un
+criterio corregido, como el comentario de Tesla.
 
-Ese día se barrieron a mano 266 carpetas (830 MB): AXI 103, RoboForex 88, IC 52
-y Vantage 23. En AXI quedaron 4 carpetas viejas vacías salvo sus 12 reportes
-manuales.
+**Daño hecho:** el 2026-12-07 se borraron a mano 266 carpetas (830 MB) de los
+cuatro agentes (AXI 103, RoboForex 88, IC 52, Vantage 23), sin papelera. Las
+tablas siguen saliendo iguales porque el veredicto archivado no cambia, pero las
+ejecuciones pasadas ya no se pueden recalcular. En `audit-105` se salva el
+periodo entero: la ejecución publicada `20261207_043224_161495` cubre
+01/10→06/12 y su carpeta sigue.
+
+Pendiente de decisión del usuario: que el manager archive también la materia
+prima de cada ejecución, para poder rehacer la serie sin depender del agente.
 
 ## Lo que no se cambió
 
