@@ -91,7 +91,12 @@ class LiveAuditController(
         return replace_tester_reports(self, str(audit_key), payload)
 
     def artifact_path(self, audit_key: str, audit_id: str, filename: str) -> Path:
-        """Resuelve únicamente reportes de la ejecución visible de una auditoría."""
+        """Resuelve únicamente reportes de las ejecuciones visibles de una auditoría.
+
+        La del último intento y la del payload publicado: un reintento fallido
+        mueve la primera y el manager sigue analizando la segunda. Ver
+        `ai_context/live_audit_native_report_comments.md`.
+        """
         if any(
             not value or len(value) > 255 or not all(char.isalnum() or char in "-_." for char in value)
             for value in (str(audit_key), str(audit_id))
@@ -102,8 +107,10 @@ class LiveAuditController(
         if Path(filename).suffix.casefold() not in {".htm", ".html", ".png", ".gif", ".jpg", ".jpeg"}:
             raise ValueError("Tipo de artefacto no permitido")
         with self.lock:
-            raw = self.states.get(str(audit_key))
-            if not raw or str(raw.get("audit_id") or "") != str(audit_id):
+            raw = self.states.get(str(audit_key)) or {}
+            payload = raw.get("last_payload") if isinstance(raw.get("last_payload"), dict) else {}
+            visible = {str(raw.get("audit_id") or ""), str(payload.get("audit_id") or "")} - {""}
+            if str(audit_id) not in visible:
                 raise FileNotFoundError("La ejecución solicitada no es la ejecución visible")
         reports_dir = (
             self.runtime_dir / f"audit_{audit_key}" / str(audit_id) / "reports"
