@@ -57,17 +57,36 @@ criterio corregido, como el comentario de Tesla.
 
 **Daño hecho:** el 2026-12-07 se borraron a mano 266 carpetas (830 MB) de los
 cuatro agentes (AXI 103, RoboForex 88, IC 52, Vantage 23), sin papelera. Las
-tablas siguen saliendo iguales porque el veredicto archivado no cambia, pero las
-ejecuciones pasadas ya no se pueden recalcular. En `audit-105` se salva el
-periodo entero: la ejecución publicada `20261207_043224_161495` cubre
-01/10→06/12 y su carpeta sigue.
+tablas siguen saliendo iguales porque el veredicto archivado no cambia. Lo que
+se perdió es el HTML y los reportes en bruto, **no las operaciones**: cada
+veredicto archivado lleva todas las del tester y todas las reales (en la de las
+04:32, 359 y 340 + 15). En `audit-105` no se pierde nada: la tabla elige en
+cada solape la ejecución que más cubre (`live_audit_history._ordered`), y la
+publicada `20261207_043224_161495` cubre 01/10→06/12 con su carpeta intacta.
 
-Pendiente de decisión del usuario: que el manager archive también la materia
-prima de cada ejecución, para poder rehacer la serie sin depender del agente.
+## 4. Cómo se rehacen las tablas sin el agente
+
+Desde `7199b65` el archivo del manager guarda, una vez por ejecución, su
+materia prima junto al veredicto: el payload del agente y el HTML nativo, en
+`live_audit_history/<nodo>/raw/`. Si el HTML existe y el agente no lo entrega,
+no se guarda nada y se reintenta en la vuelta siguiente.
+
+Cada veredicto archivado lleva `criterion_version`
+(`live_audit_analysis.CRITERION_VERSION`). **Al corregir la lógica del
+análisis, se sube ese número**: el vigilante, en su vuelta, rehace desde el
+archivo cada ejecución de otra versión que tenga materia prima
+(`live_audit_executions.rebuild_stale_executions`), sin preguntar al agente, y
+con ella las dos tablas. Las archivadas antes de `7199b65` no tienen materia
+prima y se quedan con el veredicto de su día.
+
+Y tras un intento fallido el uso se archiva como la ejecución que sigue
+publicando (`_published_view`): antes la de las 04:32 de `audit-105` no podía
+sustituir su veredicto viejo de Tesla porque el uso estaba `failed`.
 
 ## Lo que no se cambió
 
 Un set que falla en el tester sigue haciendo fallar la auditoría entera, y con
-el punto 3 los reportes de los sets que sí terminaron se borran con el intento. Publicar una ejecución parcial cambiaría el veredicto: las reales del
+el punto 3 los reportes de los sets que sí terminaron se borran con el intento.
+Publicar una ejecución parcial cambiaría el veredicto: las reales del
 set sin tester saldrían como sobrantes. Además hay que decidir cómo se presenta,
 y eso le toca al usuario.
