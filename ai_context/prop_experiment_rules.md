@@ -88,11 +88,12 @@ mandan y se incorporan a este archivo.
    brókeres. Aplicar los filtros configurados, incluida la cuarentena.
 2. Congelar composición y exposición. Comparar OHLC M1 y Every Tick del
    20-11-2025 al 20-11-2026 en los agentes de origen. Cuando una exclusión
-   obliga a recomponer, validar la revisión nueva antes de continuar.
+   obliga a recomponer, validar la revisión nueva antes de continuar. Lanzar
+   la fase 2 sólo mediante «Ejecutar fase 2».
 3. Medir la composición validada en 2020–2024 sin reoptimizar. La fase
    histórica arranca cuando han terminado correctamente los controles MT5
-   de la revisión. Cada fase se puede lanzar desde su botón y encadenar con
-   el ajuste existente.
+   de la revisión. La fase 3 se puede lanzar desde su botón o encadenar al
+   final de una fase 2 correcta con el ajuste existente.
 
 Antes de cerrar una tarea, comprobar el cambio con pruebas focalizadas y,
 cuando afecte a resultados, contrastarlo con una reproducción identificable.
@@ -122,3 +123,11 @@ presentándolos como ejecuciones nuevas.
   [las notas de Experimenta Prop](prop_experiment.md).
 - **2026-12-08, usuario.** Mostrar el motor activo en el selector durante
   el cálculo y retirar el rótulo «Motor de la próxima búsqueda».
+- **2026-12-08, usuario.** La validación tick a tick corresponde a la fase 2
+  y requiere un lanzamiento explícito. Construir y recomponer dejan esa
+  validación pendiente. La cabecera identifica sus pasadas como «Portafolio
+  Prop · Fase 2».
+- **2026-12-08, diagnóstico.** La construcción iniciada a las 18:30 conservó
+  `auto_continue=true` en los ajustes de la ejecución. Un guardado posterior
+  dejó la casilla desmarcada, pero se usaron los ajustes de la ejecución al
+  terminar la fase 1 y arrancó la validación en ICTrading a las 19:00.

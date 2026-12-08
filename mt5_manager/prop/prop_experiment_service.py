@@ -549,17 +549,13 @@ class PropExperimentCoordinator:
             })
 
     def _automatic_follow_up(self, operation: str, settings: dict[str, Any]) -> None:
-        if not settings.get("auto_continue"):
+        if operation != "validate_mt5" or not settings.get("auto_continue"):
             return
-        if operation in {"build", "repair"}:
-            self._continue_to(2, "Continuando automáticamente con OHLC/Every Tick")
-            self._run_validate_mt5()
-        if operation in {"build", "repair", "validate_mt5"}:
-            if int((self.result or {}).get("phase_two", {}).get("failed_checks") or 0):
-                self._note("La fase 3 no se inicia: hay validaciones MT5 fallidas que revisar")
-                return
-            self._continue_to(3, "Continuando automáticamente con 2020–2024")
-            self._run_validate(settings)
+        if int((self.result or {}).get("phase_two", {}).get("failed_checks") or 0):
+            self._note("La fase 3 no se inicia: hay validaciones MT5 fallidas que revisar")
+            return
+        self._continue_to(3, "Continuando automáticamente con 2020–2024")
+        self._run_validate(settings)
 
     def _worker(self, operation: str, settings: dict[str, Any], payload: dict[str, Any]) -> None:
         try:

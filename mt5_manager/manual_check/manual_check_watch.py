@@ -130,6 +130,7 @@ def running_row(node: dict[str, Any]) -> dict[str, Any] | None:
     return {
         "node_id": node_id, "node_name": str(node.get("name") or node_id),
         "portfolio_id": int(request.get("portfolio_id") or 0),
+        "portfolio_label": str(request.get("portfolio_label") or ""),
         "scope": str(request.get("scope") or "full_history"),
         "strategies": len(request.get("strategies") or []),
         "stage_label": stage, "done": done, "total": total,

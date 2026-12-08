@@ -494,6 +494,10 @@ class HeaderActivityTests(unittest.TestCase):
                 self.job.update(changes)
                 self.assertIsNone(self._row())
 
+    def test_the_activity_preserves_the_portfolio_label(self) -> None:
+        self.job["request"].update(portfolio_id=1, portfolio_label="Portafolio Prop")
+        self.assertEqual(self._row()["portfolio_label"], "Portafolio Prop")
+
     def test_the_snapshot_turns_the_light_on_for_a_check_alone(self) -> None:
         server = SimpleNamespace(
             nodes=[self.node],

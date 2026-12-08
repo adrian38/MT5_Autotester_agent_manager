@@ -308,6 +308,20 @@ class PropExperimentRouteTests(unittest.TestCase):
         validate.assert_not_called()
         self.assertIn("validaciones MT5 fallidas", coordinator.job["progress"])
 
+    def test_build_and_repair_never_launch_mt5_even_with_auto_continue(self) -> None:
+        coordinator = self.manager.prop_experiments
+        with (
+            mock.patch.object(coordinator, "_run_build"),
+            mock.patch.object(coordinator, "_run_repair"),
+            mock.patch.object(coordinator, "_run_validate_mt5") as validate_mt5,
+            mock.patch.object(coordinator, "_run_validate") as validate_history,
+        ):
+            for operation in ("build", "repair"):
+                with self.subTest(operation=operation):
+                    coordinator._worker(operation, {"auto_continue": True}, {})
+                    validate_mt5.assert_not_called()
+                    validate_history.assert_not_called()
+
     def test_the_composition_has_its_own_panel_outside_the_results(self) -> None:
         status, page = self.request("/prop_experiment.html")
         self.assertEqual(status, 200)

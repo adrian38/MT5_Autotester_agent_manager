@@ -696,9 +696,10 @@
   }
 
   function checkText(check) {
+    const label = check.portfolio_label === 'Portafolio Prop'
+      ? 'Portafolio Prop · Fase 2' : `Comprobación manual #${check.portfolio_id}`;
     const stage = check.stage_label ? ` · ${check.stage_label}` : '';
-    return `Comprobación manual #${check.portfolio_id}${stage} · `
-      + `${check.done + 1} de ${check.total}`;
+    return `${label}${stage} · ${check.done + 1} de ${check.total}`;
   }
 
   // El sondeo de cuentas reales dura lo que tarde el agente en entrar y salir
@@ -756,9 +757,7 @@
     const lines = (state.running || []).map(row =>
       `${row.node_name}: ${row.label} — ${row.progress_text || row.status_label}`);
     activityChecks(state).forEach(check => {
-      lines.push(`${check.node_name}: comprobación manual del portafolio `
-        + `#${check.portfolio_id} — ${check.strategies} estrategia(s), `
-        + `${checkText(check).split(' · ').pop()}`);
+      lines.push(`${check.node_name}: ${checkText(check)} · ${check.strategies} estrategia(s)`);
     });
     activitySnapshots(state).forEach(snapshot => {
       lines.push(`${snapshot.node_name}: sondeo de cuentas — `
