@@ -331,6 +331,16 @@ def search(
     required_keys: set[str] | None = None,
     *, incumbent: dict[str, int] | None = None, optimizer_factory=CompositionSearch, evaluator=evaluate,
 ) -> SearchResult:
+    return search_compositions(strategies, axis, profile, settings, progress, required_keys,
+                               incumbent=incumbent, optimizer_factory=optimizer_factory, evaluator=evaluator)
+
+
+def search_compositions(
+    strategies: Sequence[PropStrategy], axis: LabAxis, profile: PropProfile,
+    settings: dict[str, float | int], progress: Callable[[str], None] | None,
+    required_keys: set[str] | None,
+    *, optimizer_factory, evaluator, incumbent: dict[str, int] | None = None,
+) -> SearchResult:
     capital = float(settings["capital"])
     kwargs = dict(
         axis=axis, profile=profile, capital=capital,

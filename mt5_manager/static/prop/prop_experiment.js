@@ -381,11 +381,6 @@ function renderPortfolioContract(result) {
 
 function renderSearchComparison(result) {
   const rows = result.proposals_by_size || [];
-  const baseline = result.search_base?.v1_baseline;
-  const reference = document.querySelector("#search-v1-baseline");
-  reference.hidden = !baseline;
-  reference.textContent = baseline ? `V1 con los mismos datos y margen · ${number(baseline.passed, 0)} aprobadas`
-    + (baseline.median_days ? ` · mediana de ${number(baseline.median_days, 1)} días` : "") : "";
   document.querySelector("#search-comparison").hidden = !rows.length;
   document.querySelector("#search-comparison-rows").innerHTML = rows.map(row =>
     `<tr><td>${number(row.members, 0)}</td><td>${number(row.evaluated, 0)}</td><td>${number(row.feasible, 0)}</td><td>${row.best_passed ?? "—"}</td><td>${row.best_median_days ?? "—"}</td><td>${row.best_pass_rate == null ? "—" : `${number(row.best_pass_rate, 1)}%`}</td></tr>`

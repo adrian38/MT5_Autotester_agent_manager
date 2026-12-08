@@ -105,3 +105,7 @@ presentándolos como ejecuciones nuevas.
   del margen en conjunto y contraste de fuentes.
 - **2026-12-08, usuario.** V2 debe ser una búsqueda mejor e independiente de
   V1. Leer y actualizar estas reglas en cada trabajo de Experimenta Prop.
+- **2026-12-08, implementación.** V2 inicia con evaluaciones propias y cruza
+  sus anclas con el pool. Continúa con varias carteras, ajuste de lotes,
+  sustituciones y reinicios propios. La recomposición conserva las
+  estrategias obligatorias de la revisión y vuelve a calcular sus lotes.

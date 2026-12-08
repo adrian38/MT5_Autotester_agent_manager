@@ -91,15 +91,12 @@ propuestas comparadas, viables y la mejor puntuación observada para cada tamañ
 El selector conserva V1 como valor por defecto para los ajustes anteriores.
 El selector configura la próxima búsqueda. La cabecera de progreso toma el
 motor de la ejecución activa, que se conserva al editar los ajustes guardados.
-V2 vive en `prop_experiment_engine_v2.py`. Primero ejecuta la búsqueda completa
-de V1 sobre la misma caché de evaluaciones, así que nunca devuelve una
-puntuación inferior a la de V1. Después refina desde ese resultado y desde
-varias anclas con cambios de volumen, sustituciones y estrategias que aportan
-PnL en los días más débiles. Hace al menos seis rondas y sigue mientras la
-mejor puntuación suba en las dos últimas, hasta doce: cada ronda añade como
-mucho un miembro y las carteras de ocho a diez estrategias necesitaban más de
-seis. Conserva como punto de partida la
-última composición comparable si aún cabe y sus miembros siguen admitidos.
+V2 vive en `prop_experiment_engine_v2.py` y busca por separado según las
+[`reglas de Experimenta Prop`](prop_experiment_rules.md). Parte de sus propias
+evaluaciones individuales y de parejas. Conserva varias composiciones a la
+vez mientras busca adiciones, cambios de lote, sustituciones y estrategias
+que aportan PnL en los días más débiles. Los reinicios exploran otras
+combinaciones a partir de las composiciones de su propia ejecución.
 Ambos motores usan la misma campaña The5ers, con el número de aprobaciones
 por delante de la mediana de días. V2 prepara los eventos diarios cuando la
 campaña los necesita y reutiliza los eventos por estrategia y lote en la misma
@@ -116,6 +113,10 @@ casilla salía gris y parecía rota. Las admisiones, las cuarentenas y los
 símbolos deshabilitados se consultan cada vez. La recomposición usa la versión
 de la cartera guardada y la validación histórica reutiliza su propia evidencia
 OHLC por ruta.
+
+Las mediciones siguientes corresponden al motor anterior, que ejecutaba V1
+como parte de V2. Sirven de historial y se excluyen de la comparación de
+motores independientes.
 
 Medición del 2026-11-24 con informes reales de ICTrading y la ventana de fase 1.
 Al preparar 85 estrategias, V2 pasó de unos 25 a unos 3 segundos al reutilizar
@@ -178,9 +179,9 @@ Los reinicios suman unos 10 minutos a la hora de V1. En pools sintéticos
 pequeños no ganan nada, porque V1 ya los recorre casi enteros, así que la
 prueba fija sólo que la fase termina.
 
-**La composición previa se arrastra.** `PropExperimentCoordinator._incumbent`
-pasa la composición del resultado anterior como punto de partida si la
-configuración no cambió, y con V2 también cuando el anterior era V1. Las
+**La composición previa se arrastraba en el motor anterior.**
+`PropExperimentCoordinator._incumbent` pasaba la composición del resultado
+anterior como punto de partida, incluso de V1 a V2. Las
 mejoras se acumulan de una ejecución a otra: los 52 / 6 que veía el usuario no
 salen de una ejecución limpia, que con V1 da 46 / 2,5. Al comparar motores hay
 que fijarse en el punto de partida de cada uno.

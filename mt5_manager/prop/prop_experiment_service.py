@@ -309,9 +309,7 @@ class PropExperimentCoordinator:
 
     def _incumbent(self, settings):
         previous = {"engine_version": "v1", **((self.result or {}).get("settings") or {})}
-        if settings["engine_version"] == "v2":
-            previous.update(engine_version="v2", auto_continue=settings["auto_continue"])
-        if previous == settings:
+        if settings["engine_version"] == "v1" and previous == settings:
             return self._current_keys_and_units()[1]
         return None
 
@@ -412,9 +410,8 @@ class PropExperimentCoordinator:
             f"({pool_count - seed_count - manual_count} generadas aceptadas FT6M, "
             f"{seed_count} seeds UBS aceptadas FT6M, {manual_count} manuales sin fases)"
         )
-        engine = search_v2 if settings.get("engine_version") == "v2" else search
-        found = engine(executable, axis, profile(settings["profile_id"]), settings, self._checkpoint,
-                       incumbent=incumbent)
+        args = executable, axis, profile(settings["profile_id"]), settings, self._checkpoint
+        found = search_v2(*args) if settings.get("engine_version") == "v2" else search(*args, incumbent=incumbent)
         payload = result_payload(found, axis, float(settings["capital"]))
         payload["attempt_analysis"] = attempt_analysis(
             found, axis, profile(settings["profile_id"]), settings,
@@ -443,7 +440,7 @@ class PropExperimentCoordinator:
 
     def _run_repair(self, settings: dict[str, Any], payload: dict[str, Any]) -> None:
         newly_excluded = set(payload["excluded_keys"])
-        current_keys, old_units = self._current_keys_and_units()
+        current_keys, _ = self._current_keys_and_units()
         unknown = newly_excluded - current_keys
         if unknown:
             raise ValueError("La exclusión contiene estrategias ajenas al Portafolio Prop")
@@ -453,10 +450,9 @@ class PropExperimentCoordinator:
             raise ValueError("No se pueden excluir todas las estrategias del Portafolio Prop")
         executable, axis, warnings, origins, discarded = self._phase_one_pool(settings, excluded)
         engine = search_v2 if settings.get("engine_version") == "v2" else search
-        incumbent = {key: lots for key, lots in old_units.items() if key in required} if engine is search_v2 else None
         found = engine(
             executable, axis, profile(settings["profile_id"]), settings,
-            self._checkpoint, required_keys=required, incumbent=incumbent,
+            self._checkpoint, required_keys=required,
         )
         updated = result_payload(found, axis, float(settings["capital"]))
         updated["attempt_analysis"] = attempt_analysis(

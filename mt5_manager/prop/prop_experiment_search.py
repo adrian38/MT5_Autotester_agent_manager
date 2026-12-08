@@ -26,7 +26,7 @@ def daily_margin_usage(daily_margins, allocation):
     return tuple(used)
 
 
-class CompositionSearch:
+class CompositionSearchSpace:
     def __init__(self, margins, capital, required, evaluate, progress, *, daily_margins=None):
         self.margins = margins
         self.capital = capital
@@ -35,7 +35,6 @@ class CompositionSearch:
         self.progress = progress
         self.scores = {}
         self.seed_leaders = ()
-        self.v1_baseline = None
         self.stage = "Evaluando estrategias y lotes"
         self.daily_margins = daily_margins or {}
         self._margin_key = None
@@ -106,26 +105,6 @@ class CompositionSearch:
                 fastest = result.median_days
         return tuple(leaders or ranked[:1])
 
-    def pair_seeds(self, base, leaders):
-        for (left, left_best), (right, right_best) in combinations(leaders, 2):
-            for a, b in sorted({(1, 1), (left_best, right_best), (left_best, 1), (1, right_best)}):
-                proposal = {**base, left: a, right: b}
-                if self.fits(proposal):
-                    yield proposal
-
-    def complementary_seeds(self, required, ranked, leaders):
-        """Cruza cada base con todo el pool, aunque el socio rinda poco solo."""
-        for anchor, anchor_best in leaders:
-            for units in sorted({1, max(1, anchor_best // 2), anchor_best}):
-                base = {**required, anchor: units}
-                for partner, hint in ranked:
-                    if partner == anchor:
-                        continue
-                    maximum = self.capacity(partner, base)
-                    if maximum:
-                        for lots in sorted({1, min(hint, maximum)}):
-                            yield {**base, partner: lots}
-
     def lot_changes(self, current, ranked):
         suggested = dict(ranked)
         for key in dict.fromkeys((*current, *suggested)):
@@ -150,6 +129,42 @@ class CompositionSearch:
                 for units in sorted({1, min(hint, maximum), min(current[old], maximum)}):
                     if 0 < units <= maximum:
                         yield {**remaining, key: units}
+
+    def summary(self):
+        by_size = {}
+        for key, result in self.scores.items():
+            count, feasible, best = by_size.get(len(key), (0, 0, None))
+            if result.margin_feasible and (best is None or result.score > best.score):
+                best = result
+            by_size[len(key)] = count + 1, feasible + int(result.margin_feasible), best
+        return tuple({
+            'members': size, 'evaluated': count, 'feasible': feasible,
+            'best_passed': best.passed if best else None,
+            'best_median_days': best.median_days if best and best.passed else None,
+            'best_pass_rate': best.pass_rate if best else None,
+        } for size, (count, feasible, best) in sorted(by_size.items()))
+
+
+class CompositionSearch(CompositionSearchSpace):
+    def pair_seeds(self, base, leaders):
+        for (left, left_best), (right, right_best) in combinations(leaders, 2):
+            for a, b in sorted({(1, 1), (left_best, right_best), (left_best, 1), (1, right_best)}):
+                proposal = {**base, left: a, right: b}
+                if self.fits(proposal):
+                    yield proposal
+
+    def complementary_seeds(self, required, ranked, leaders):
+        """Cruza cada base con todo el pool, aunque el socio rinda poco solo."""
+        for anchor, anchor_best in leaders:
+            for units in sorted({1, max(1, anchor_best // 2), anchor_best}):
+                base = {**required, anchor: units}
+                for partner, hint in ranked:
+                    if partner == anchor:
+                        continue
+                    maximum = self.capacity(partner, base)
+                    if maximum:
+                        for lots in sorted({1, min(hint, maximum)}):
+                            yield {**base, partner: lots}
 
     def add_with_rebalanced_lots(self, current, ranked):
         """Reserve margin while testing an addition, even when every single change loses."""
@@ -194,20 +209,6 @@ class CompositionSearch:
             else:
                 without_improvement += 1
         return self.improve(best, ranked)
-
-    def summary(self):
-        by_size = {}
-        for key, result in self.scores.items():
-            count, feasible, best = by_size.get(len(key), (0, 0, None))
-            if result.margin_feasible and (best is None or result.score > best.score):
-                best = result
-            by_size[len(key)] = count + 1, feasible + int(result.margin_feasible), best
-        return tuple({
-            'members': size, 'evaluated': count, 'feasible': feasible,
-            'best_passed': best.passed if best else None,
-            'best_median_days': best.median_days if best and best.passed else None,
-            'best_pass_rate': best.pass_rate if best else None,
-        } for size, (count, feasible, best) in sorted(by_size.items()))
 
     def run(self, incumbent=None):
         base = dict.fromkeys(sorted(self.required), 1)

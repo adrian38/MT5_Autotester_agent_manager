@@ -16,6 +16,7 @@ from mt5_manager.experiment.experiment_seed_sets import single_report_strategy
 from mt5_manager.prop.prop_experiment_cache import PropEvidenceCache
 from mt5_manager.prop.prop_experiment_engine import evaluate, executable_pool, search
 from mt5_manager.prop.prop_experiment_engine_v2 import AdaptiveCompositionSearch, _growth_builder, search_v2
+from mt5_manager.prop.prop_experiment_search import CompositionSearch
 from mt5_manager.prop.prop_position_book import PositionEvent, PropPosition
 from mt5_manager.prop.prop_profiles import profile
 from portfolio_manager.ubs_portfolio import ClosedTrade, PeriodReport
@@ -91,19 +92,19 @@ class PropV2SearchTests(unittest.TestCase):
         repaired = search_v2(items, axis, program, settings, required_keys={'2'})
         self.assertIn('2', repaired.allocations)
 
-    def test_v1_result_is_the_floor_of_v2(self):
+    def test_v2_searches_independently_of_v1(self):
         days = tuple((date(2025, 1, 1) + timedelta(days=i)).isoformat() for i in range(32))
         axis = LabAxis(days, (0,) * 31 + (1,), 2)
         program = profile('the5ers-growth')
         settings = {'capital': 5000}
-        # Seed 33 is a pool where the adaptive frontier alone stopped one approval short of V1.
         rng = Random(33)
         labs = [replace(_strategy(str(i), 10, tuple(rng.randrange(-180, 270, 20) for _ in days)),
                         margin_per_unit=rng.choice((300, 500, 750, 1000))) for i in range(8)]
         items = executable_pool(labs, set(), set())
-        before = search(items, axis, program, settings)
-        after = search_v2(items, axis, program, settings)
-        self.assertGreaterEqual(after.evaluation.score, before.evaluation.score)
+        with patch.object(CompositionSearch, 'run', side_effect=AssertionError('V2 ejecutó V1')):
+            result = search_v2(items, axis, program, settings)
+        self.assertTrue(result.evaluation.margin_feasible)
+        self.assertGreater(result.evaluation.passed, 0)
 
     def test_restarts_end_when_kicks_stop_measuring_new_compositions(self):
         days = tuple((date(2025, 1, 1) + timedelta(days=i)).isoformat() for i in range(32))

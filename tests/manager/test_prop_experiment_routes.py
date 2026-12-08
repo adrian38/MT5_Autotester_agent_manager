@@ -186,6 +186,17 @@ class PropExperimentRouteTests(unittest.TestCase):
         self.assertEqual(config["state"]["job"]["settings"]["engine_version"], "v2")
         self.assertIn("Motor de la próxima búsqueda", self.request("/prop_experiment.html")[1])
 
+    def test_a_v2_build_never_reuses_saved_lots(self) -> None:
+        coordinator = self.manager.prop_experiments
+        v1 = {**coordinator.settings(), "engine_version": "v1"}
+        v2 = {**v1, "engine_version": "v2"}
+        coordinator.result = {"settings": v1, "allocations": [{"key": "ic:example", "units": 8}]}
+        self.assertEqual(coordinator._incumbent(v1), {"ic:example": 8})
+        self.assertIsNone(coordinator._incumbent(v2))
+        coordinator.result["settings"] = v2
+        self.assertIsNone(coordinator._incumbent(v1))
+        self.assertIsNone(coordinator._incumbent(v2))
+
     def test_pool_inventory_previews_filters_without_saving_them(self) -> None:
         with mock.patch("mt5_manager.prop.prop_experiment_service.load_inventory", return_value={}) as inventory:
             status, _ = self.request("/api/prop-experiment/pool-inventory"

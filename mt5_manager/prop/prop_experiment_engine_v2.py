@@ -8,9 +8,9 @@ from itertools import chain
 from random import Random
 
 from .prop_experiment_engine import (
-    _merge_position_events, _scale_events, evaluate, growth_series, search,
+    _merge_position_events, _scale_events, evaluate, growth_series, search_compositions,
 )
-from .prop_experiment_search import CompositionSearch
+from .prop_experiment_search import CompositionSearchSpace
 from .the5ers_hyper_growth_engine import GrowthDay
 
 
@@ -47,12 +47,12 @@ def _growth_builder(strategies):
     return build
 
 
-class AdaptiveCompositionSearch(CompositionSearch):
-    WIDTH = 6
+class AdaptiveCompositionSearch(CompositionSearchSpace):
+    WIDTH = 12
     MIN_ROUNDS = 6
-    ROUNDS = 12
-    PATIENCE = 2
-    # Restarts: about ten minutes on the real 3,000-strategy pool, where they took 46-52 approvals to 54-55.
+    ROUNDS = 16
+    PATIENCE = 3
+    PAIR_ANCHORS = 4
     RESTART_BUDGET = 30000
     RESTART_KICKS = 300
     RESTART_IDLE = 25
@@ -68,6 +68,28 @@ class AdaptiveCompositionSearch(CompositionSearch):
         for key, units in ranked:
             by_symbol.setdefault(self.symbols[key], (key, units))
         return tuple(dict.fromkeys(chain(pareto, by_symbol.values(), ranked)))[:self.WIDTH]
+
+    def _anchor_pairs(self, base, ranked):
+        for anchor, units in self.seed_leaders[:self.PAIR_ANCHORS]:
+            for anchor_lot in sorted({max(1, units // 2), units}):
+                current = {**base, anchor: anchor_lot}
+                for partner, hint in ranked:
+                    if partner in current:
+                        continue
+                    maximum = self.capacity(partner, current)
+                    if maximum:
+                        for lot in sorted({1, min(hint, maximum), max(1, maximum // 2)}):
+                            yield {**current, partner: lot}
+
+    def _initial_frontier(self, base, ranked):
+        self.seed_leaders = self._anchors(ranked, self.seed_frontier(base, ranked))
+        starts = [{**base, key: units} for key, units in self.seed_leaders]
+        if base:
+            starts.append(base)
+        if not starts:
+            raise ValueError("Ninguna estrategia cabe en el margen de la cuenta prop")
+        self.stage = 'Búsqueda V2 de parejas en todo el pool'
+        return self._frontier(chain(starts, self._anchor_pairs(base, ranked)), set())
 
     def _partners(self, current, ranked):
         available = [(key, hint) for key, hint in ranked if key not in current]
@@ -206,22 +228,14 @@ class AdaptiveCompositionSearch(CompositionSearch):
             if self.measure(candidate).passed >= self.measure(current).passed:
                 current = candidate
 
-    def run(self, incumbent=None):
-        # V1 is the floor: its walk shares self.scores, so V2 never returns less.
-        baseline, self.v1_baseline = super().run(incumbent)
+    def run(self, _incumbent=None):
         base = dict.fromkeys(sorted(self.required), 1)
+        if not self.fits(base):
+            raise ValueError("Las estrategias supervivientes exceden el margen de la cuenta prop")
+        self.stage = 'Evaluando estrategias y lotes V2'
         ranked = self.best_single_lots(base)
-        self.seed_leaders = self._anchors(ranked, self.seed_frontier(base, ranked))
-        starts = [baseline, *({**base, key: units} for key, units in self.seed_leaders)]
-        if base:
-            starts.append(base)
-        # V1 only measures an incumbent that still fits and keeps its required members.
-        if incumbent and incumbent != baseline and tuple(sorted(incumbent.items())) in self.scores:
-            starts.insert(1, incumbent)
-        for start in starts:
-            self.measure(start)
+        frontier, expanded, stale = self._initial_frontier(base, ranked), set(), 0
         self.stage = 'Búsqueda V2 de combinaciones y lotes'
-        frontier, expanded, stale = starts, set(), 0
         leader = self._leader()
         for depth in range(self.ROUNDS):
             if not frontier or (depth >= self.MIN_ROUNDS and stale >= self.PATIENCE):
@@ -240,12 +254,12 @@ class AdaptiveCompositionSearch(CompositionSearch):
         return dict(best), self.scores[best]
 
 
-def search_v2(strategies, axis, profile, settings, progress=None, required_keys=None, *, incumbent=None):
+def search_v2(strategies, axis, profile, settings, progress=None, required_keys=None):
     factory = partial(
         AdaptiveCompositionSearch,
         series={item.lab.key: item.series for item in strategies},
         symbols={item.lab.key: item.lab.symbol_key for item in strategies},
     )
     evaluator = partial(evaluate, build_growth_series=_growth_builder(strategies))
-    return search(strategies, axis, profile, settings, progress, required_keys,
-                  incumbent=incumbent, optimizer_factory=factory, evaluator=evaluator)
+    return search_compositions(strategies, axis, profile, settings, progress, required_keys,
+                               optimizer_factory=factory, evaluator=evaluator)
