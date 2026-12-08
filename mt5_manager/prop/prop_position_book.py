@@ -50,6 +50,7 @@ class PositionBook:
         self.rejections = 0
         self.peak_margin = 0.0
         self.minimum_free = capital
+        self.has_opened = False
 
     def snapshot(self) -> tuple[float, float]:
         equity, margin = self.balance, 0.0
@@ -82,6 +83,7 @@ class PositionBook:
             self.rejections += len(events)
         else:
             self.open_positions.update((event.position, event.units) for event in events)
+            self.has_opened |= bool(events)
 
     def trade_day(self, events, rules, may_pass: bool) -> tuple[str, float, int]:
         equity, _margin = self.snapshot()

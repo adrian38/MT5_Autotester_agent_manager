@@ -34,7 +34,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "include_manual_portfolios": True, "active_portfolios_only": False,
     "include_grids": False, "auto_continue": False, "engine_version": "v1",
 }
-RESULT_SCHEMA_VERSION = 11
+RESULT_SCHEMA_VERSION = 12
+PREVIOUS_CAMPAIGN_VERSIONS = (10, 11)
 
 REPLAY_WARNING = (
     "Simulación OHLC en EUR con contratos The5ers y costes de los informes de origen. "
@@ -162,7 +163,7 @@ class PropExperimentCoordinator:
         loaded_result = self._load_optional(self.result_path)
         self.result = (
             loaded_result
-            if (loaded_result or {}).get("result_schema_version") in (10, RESULT_SCHEMA_VERSION)
+            if (loaded_result or {}).get("result_schema_version") in (*PREVIOUS_CAMPAIGN_VERSIONS, RESULT_SCHEMA_VERSION)
             else None
         )
         self.stored = self._load_optional(self.settings_path) or {}
@@ -229,6 +230,11 @@ class PropExperimentCoordinator:
                 result = {**result, "warnings": [
                     warning for warning in result["warnings"]
                     if not str(warning).endswith(f" fuera por {SYMBOL_CONTRACT_UNAVAILABLE}.")
+                ]}
+            if result and result.get("result_schema_version") in PREVIOUS_CAMPAIGN_VERSIONS:
+                result = {**result, "campaign_requires_rebuild": True, "warnings": [
+                    "Resultado anterior al cambio de activación. Recalcula la fase 1 antes de validar.",
+                    *result.get("warnings", []),
                 ]}
             return {"job": dict(self.job), "result": result,
                     "composition_id": snapshot["id"] if snapshot else None}
@@ -314,8 +320,13 @@ class PropExperimentCoordinator:
         with self.lock:
             if not self.result or not self.result.get("allocations"):
                 raise ValueError("Primero hay que construir un Portafolio Prop en la fase 1")
+            if self.result.get("result_schema_version") in PREVIOUS_CAMPAIGN_VERSIONS:
+                raise ValueError("Recalcula la fase 1 con el nuevo inicio de las evaluaciones antes de validar")
             if self.job.get("status") == "running":
                 raise ValueError("Ya hay una fase del Portafolio Prop en curso")
+            phase_two = self.result.get("phase_two") or {}
+            if operation == "validate" and (phase_two.get("status") != "completed" or phase_two.get("failed_checks")):
+                raise ValueError("Completa la validación OHLC y Every Tick de esta composición antes de la fase 3")
             if payload.get("composition_id") and payload["composition_id"] != composition_snapshot(self.result)["id"]:
                 raise ValueError("La composición cambió. Revisa las estrategias antes de excluirlas")
             self.cancel = threading.Event()

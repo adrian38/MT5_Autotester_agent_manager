@@ -261,6 +261,21 @@ class PropExperimentRouteTests(unittest.TestCase):
             "allocations": [{"key": "ICTRADING:a.set", "lot": 0.1}],
         }
 
+    def test_phase_three_rejects_stale_campaigns_and_incomplete_mt5_validation(self) -> None:
+        coordinator = self.manager.prop_experiments
+        coordinator.result = {**self._one_member_result(), "result_schema_version": 11}
+        _, state = self.request("/api/prop-experiment/state")
+        self.assertTrue(state["result"]["campaign_requires_rebuild"])
+        status, payload = self.request("/api/prop-experiment/validate-history", {})
+        self.assertEqual(status, 400)
+        self.assertIn("Recalcula la fase 1", payload["error"])
+        coordinator.result.pop("result_schema_version")
+        for phase in ({"status": "pending"}, {"status": "completed", "failed_checks": 1}):
+            coordinator.result["phase_two"] = phase
+            status, payload = self.request("/api/prop-experiment/validate-history", {})
+            self.assertEqual(status, 400)
+            self.assertIn("OHLC y Every Tick", payload["error"])
+
     def test_the_composition_has_its_own_panel_outside_the_results(self) -> None:
         status, page = self.request("/prop_experiment.html")
         self.assertEqual(status, 200)

@@ -171,12 +171,16 @@ class PropExecutionTests(unittest.TestCase):
                     return simulate_monthly_campaign(series, days, HYPER_GROWTH_5K, 104, 52)
 
                 replay = campaign((*early_events, *eligible_events))
-                self.assertEqual([item.result.reason for item in replay.attempts], ['stop_out', 'passed'])
+                expected = ['stop_out', 'passed']
+                if stopped.hour == 23:
+                    expected.append('history_end')
+                self.assertEqual([item.result.reason for item in replay.attempts], expected)
                 self.assertEqual(replay.attempts[1].result.final_balance, 5550)
                 self.assertEqual(replay.attempts[1].charged_month, days[-1][:7])
                 waiting = campaign(early_events)
-                self.assertEqual([item.result.reason for item in waiting.attempts], ['stop_out'])
-                self.assertEqual(sum(waiting.spent_by_month.values()), 52)
+                self.assertEqual([item.result.reason for item in waiting.attempts], ['stop_out', 'history_end'])
+                self.assertEqual(sum(waiting.spent_by_month.values()), 104)
+                self.assertIsNone(waiting.attempts[1].result.first_open_index)
 
     def test_campaign_starts_again_intraday_without_reusing_trades_or_budget(self):
         january = datetime(2025, 1, 31)
@@ -202,15 +206,48 @@ class PropExecutionTests(unittest.TestCase):
         settings = {'capital': 5000.0, 'bankroll_eur': 104.0, 'evaluation_fee_eur': 52.0}
         series = growth_series([strategy], {'set': 1}, axis)
         campaign = simulate_monthly_campaign(series, days, HYPER_GROWTH_5K, 104, 52)
-        self.assertEqual([funded.result.end_event for funded in campaign.attempts], [4, 8, 2])
+        self.assertEqual([funded.result.end_event for funded in campaign.attempts], [4, 8, 2, 2])
         measured = evaluate([strategy], {'set': 1}, axis, program, 5000, 120, 104, 52)
         result = SearchResult({'set': 1}, measured, (strategy,))
         analysis = attempt_analysis(result, axis, program, settings)
         self.assertEqual(measured.passed, 3)
-        self.assertEqual([row['started'] for row in analysis['monthly']], [2, 1])
-        self.assertEqual([row['spent_eur'] for row in analysis['monthly']], [104, 52])
+        self.assertEqual([row['started'] for row in analysis['monthly']], [2, 2])
+        self.assertEqual([row['spent_eur'] for row in analysis['monthly']], [104, 104])
         self.assertEqual(analysis['calendar'][0]['status'], 'multiple')
         self.assertEqual([row['status'] for row in analysis['calendar'][0]['attempts']], ['passed', 'passed'])
+        rows = {row['date']: row for row in analysis['calendar']}
+        self.assertEqual(rows['2025-02-01']['started'], '2025-02-01')
+        self.assertTrue(rows['2025-02-01']['awaiting_first_trade'])
+        self.assertEqual(rows['2025-02-03']['attempts'][0]['days'], 3)
+        self.assertEqual(measured.median_days, 1.0)
+
+    def test_approval_charges_the_next_attempt_before_any_new_trade(self):
+        days = ('2025-01-31', '2025-02-03', '2025-02-04', '2025-02-05')
+        axis = LabAxis(days, (0,) * len(days), 2)
+
+        def winning_trade(day):
+            opened = datetime.fromisoformat(day).replace(hour=9)
+            closed = opened.replace(hour=10)
+            position = PropPosition(day, opened, closed, 100, 106, 1, 1, 100, 1, 25, 600)
+            return PositionEvent(opened, position, True), PositionEvent(closed, position, False)
+
+        strategy = executable_pool([_strategy('set', 10, (0,) * len(days))], set(), set())[0]
+        strategy = replace(strategy, position_events={0: winning_trade(days[0]), 3: winning_trade(days[3])})
+        program = profile('the5ers-growth')
+        settings = {'capital': 5000.0, 'bankroll_eur': 104.0, 'evaluation_fee_eur': 52.0}
+        measured = evaluate([strategy], {'set': 1}, axis, program, 5000, 120, 104, 52)
+        result = SearchResult({'set': 1}, measured, (strategy,))
+        analysis = attempt_analysis(result, axis, program, settings)
+        january, february = analysis['monthly']
+        self.assertEqual((january['started'], january['spent_eur'], january['in_progress']), (2, 104, 1))
+        self.assertEqual((february['started'], february['spent_eur'], february['in_progress']), (1, 52, 1))
+        self.assertEqual((measured.passed, measured.median_days), (2, 3.5))
+        calendar = {row['date']: row for row in analysis['calendar']}
+        for day in ('2025-02-01', '2025-02-03', '2025-02-04'):
+            self.assertEqual(calendar[day]['status'], 'in_progress')
+            self.assertEqual(calendar[day]['started'], days[0])
+            self.assertTrue(calendar[day]['awaiting_first_trade'])
+        self.assertEqual(calendar[days[3]]['attempts'][0]['days'], 6)
 
     def test_full_pool_can_beat_the_saturated_pair_with_a_low_ranked_third(self):
         margins = dict.fromkeys(['a', 'b', *(f'mid{i:02}' for i in range(24)), 'third'], 1)

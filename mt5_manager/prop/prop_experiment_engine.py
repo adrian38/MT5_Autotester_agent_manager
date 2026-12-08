@@ -5,7 +5,6 @@ from __future__ import annotations
 import statistics
 from pathlib import Path
 from dataclasses import asdict, dataclass
-from datetime import date
 from math import isfinite
 from heapq import merge
 from typing import Any, Callable, Iterator, Sequence
@@ -293,11 +292,7 @@ def evaluate(
             float(1000.0 if bankroll_eur is None else bankroll_eur),
             float(52.0 if evaluation_fee_eur is None else evaluation_fee_eur),
         )
-        passed_days = [
-            (date.fromisoformat(axis.days[attempt.result.end_index - 1])
-             - date.fromisoformat(axis.days[attempt.result.start_index])).days + 1
-            for attempt in campaign.attempts if attempt.passed
-        ]
+        passed_days = [attempt.days for attempt in campaign.attempts if attempt.passed]
         completed = campaign.completed
         return Evaluation(
             trials=completed, passed=campaign.passed,

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import statistics
+from bisect import bisect_left
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, timedelta
 from typing import Sequence
 
 from .the5ers_hyper_growth_engine import GrowthAttempt, GrowthDay, simulate_evaluation
@@ -17,6 +18,8 @@ class BudgetAttempt:
     result: GrowthAttempt
     charged_month: str
     fee_eur: float
+    activated_on: str
+    last_day: str
 
     @property
     def passed(self) -> bool:
@@ -24,7 +27,7 @@ class BudgetAttempt:
 
     @property
     def days(self) -> int:
-        return self.result.days
+        return (date.fromisoformat(self.last_day) - date.fromisoformat(self.activated_on)).days + 1
 
 
 @dataclass(frozen=True)
@@ -69,11 +72,33 @@ class MonthlyCampaign:
         return statistics.fmean(values) if values else 0.0
 
 
-def _next_month(days: Sequence[str], cursor: int) -> int:
-    month = days[cursor][:7]
-    while cursor < len(days) and days[cursor][:7] == month:
-        cursor += 1
-    return cursor
+def _next_month(month: str) -> str:
+    first = date.fromisoformat(month + "-01")
+    return (first + timedelta(days=31)).replace(day=1).isoformat()
+
+
+def _next_activation(
+    series: Sequence[float | GrowthDay], days: Sequence[str], result: GrowthAttempt,
+) -> tuple[str | None, int, int]:
+    """Return the activation date and the first event the new account can see."""
+    cursor, event = result.end_index, result.end_event
+    if event is None:
+        return days[cursor] if cursor < len(days) else None, cursor, 0
+    cursor -= 1
+    events = series[cursor].positions
+    if result.reason != "stop_out":
+        return days[cursor], cursor, event
+    ready_at = events[event - 1].time + timedelta(hours=1)
+    activated_on = ready_at.date().isoformat()
+    if activated_on != days[cursor]:
+        cursor = bisect_left(days, activated_on, lo=cursor + 1)
+        event = 0
+        if cursor == len(days) or days[cursor] != activated_on:
+            return activated_on, cursor, event
+        events = series[cursor].positions
+    while event < len(events) and events[event].time < ready_at:
+        event += 1
+    return activated_on, cursor, event
 
 
 def simulate_monthly_campaign(
@@ -87,41 +112,19 @@ def simulate_monthly_campaign(
     spent: dict[str, float] = defaultdict(float)
     unfunded = []
     cursor = event = 0
-    restart_at: datetime | None = None
-    positions = bool(series and isinstance(series[0], GrowthDay) and series[0].positions is not None)
-    while cursor < len(series):
-        month = days[cursor][:7]
+    activated_on = days[0] if days else None
+    while activated_on is not None and cursor < len(series):
+        month = activated_on[:7]
         if fee_eur <= 0 or spent[month] + fee_eur > bankroll_eur + 1e-9:
-            next_month = _next_month(days, cursor)
-            unfunded.extend(range(cursor, next_month))
-            cursor, event = next_month, 0
+            activated_on = _next_month(month)
+            next_cursor = bisect_left(days, activated_on, lo=cursor)
+            unfunded.extend(range(cursor, next_cursor))
+            cursor, event = next_cursor, 0
             continue
-        if positions:
-            openings = series[cursor].positions
-            start_event = next((
-                i for i in range(event, len(openings)) if openings[i].opening
-                and (restart_at is None or openings[i].time >= restart_at)
-            ), None)
-            if start_event is None:
-                cursor, event = cursor + 1, 0
-                continue
-            # Retain the complete first timestamp, including its observed closes.
-            first = openings[start_event].time
-            while start_event > event and openings[start_event - 1].time == first:
-                start_event -= 1
-        else:
-            start_event = 0
-        result = simulate_evaluation(series, cursor, rules, start_event=start_event)
-        attempts.append(BudgetAttempt(result, month, fee_eur))
         spent[month] += fee_eur
+        result = simulate_evaluation(series, cursor, rules, start_event=event)
+        attempts.append(BudgetAttempt(result, month, fee_eur, activated_on, days[result.end_index - 1]))
         if not result.completed:
             break
-        if result.end_event is None:
-            cursor, event = result.end_index, 0
-        else:
-            cursor, event = result.end_index - 1, result.end_event
-            restart_at = None
-            if result.reason == "stop_out":
-                stopped_at = series[cursor].positions[event - 1].time
-                restart_at = stopped_at + timedelta(hours=1)
+        activated_on, cursor, event = _next_activation(series, days, result)
     return MonthlyCampaign(tuple(attempts), dict(spent), tuple(unfunded))

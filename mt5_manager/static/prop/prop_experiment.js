@@ -404,12 +404,14 @@ function calendarDay(row, day) {
   const labels = {passed:"Pasada", failed:"Fallada", in_progress:"En curso", no_budget:"Bankroll agotado", idle:"Sin prueba"};
   const status = row?.status || "no-data";
   const entries = row?.attempts || (row?.attempt ? [row] : []);
-  const detail = entries.length ? entries.map(item => `Prueba ${item.attempt} · ${labels[item.status]}`).join("\n")
+  const entryLabel = item => item.awaiting_first_trade && item.status === "in_progress"
+    ? "En curso · aún sin operaciones" : labels[item.status];
+  const detail = entries.length ? entries.map(item => `Prueba ${item.attempt} · ${entryLabel(item)}`).join("\n")
     : labels[status] || "Sin mercado";
   const counts = status === "multiple" ? ["passed", "failed", "in_progress"].map(outcome => {
     const count = entries.filter(item => item.status === outcome).length;
     return count ? `<small class="${outcome.replace("_", "-")}">${count} ${labels[outcome].toLowerCase()}${count > 1 && outcome !== "in_progress" ? "s" : ""}</small>` : "";
-  }).join("") : `<small>${esc(labels[status] || "")}</small>`;
+  }).join("") : `<small>${esc(entries.length ? entryLabel(entries[0]) : labels[status] || "")}</small>`;
   return `<span class="calendar-day ${esc(status.replace("_", "-"))}" title="${esc(detail)}"><b>${day}</b>${counts}</span>`;
 }
 
@@ -490,8 +492,9 @@ function renderPhases(result, job) {
   document.querySelector("#phase-two-state").textContent = phaseStatus(phaseTwo);
   document.querySelector("#phase-three-state").textContent = phaseStatus(phaseThree);
   document.querySelector("#run").disabled = running;
-  document.querySelector("#run-phase-two").disabled = running || phaseOne?.status !== "completed";
-  document.querySelector("#run-phase-three").disabled = running || !["completed", "repaired"].includes(phaseTwo?.status);
+  document.querySelector("#run-phase-two").disabled = running || result?.campaign_requires_rebuild || phaseOne?.status !== "completed";
+  document.querySelector("#run-phase-three").disabled = running || result?.campaign_requires_rebuild
+    || phaseTwo?.status !== "completed" || Boolean(phaseTwo.failed_checks);
 }
 
 function monitorStage(job) {

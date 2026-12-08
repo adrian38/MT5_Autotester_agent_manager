@@ -308,11 +308,14 @@ número de estrategias, concentración o drawdown cerrado.
 El bankroll es **mensual**, no un saldo único para todo el histórico. La propia
 búsqueda usa `simulate_monthly_campaign`: el coste editable se descuenta del
 mes de inicio y el presupuesto se repone al cambiar de mes. Sólo hay una
-prueba activa. Con aperturas y cierres verificables, la siguiente empieza en la
-primera apertura posterior al bloque que aprobó la anterior. Tras un stop-out,
-espera una hora desde el evento de pérdida y empieza en la primera apertura
-desde ese momento, aunque cambie el día o el mes. Arranca con saldo nuevo y
-excluye las operaciones que abrieron antes de esa primera apertura.
+prueba activa. Con aperturas y cierres verificables, la siguiente se activa y
+se cobra al aprobar la anterior, si queda presupuesto. Tras un stop-out se
+activa una hora después del evento de pérdida. Si falta presupuesto, se activa
+al comenzar el primer mes que pueda pagarla. Estas fechas no dependen de la
+siguiente señal. La cuenta arranca con saldo nuevo, sin posiciones anteriores,
+y los días hasta su primera operación cuentan como «En curso · aún sin
+operaciones». La activación después de una aprobación consume únicamente
+eventos posteriores al bloque que resolvió la cuenta anterior.
 La simulación sobre agregados diarios reanuda al día siguiente. Esa misma
 campaña alimenta el calendario y el resumen mensual.
 

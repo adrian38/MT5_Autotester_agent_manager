@@ -45,6 +45,7 @@ class GrowthAttempt:
     peak_margin: float | None = None
     minimum_free_margin: float | None = None
     end_event: int | None = None
+    first_open_index: int | None = None
 
     @property
     def completed(self) -> bool:
@@ -150,6 +151,7 @@ def _simulate_positions(series, start: int, end: int, rules: HyperGrowthRules, s
     book = PositionBook(rules.initial_balance)
     pauses = []
     peak = 0.0
+    first_open = None
     reason = 'history_end' if end == len(series) else 'observation_window'
     for cursor in range(start, end):
         days = cursor - start + 1
@@ -157,6 +159,8 @@ def _simulate_positions(series, start: int, end: int, rules: HyperGrowthRules, s
         offset = start_event if cursor == start else 0
         events = series[cursor].positions
         event, highest, consumed = book.trade_day(events[offset:], rules, may_pass)
+        if first_open is None and book.has_opened:
+            first_open = cursor
         peak = max(peak, _progress(highest, rules))
         if event == 'stop_out':
             reason = event
@@ -169,7 +173,7 @@ def _simulate_positions(series, start: int, end: int, rules: HyperGrowthRules, s
     return GrowthAttempt(
         reason == 'passed', reason, start, cursor + 1, days, book.balance,
         peak, len(pauses), tuple(pauses), book.rejections, book.peak_margin, book.minimum_free,
-        offset + consumed,
+        offset + consumed, first_open,
     )
 
 

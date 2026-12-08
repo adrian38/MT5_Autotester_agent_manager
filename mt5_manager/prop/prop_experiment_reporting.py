@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from calendar import monthrange
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from .prop_experiment_engine import SearchResult, growth_series
@@ -24,36 +25,47 @@ def _calendar_rows(
     days: tuple[str, ...], attempts: tuple[BudgetAttempt, ...], unfunded_days: tuple[int, ...],
 ) -> list[dict[str, Any]]:
     unfunded = set(unfunded_days)
-    rows = [{"date": day, "status": "no_budget" if index in unfunded else "idle", "attempts": []}
-            for index, day in enumerate(days)]
+    rows = {day: {"date": day, "status": "no_budget" if index in unfunded else "idle", "attempts": []}
+            for index, day in enumerate(days)}
     for number, funded in enumerate(attempts, 1):
         attempt = funded.result
-        for index in range(attempt.start_index, attempt.end_index):
-            rows[index]["attempts"].append({
+        first_open = days[attempt.first_open_index] if attempt.first_open_index is not None else None
+        start = date.fromisoformat(funded.activated_on)
+        active_dates = (
+            [(start + timedelta(days=offset)).isoformat() for offset in range(funded.days)]
+            if attempt.end_event is not None else days[attempt.start_index:attempt.end_index]
+        )
+        for day in active_dates:
+            row = rows.setdefault(day, {"date": day, "attempts": []})
+            row["attempts"].append({
                 "status": "in_progress",
-                "attempt": number, "started": days[attempt.start_index],
+                "attempt": number, "started": funded.activated_on,
+                "awaiting_first_trade": attempt.end_event is not None and (first_open is None or day < first_open),
             })
         if attempt.completed:
-            finish = attempt.end_index - 1
-            rows[finish]["attempts"][-1].update({
+            rows[funded.last_day]["attempts"][-1].update({
                 "status": "passed" if attempt.passed else "failed",
-                "days": (date.fromisoformat(days[finish])
-                         - date.fromisoformat(days[attempt.start_index])).days + 1,
+                "days": funded.days,
                 "reason": attempt.reason,
                 "peak_progress_pct": attempt.peak_progress_pct,
             })
-    for row in rows:
+    ordered = [rows[day] for day in sorted(rows)]
+    for row in ordered:
         entries = row["attempts"]
         if entries:
             row.update(entries[-1])
         if len(entries) > 1:
             row["status"] = "multiple"
-    return rows
+    return ordered
 
 
-def _outcome_month(days: tuple[str, ...], attempt: BudgetAttempt) -> str:
-    index = max(attempt.result.end_index - 1, attempt.result.start_index)
-    return days[index][:7]
+def _month_ends(days: tuple[str, ...], months: dict) -> dict[str, str]:
+    ends = {}
+    for month in months:
+        first = date.fromisoformat(month + "-01")
+        end = first.replace(day=monthrange(first.year, first.month)[1]).isoformat()
+        ends[month] = min(end, days[-1])
+    return ends
 
 
 def _monthly_rows(
@@ -61,21 +73,21 @@ def _monthly_rows(
     spent: dict[str, float], bankroll: float,
 ) -> list[dict[str, Any]]:
     months: dict[str, dict[str, Any]] = defaultdict(lambda: _empty_month(bankroll))
-    month_ends = {day[:7]: index for index, day in enumerate(days)}
-    for month in month_ends:
-        months[month]
+    for day in days:
+        months[day[:7]]
     for month, value in spent.items():
         months[month]["spent_eur"] = value
         months[month]["remaining_eur"] = bankroll - value
+    month_ends = _month_ends(days, months)
     for funded in attempts:
         months[funded.charged_month]["started"] += 1
         attempt = funded.result
-        outcome = months[_outcome_month(days, funded)]
+        outcome = months[funded.last_day[:7]]
         for index in attempt.pause_indices:
             months[days[index][:7]]["daily_pauses"] += 1
-        last_active = attempt.end_index - 1 - int(attempt.completed)
-        for month, index in month_ends.items():
-            if attempt.start_index <= index <= last_active:
+        for month, day in month_ends.items():
+            active_at_end = day < funded.last_day or (day == funded.last_day and not attempt.completed)
+            if funded.activated_on <= day and active_at_end:
                 months[month]["in_progress"] += 1
         if funded.result.passed:
             outcome["passed"] += 1
