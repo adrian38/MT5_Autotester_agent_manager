@@ -114,3 +114,8 @@ presentándolos como ejecuciones nuevas.
   ejecutadas por separado obtuvo 17 aprobaciones con V1 y mediana de 2 días.
   V2 obtuvo 18 aprobaciones y mediana de 1 día. Esta prueba comprueba un caso
   conocido y deja pendiente la comparación con el pool real completo.
+- **2026-12-08, comparación parcial.** En la primera muestra de ocho
+  estrategias reales, ambos motores aprobaron 18 pruebas. V2 bajó la
+  mediana de 17 a 16,5 días, con menos margen libre y mayor tiempo de
+  cálculo. Los datos y las limitaciones están en
+  [las notas de Experimenta Prop](prop_experiment.md).

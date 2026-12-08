@@ -114,6 +114,13 @@ símbolos deshabilitados se consultan cada vez. La recomposición usa la versió
 de la cartera guardada y la validación histórica reutiliza su propia evidencia
 OHLC por ruta.
 
+Primera comparación independiente del 2026-12-08. Ocho estrategias elegidas
+con `Random(1).sample` del pool OHLC archivado de 3.007, con el mismo eje de
+360 sesiones y las mismas condiciones para ambos motores. V1 y V2 aprobaron
+18 pruebas. La mediana fue de 17 y 16,5 días respectivamente, con un mínimo
+libre de 705,69 € y 600,50 €. Ambos tuvieron cero rechazos por margen. V1
+midió 481 propuestas en 5,79 segundos. V2 midió 8.510 en 97,57 segundos.
+
 Las mediciones siguientes corresponden al motor anterior, que ejecutaba V1
 como parte de V2. Sirven de historial y se excluyen de la comparación de
 motores independientes.
