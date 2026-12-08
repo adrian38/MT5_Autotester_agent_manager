@@ -41,7 +41,7 @@ def _request(lot: float, strategies: list[dict[str, Any]]) -> dict[str, Any]:
         # guarda ni modifica un portafolio UBS.
         "portfolio_id": 1, "scope": "full_history",
         "portfolio_label": "Portafolio Prop",
-        "from_date": PHASE_TWO_FROM, "to_date": PHASE_TWO_TO,
+        "from_date": PHASE_TWO_FROM.replace("-", "."), "to_date": PHASE_TWO_TO.replace("-", "."),
         "models": ["ohlc", "tick"], "use_multiterminal": True,
         "lot": lot, "retries": 3, "strategies": strategies,
     }

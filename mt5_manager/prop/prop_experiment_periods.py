@@ -153,6 +153,7 @@ def _prop_position(item, trade, lots, rates, close_in_window):
         open_rate, close_rate, target_lot * contract.volume.contract,
         direction, contract.leverage,
         trade.net_profit * source_lot / trade.volume * report_rate if close_in_window else 0.0,
+        lot=target_lot,
     ), ''
 
 

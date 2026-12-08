@@ -208,7 +208,7 @@ class AdaptiveCompositionSearch(CompositionSearch):
 
     def run(self, incumbent=None):
         # V1 is the floor: its walk shares self.scores, so V2 never returns less.
-        baseline, _ = super().run(incumbent)
+        baseline, self.v1_baseline = super().run(incumbent)
         base = dict.fromkeys(sorted(self.required), 1)
         ranked = self.best_single_lots(base)
         self.seed_leaders = self._anchors(ranked, self.seed_frontier(base, ranked))

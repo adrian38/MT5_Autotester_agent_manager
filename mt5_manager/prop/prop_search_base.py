@@ -19,10 +19,16 @@ def search_base_payload(optimizer, strategies, axis):
             'median_days': evaluation.median_days if evaluation.passed else None,
         })
         series.append(item.series)
-    return {
+    result = {
         'strategies': rows, 'days': axis.size, 'required_count': len(required),
         'correlation': _correlation_matrix(series),
     }
+    if optimizer.v1_baseline is not None:
+        result['v1_baseline'] = {
+            'passed': optimizer.v1_baseline.passed,
+            'median_days': optimizer.v1_baseline.median_days,
+        }
+    return result
 
 
 def _correlation_matrix(series):

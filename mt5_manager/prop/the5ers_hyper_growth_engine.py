@@ -8,7 +8,7 @@ from datetime import datetime
 from itertools import groupby
 from typing import Sequence
 
-from .prop_position_book import PositionBook, PositionEvent
+from .prop_position_book import MarginAudit, PositionBook, PositionEvent
 from .the5ers_hyper_growth_rules import HYPER_GROWTH_5K, HyperGrowthRules
 
 
@@ -112,14 +112,14 @@ def _closed_day(
 def simulate_evaluation(
     series: Sequence[float | GrowthDay], start: int = 0,
     rules: HyperGrowthRules = HYPER_GROWTH_5K, max_days: int | None = None,
-    *, start_event: int = 0,
+    *, start_event: int = 0, margin_audit: MarginAudit | None = None,
 ) -> GrowthAttempt:
     """Simula una cuenta hasta aprobar, alcanzar stop-out o agotar evidencia."""
     if start < 0 or start >= len(series):
         raise ValueError("El inicio de la evaluación queda fuera del histórico")
     end = len(series) if max_days is None else min(len(series), start + max(max_days, 1))
     if _day(series[start]).positions is not None:
-        return _simulate_positions(series, start, end, rules, start_event)
+        return _simulate_positions(series, start, end, rules, start_event, margin_audit)
     balance = rules.initial_balance
     peak = 0.0
     pauses = []
@@ -147,8 +147,8 @@ def simulate_evaluation(
     return GrowthAttempt(False, reason, start, end, end - start, balance, peak, len(pauses), tuple(pauses))
 
 
-def _simulate_positions(series, start: int, end: int, rules: HyperGrowthRules, start_event: int) -> GrowthAttempt:
-    book = PositionBook(rules.initial_balance)
+def _simulate_positions(series, start, end, rules, start_event, margin_audit=None) -> GrowthAttempt:
+    book = PositionBook(rules.initial_balance, margin_audit)
     pauses = []
     peak = 0.0
     first_open = None

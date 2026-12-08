@@ -12,7 +12,7 @@ from mt5_manager.prop.prop_experiment_reporting import attempt_analysis
 from mt5_manager.prop.prop_experiment_search import CompositionSearch
 from mt5_manager.prop.prop_profiles import profile
 from mt5_manager.prop.prop_search_base import search_base_payload
-from mt5_manager.prop.prop_experiment_validation import _validation_groups
+from mt5_manager.prop.prop_experiment_validation import _request, _validation_groups
 from mt5_manager.prop.prop_position_book import PositionEvent, PropPosition
 from mt5_manager.prop.the5ers_hyper_growth_budget import simulate_monthly_campaign
 from mt5_manager.prop.the5ers_hyper_growth_engine import GrowthDay, simulate_evaluation
@@ -286,3 +286,27 @@ class PropExecutionTests(unittest.TestCase):
     def test_mt5_validation_uses_equal_exposure_at_the_source_broker(self):
         result = {'allocations': [{'origin_node': 'ic', 'lot': 0.07, 'source_lot': 0.35}]}
         self.assertEqual(_validation_groups(result)[0][:2], ('ic', 0.35))
+        request = _request(0.35, _validation_groups(result)[0][2])
+        self.assertEqual((request['from_date'], request['to_date']), ('2025.11.20', '2026.11.20'))
+
+    def test_margin_audit_shows_only_positions_open_at_the_same_time(self):
+        opened = datetime(2026, 2, 23, 9)
+        later, closed = opened.replace(hour=10), opened.replace(hour=11)
+        gold = PropPosition('XAUUSD', opened, closed, 4000, 4000, 1, 1, 16, 1, 25, 0, lot=0.16)
+        silver = PropPosition('XAGUSD', later, closed, 90, 90, 1, 1, 650, 1, 25, 0, lot=0.13)
+        day = opened.date().isoformat()
+        axis = LabAxis((day,), (0,), 1)
+        strategy = executable_pool([_strategy('set', 10, (0,))], set(), set())[0]
+        strategy = replace(strategy, position_events={0: (
+            PositionEvent(opened, gold, True), PositionEvent(later, silver, True),
+            PositionEvent(closed, gold, False), PositionEvent(closed, silver, False),
+        )})
+        program = profile('the5ers-growth')
+        settings = {'capital': 5000.0, 'bankroll_eur': 1000.0, 'evaluation_fee_eur': 52.0}
+        measured = evaluate([strategy], {'set': 1}, axis, program, 5000, 120)
+        analysis = attempt_analysis(SearchResult({'set': 1}, measured, (strategy,)), axis, program, settings)
+        snapshot = analysis['execution']['margin_events']['minimum_free']
+        self.assertEqual((snapshot['time'], snapshot['free']), (later.isoformat(), 100))
+        self.assertEqual(measured.peak_margin, snapshot['used'])
+        self.assertEqual([(row['symbol'], row['lot'], row['used']) for row in snapshot['positions']],
+                         [('XAUUSD', 0.16, 2560), ('XAGUSD', 0.13, 2340)])

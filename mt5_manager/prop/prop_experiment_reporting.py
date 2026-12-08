@@ -8,6 +8,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from .prop_experiment_engine import SearchResult, growth_series
+from .prop_position_book import MarginAudit
 from .prop_profiles import PropProfile
 from .the5ers_hyper_growth_budget import BudgetAttempt, simulate_monthly_campaign
 from .the5ers_hyper_growth_rules import rules_for_capital
@@ -103,9 +104,10 @@ def attempt_analysis(
     """Usa exactamente la misma campaña financiada con la que se puntuó la cartera."""
     bankroll = float(settings["bankroll_eur"])
     fee = float(settings["evaluation_fee_eur"])
+    audit = MarginAudit()
     campaign = simulate_monthly_campaign(
         growth_series(result.strategies, result.allocations, axis), axis.days,
-        rules_for_capital(float(settings["capital"])), bankroll, fee,
+        rules_for_capital(float(settings["capital"])), bankroll, fee, margin_audit=audit,
     )
     monthly = _monthly_rows(axis.days, campaign.attempts, campaign.spent_by_month, bankroll)
     return {
@@ -115,6 +117,7 @@ def attempt_analysis(
             "margin_rejections": campaign.margin_rejections,
             "peak_margin": campaign.peak_margin,
             "minimum_free_margin": campaign.minimum_free_margin,
+            "margin_events": {"peak_used": audit.peak_used, "minimum_free": audit.minimum_free},
         },
         "totals": {
             "started": len(campaign.attempts), "passed": campaign.passed,

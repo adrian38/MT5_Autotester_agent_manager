@@ -381,6 +381,11 @@ function renderPortfolioContract(result) {
 
 function renderSearchComparison(result) {
   const rows = result.proposals_by_size || [];
+  const baseline = result.search_base?.v1_baseline;
+  const reference = document.querySelector("#search-v1-baseline");
+  reference.hidden = !baseline;
+  reference.textContent = baseline ? `V1 con los mismos datos y margen · ${number(baseline.passed, 0)} aprobadas`
+    + (baseline.median_days ? ` · mediana de ${number(baseline.median_days, 1)} días` : "") : "";
   document.querySelector("#search-comparison").hidden = !rows.length;
   document.querySelector("#search-comparison-rows").innerHTML = rows.map(row =>
     `<tr><td>${number(row.members, 0)}</td><td>${number(row.evaluated, 0)}</td><td>${number(row.feasible, 0)}</td><td>${row.best_passed ?? "—"}</td><td>${row.best_median_days ?? "—"}</td><td>${row.best_pass_rate == null ? "—" : `${number(row.best_pass_rate, 1)}%`}</td></tr>`
@@ -430,22 +435,41 @@ function renderAttemptMonth(month) {
   target.innerHTML = cells.join("");
 }
 
+function renderMarginEvents(result) {
+  const events = result.attempt_analysis?.execution?.margin_events;
+  const snapshots = [["Margen libre mínimo con posiciones", events?.minimum_free], ["Margen utilizado máximo", events?.peak_used]]
+    .filter(([, snapshot]) => snapshot);
+  const container = document.querySelector("#prop-margin-events");
+  container.hidden = !snapshots.length;
+  const currency = result.valuation_currency || "EUR";
+  document.querySelector("#prop-margin-event-rows").innerHTML = snapshots.map(([title, snapshot]) => {
+    const positions = snapshot.positions.map(position => {
+      const lots = position.lot == null ? "" : ` · ${number(position.lot, 2)} lotes`;
+      return `<li>${esc(position.symbol)}${lots} · ${amount(position.used, currency)} de margen</li>`;
+    }).join("");
+    return `<p><strong>${title}</strong> · ${esc(snapshot.time.replace("T", " "))} · Patrimonio ${amount(snapshot.equity, currency)} · Utilizado ${amount(snapshot.used, currency)} · Libre ${amount(snapshot.free, currency)}</p><ul>${positions}</ul>`;
+  }).join("");
+}
+
 function renderAttemptAnalysis(result) {
   const analysis = result.attempt_analysis;
   const panel = document.querySelector("#attempt-analysis");
   panel.hidden = !analysis;
   if (!analysis) return;
+  renderMarginEvents(result);
   const totals = analysis.totals || {};
   const bankroll = analysis.bankroll || {};
+  const monthly = analysis.monthly || [];
   attemptCalendar = analysis.calendar || [];
   document.querySelector("#attempt-metrics").innerHTML =
     metric("Bankroll que se reinicia cada mes", `€${number(bankroll.monthly_eur)}`)
-    + metric("Máximo mensual por presupuesto", bankroll.max_attempts_per_month || 0)
+    + metric("Compras que permite el presupuesto mensual", bankroll.max_attempts_per_month || 0)
     + metric("Pruebas iniciadas", totals.started || 0)
     + metric("Pruebas pasadas", totals.passed || 0)
+    + metric("Aprobadas por mes simulado", monthly.length ? number((totals.passed || 0) / monthly.length, 1) : "—")
     + metric("Pruebas falladas", totals.failed || 0)
     + metric("Pausas diarias · no son fallo", totals.daily_pauses || 0);
-  document.querySelector("#attempt-monthly").innerHTML = (analysis.monthly || []).map(row =>
+  document.querySelector("#attempt-monthly").innerHTML = monthly.map(row =>
     `<tr><td><strong>${esc(row.month)}</strong></td><td>€${number(row.bankroll_eur)}</td><td>€${number(row.spent_eur)}</td><td>${row.started}</td><td class="attempt-passed">${row.passed}</td><td class="attempt-failed">${row.failed}</td><td>${row.in_progress}</td><td>${row.daily_pauses || 0}</td></tr>`
   ).join("");
   const months = [...new Set(attemptCalendar.map(item => item.date.slice(0, 7)))];

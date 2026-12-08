@@ -44,6 +44,9 @@ class PropProfile:
         return asdict(self)
 
 
+THE5ERS_GROWTH_LEVERAGE = {"Forex": 30.0, "Metals": 25.0, "Indices": 25.0}
+
+
 PROFILES = (
     PropProfile(
         "ftmo-1-step", "FTMO", "1-Step", (
@@ -64,8 +67,8 @@ PROFILES = (
         verified_on="2026-11-21",
         note="La pausa diaria del 3% detiene la operativa hasta el día siguiente; no falla la cuenta.",
         account_sizes=(5000.0, 10000.0, 20000.0),
-        account_leverage=30.0,
-        leverage_by_family={"Forex": 30.0, "Metals": 25.0, "Indices": 25.0},
+        account_leverage=THE5ERS_GROWTH_LEVERAGE["Forex"],
+        leverage_by_family=THE5ERS_GROWTH_LEVERAGE,
         symbol_families=("Forex", "Metals", "Indices"),
         experiment_enabled=True,
     ),

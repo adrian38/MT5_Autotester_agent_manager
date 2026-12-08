@@ -20,6 +20,7 @@ class PropPosition:
     direction: int
     leverage: float
     closed_pnl: float
+    lot: float | None = None
 
     def margin(self, price: float, rate: float, units: int) -> float:
         return self.quantity * price * rate * units / self.leverage
@@ -42,8 +43,36 @@ class PositionEvent:
                 else (position.close_price, position.close_quote_rate))
 
 
+@dataclass
+class MarginAudit:
+    peak_used: dict | None = None
+    minimum_free: dict | None = None
+
+    def observe(self, when, equity, margin, positions, marks) -> None:
+        if not positions:
+            return
+        free = equity - margin
+        new_peak = self.peak_used is None or margin > self.peak_used["used"]
+        new_minimum = self.minimum_free is None or free < self.minimum_free["free"]
+        if not (new_peak or new_minimum):
+            return
+        row = {
+            "time": when.isoformat(), "used": margin, "equity": equity, "free": free,
+            "positions": [
+                {"symbol": position.symbol, "lot": position.lot * units if position.lot else None,
+                 "opened": position.opened.isoformat(),
+                 "used": position.margin(*marks[position.symbol], units)}
+                for position, units in positions.items()
+            ],
+        }
+        if new_peak:
+            self.peak_used = row
+        if new_minimum:
+            self.minimum_free = row
+
+
 class PositionBook:
-    def __init__(self, capital: float) -> None:
+    def __init__(self, capital: float, margin_audit: MarginAudit | None = None) -> None:
         self.balance = capital
         self.open_positions: dict[PropPosition, int] = {}
         self.marks: dict[str, tuple[float, float]] = {}
@@ -51,6 +80,7 @@ class PositionBook:
         self.peak_margin = 0.0
         self.minimum_free = capital
         self.has_opened = False
+        self.margin_audit = margin_audit
 
     def snapshot(self) -> tuple[float, float]:
         equity, margin = self.balance, 0.0
@@ -60,9 +90,14 @@ class PositionBook:
             margin += position.margin(price, rate, units)
         return equity, margin
 
-    def _loss_event(self, equity: float, margin: float, pause: float, stop_out: float) -> str:
+    def _observe_margin(self, when: datetime, equity: float, margin: float) -> None:
         self.peak_margin = max(self.peak_margin, margin)
         self.minimum_free = min(self.minimum_free, equity - margin)
+        if self.margin_audit is not None:
+            self.margin_audit.observe(when, equity, margin, self.open_positions, self.marks)
+
+    def _loss_event(self, when: datetime, equity: float, margin: float, pause: float, stop_out: float) -> str:
+        self._observe_margin(when, equity, margin)
         if equity <= max(pause, stop_out):
             self.balance = equity
             self.open_positions.clear()
@@ -90,26 +125,29 @@ class PositionBook:
         pause = max(self.balance, equity) * (1.0 - rules.daily_pause_pct / 100.0)
         peak = self.balance
         consumed = 0
-        for _when, group in groupby(events, key=lambda item: item.time):
+        for when, group in groupby(events, key=lambda item: item.time):
             openings, closings = [], []
             for event in group:
                 self.marks[event.position.symbol] = event.mark
                 (openings if event.opening else closings).append(event)
             consumed += len(openings) + len(closings)
             equity, margin = self.snapshot()
-            status = self._loss_event(equity, margin, pause, rules.stop_out_level)
+            status = self._loss_event(when, equity, margin, pause, rules.stop_out_level)
             if status != 'traded':
                 return status, peak, consumed
             self._close([event for event in closings if event.position in self.open_positions])
             equity, margin = self.snapshot()
-            status = self._loss_event(equity, margin, pause, rules.stop_out_level)
+            status = self._loss_event(when, equity, margin, pause, rules.stop_out_level)
             peak = max(peak, self.balance)
             if status != 'traded' or (may_pass and self.balance + 1e-9 >= rules.target_balance):
                 return status, peak, consumed
             self._open(openings, equity, margin)
-            self._close([event for event in closings if event.position.opened == event.time])
+            instant_closings = [event for event in closings if event.position.opened == event.time]
+            if instant_closings:
+                self._observe_margin(when, *self.snapshot())
+                self._close(instant_closings)
             equity, margin = self.snapshot()
-            status = self._loss_event(equity, margin, pause, rules.stop_out_level)
+            status = self._loss_event(when, equity, margin, pause, rules.stop_out_level)
             peak = max(peak, self.balance)
             if status != 'traded' or (may_pass and self.balance + 1e-9 >= rules.target_balance):
                 return status, peak, consumed

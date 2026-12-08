@@ -281,13 +281,20 @@ cuyos picos caen en días distintos pueden compartir capital. El margen de
 campaña se calcula con las posiciones abiertas, los precios
 observados y el apalancamiento The5ers. Una cartera con órdenes rechazadas o
 margen libre negativo observado queda fuera de la clasificación utilizable.
-Se muestran el margen utilizado máximo y el margen libre mínimo de la campaña.
+La prueba usa el 1:25 acordado para metales e índices y 1:30 para Forex.
+La ficha pública de Hyper Growth del 2026-12-01 indica 1:7,5 para
+metales e índices. El valor real de una cuenta concreta se comprueba en MT5.
+La campaña muestra el margen utilizado máximo y el margen libre mínimo, con
+fecha, patrimonio y posiciones que coincidieron en cada uno. Si aprobaciones,
+duración y tasa empatan, el buscador elige el mayor margen libre mínimo.
 
 La fase 2 congela esa composición y ejecuta en el agente los dos modelos de la
 comprobación manual existente —OHLC M1 y Every Tick— entre 2025-11-20 y
 2026-11-20. El runtime sólo admite un lote común por trabajo. El manager
 agrupa por broker y lote equivalente de origen para validar la misma exposición.
 Cada estrategia conserva las dos curvas para compararlas en la misma pantalla.
+El manager convierte las fechas ISO al formato `YYYY.MM.DD` que exige el
+runtime de la comprobación manual.
 
 La exclusión de esta pantalla es local al Portafolio Prop: no escribe la
 cuarentena UBS. Al arreglar, las supervivientes son obligatorias, sus lotes se

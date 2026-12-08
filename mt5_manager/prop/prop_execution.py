@@ -11,6 +11,8 @@ from math import ceil, gcd, isfinite, lcm
 
 from portfolio_manager.ubs_portfolio import portfolio_symbol_key
 
+from .prop_profiles import THE5ERS_GROWTH_LEVERAGE
+
 
 @dataclass(frozen=True)
 class VolumeSpec:
@@ -54,12 +56,12 @@ def forex_pair(symbol: str) -> bool:
 def destination_contract(symbol: str) -> PropContract | None:
     key = portfolio_symbol_key(symbol)
     if forex_pair(key):
-        return PropContract(key, VolumeSpec(100000, 0.01, 0.01), key[3:], 30, key[:3])
+        return PropContract(key, VolumeSpec(100000, 0.01, 0.01), key[3:], THE5ERS_GROWTH_LEVERAGE["Forex"], key[:3])
     if key in PROP_METALS:
-        return PropContract(key, VolumeSpec(PROP_METALS[key], 0.01, 0.01), 'USD', 25)
+        return PropContract(key, VolumeSpec(PROP_METALS[key], 0.01, 0.01), 'USD', THE5ERS_GROWTH_LEVERAGE["Metals"])
     if key in PROP_INDICES:
         name, currency, step = PROP_INDICES[key]
-        return PropContract(name, VolumeSpec(1, 0.01, step), currency, 25)
+        return PropContract(name, VolumeSpec(1, 0.01, step), currency, THE5ERS_GROWTH_LEVERAGE["Indices"])
     return None
 
 

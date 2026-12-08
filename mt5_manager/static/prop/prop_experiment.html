@@ -126,12 +126,17 @@
       </details>
       <details id="search-comparison" hidden>
         <summary>Composiciones evaluadas por número de estrategias</summary>
+        <p id="search-v1-baseline" hidden></p>
         <div class="table-wrap"><table><thead><tr><th>Miembros</th><th>Comparadas</th><th>Con margen</th><th>Máximo de aprobaciones</th><th>Mediana de días</th><th>Tasa de aprobación</th></tr></thead><tbody id="search-comparison-rows"></tbody></table></div>
       </details>
       <div id="warnings"></div>
       <section id="attempt-analysis" class="attempt-analysis" hidden>
         <div class="comparison-head"><div><p class="eyebrow">BANKROLL MENSUAL</p><h3>Pruebas financiadas y calendario</h3></div><label>Mes<select id="attempt-month"></select></label></div>
         <div id="attempt-metrics" class="metrics"></div>
+        <details id="prop-margin-events" hidden>
+          <summary>Posiciones abiertas a la vez en los momentos de mayor exigencia de margen</summary>
+          <div id="prop-margin-event-rows"></div>
+        </details>
         <div class="attempt-layout">
           <div class="table-wrap"><table><thead><tr><th>Mes</th><th>Bankroll</th><th>Gastado</th><th>Iniciadas</th><th>Pasadas</th><th>Falladas</th><th>En curso al cierre</th><th>Pausas 3%</th></tr></thead><tbody id="attempt-monthly"></tbody></table></div>
           <div><div class="calendar-legend"><span class="passed">Pasada</span><span class="failed">Fallada</span><span class="in-progress">Portafolio en curso</span><span class="no-budget">Bankroll agotado</span></div><div class="attempt-weekdays"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div><div id="attempt-calendar" class="attempt-calendar"></div></div>

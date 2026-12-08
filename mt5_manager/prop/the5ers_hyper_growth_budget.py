@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Sequence
 
+from .prop_position_book import MarginAudit
 from .the5ers_hyper_growth_engine import GrowthAttempt, GrowthDay, simulate_evaluation
 from .the5ers_hyper_growth_rules import HyperGrowthRules
 
@@ -104,6 +105,7 @@ def _next_activation(
 def simulate_monthly_campaign(
     series: Sequence[float | GrowthDay], days: Sequence[str], rules: HyperGrowthRules,
     bankroll_eur: float, fee_eur: float,
+    *, margin_audit: MarginAudit | None = None,
 ) -> MonthlyCampaign:
     """Compra pruebas consecutivas y espera una hora tras un stop-out intradía."""
     if len(series) != len(days):
@@ -122,7 +124,7 @@ def simulate_monthly_campaign(
             cursor, event = next_cursor, 0
             continue
         spent[month] += fee_eur
-        result = simulate_evaluation(series, cursor, rules, start_event=event)
+        result = simulate_evaluation(series, cursor, rules, start_event=event, margin_audit=margin_audit)
         attempts.append(BudgetAttempt(result, month, fee_eur, activated_on, days[result.end_index - 1]))
         if not result.completed:
             break

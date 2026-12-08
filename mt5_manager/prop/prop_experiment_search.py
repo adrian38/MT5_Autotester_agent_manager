@@ -35,6 +35,7 @@ class CompositionSearch:
         self.progress = progress
         self.scores = {}
         self.seed_leaders = ()
+        self.v1_baseline = None
         self.stage = "Evaluando estrategias y lotes"
         self.daily_margins = daily_margins or {}
         self._margin_key = None

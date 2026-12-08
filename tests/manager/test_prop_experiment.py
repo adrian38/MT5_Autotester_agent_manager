@@ -229,6 +229,11 @@ class PropExperimentEngineTests(unittest.TestCase):
         fast = Evaluation(20, 10, 50.0, 3.0, 100.0, {"stop_out": 10})
         self.assertGreater(fast.score, slow.score)
 
+    def test_score_prefers_more_free_margin_when_approvals_duration_and_rate_match(self) -> None:
+        thin = Evaluation(20, 10, 50.0, 4.0, 100.0, {}, minimum_free_margin=27.0)
+        room = Evaluation(20, 10, 50.0, 4.0, 80.0, {}, minimum_free_margin=325.0)
+        self.assertGreater(room.score, thin.score)
+
     def test_mt5_validation_preserves_each_selected_lot(self) -> None:
         groups = _validation_groups({"allocations": [
             {"origin_node": "ic", "lot": 0.03, "key": "a", "set_path": "a.set"},

@@ -65,9 +65,10 @@ class Evaluation:
         return self.margin_rejections == 0 and (self.minimum_free_margin or 0.0) >= -1e-9
 
     @property
-    def score(self) -> tuple[bool, int, float, float, float]:
+    def score(self) -> tuple[bool, int, float, float, float, float]:
         days = self.median_days if self.median_days else 1e9
-        return self.margin_feasible, self.passed, -days, self.pass_rate, self.mean_peak_progress_pct
+        free = self.minimum_free_margin if self.minimum_free_margin is not None else 0.0
+        return self.margin_feasible, self.passed, -days, self.pass_rate, free, self.mean_peak_progress_pct
 
 
 @dataclass(frozen=True)
