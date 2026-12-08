@@ -547,13 +547,17 @@ function renderMonitor(job, lines) {
 }
 
 function renderState(state) {
-  const running = state.job.status === "running";
-  document.querySelector("#status").textContent = state.job.error || state.job.progress || state.job.status;
+  const {job} = state;
+  const running = job.status === "running";
+  const engine = job.settings?.engine_version;
+  const progress = job.error || job.progress || job.status;
+  document.querySelector("#status").textContent = running && engine
+    ? `En curso con ${engine.toUpperCase()} · ${progress}` : progress;
   document.querySelector("#stop").disabled = !running;
   window.PropComposition.render(state);
   renderResult(state.result);
-  renderPhases(state.result, state.job);
-  renderMonitor(state.job);
+  renderPhases(state.result, job);
+  renderMonitor(job);
 }
 
 async function refresh() {

@@ -89,6 +89,8 @@ propuestas comparadas, viables y la mejor puntuación observada para cada tamañ
 ### Motor V2 y reutilización de evidencia
 
 El selector conserva V1 como valor por defecto para los ajustes anteriores.
+El selector configura la próxima búsqueda. La cabecera de progreso toma el
+motor de la ejecución activa, que se conserva al editar los ajustes guardados.
 V2 vive en `prop_experiment_engine_v2.py`. Primero ejecuta la búsqueda completa
 de V1 sobre la misma caché de evaluaciones, así que nunca devuelve una
 puntuación inferior a la de V1. Después refina desde ese resultado y desde

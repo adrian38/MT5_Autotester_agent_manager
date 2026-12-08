@@ -173,6 +173,19 @@ class PropExperimentRouteTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(payload, expected)
 
+    def test_saving_the_next_engine_keeps_the_running_engine(self) -> None:
+        coordinator = self.manager.prop_experiments
+        dispatched = threading.Event()
+        with mock.patch.object(coordinator, "_worker", side_effect=lambda *_: dispatched.set()):
+            status, _ = self.request("/api/prop-experiment/run", {"engine_version": "v2"})
+            self.assertEqual(status, 200)
+            self.assertTrue(dispatched.wait(2))
+        self.assertEqual(self.request("/api/prop-experiment/settings", {"engine_version": "v1"})[0], 200)
+        _, config = self.request("/api/prop-experiment/config")
+        self.assertEqual(config["settings"]["engine_version"], "v1")
+        self.assertEqual(config["state"]["job"]["settings"]["engine_version"], "v2")
+        self.assertIn("Motor de la próxima búsqueda", self.request("/prop_experiment.html")[1])
+
     def test_pool_inventory_previews_filters_without_saving_them(self) -> None:
         with mock.patch("mt5_manager.prop.prop_experiment_service.load_inventory", return_value={}) as inventory:
             status, _ = self.request("/api/prop-experiment/pool-inventory"
