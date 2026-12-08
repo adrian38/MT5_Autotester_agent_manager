@@ -558,10 +558,10 @@ class PropExperimentCoordinator:
         if operation in {"build", "repair"}:
             self._continue_to(2, "Continuando automáticamente con OHLC/Every Tick")
             self._run_validate_mt5()
+        if operation in {"build", "repair", "validate_mt5"}:
             if int((self.result or {}).get("phase_two", {}).get("failed_checks") or 0):
                 self._note("La fase 3 no se inicia: hay validaciones MT5 fallidas que revisar")
                 return
-        if operation in {"build", "repair", "validate_mt5"}:
             self._continue_to(3, "Continuando automáticamente con 2020–2024")
             self._run_validate(settings)
 

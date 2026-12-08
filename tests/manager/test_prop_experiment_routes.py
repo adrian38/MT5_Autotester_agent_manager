@@ -276,6 +276,14 @@ class PropExperimentRouteTests(unittest.TestCase):
             self.assertEqual(status, 400)
             self.assertIn("OHLC y Every Tick", payload["error"])
 
+    def test_auto_continue_from_phase_two_stops_when_a_check_fails(self) -> None:
+        coordinator = self.manager.prop_experiments
+        coordinator.result = {"phase_two": {"status": "completed", "failed_checks": 1}}
+        with mock.patch.object(coordinator, "_run_validate") as validate:
+            coordinator._automatic_follow_up("validate_mt5", {"auto_continue": True})
+        validate.assert_not_called()
+        self.assertIn("validaciones MT5 fallidas", coordinator.job["progress"])
+
     def test_the_composition_has_its_own_panel_outside_the_results(self) -> None:
         status, page = self.request("/prop_experiment.html")
         self.assertEqual(status, 200)
