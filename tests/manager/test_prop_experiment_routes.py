@@ -6,6 +6,7 @@ import json
 import re
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -321,6 +322,43 @@ class PropExperimentRouteTests(unittest.TestCase):
                     coordinator._worker(operation, {"auto_continue": True}, {})
                     validate_mt5.assert_not_called()
                     validate_history.assert_not_called()
+
+    def test_stop_during_submission_waits_for_the_agents_confirmation(self) -> None:
+        coordinator = self.manager.prop_experiments
+        coordinator.result = self._one_member_result()
+        coordinator.result["allocations"][0].update(origin_node="ic", set_path="a.set")
+        submitting, reply, confirmed, finished = (threading.Event() for _ in range(4))
+        calls = []
+
+        def node_request(node, method, path, payload):
+            calls.append((node, method, path, payload))
+            request = {"check_id": "check_propio"}
+            if path.endswith("/run-now"):
+                submitting.set()
+                reply.wait(5)
+                return 202, {"request": request}
+            if path.endswith("/stop"):
+                return 202, {"status": "stopping"}
+            confirmed.set()
+            finished.wait(5)
+            return 200, {"job": {"job_type": "manual_check", "request": request, "status": "stopped"}}
+
+        coordinator.node_request = node_request
+        self.addCleanup(reply.set)
+        self.addCleanup(finished.set)
+        self.assertEqual(self.request("/api/prop-experiment/validate-mt5", {})[0], 200)
+        self.assertTrue(submitting.wait(5))
+        self.assertEqual(self.request("/api/prop-experiment/stop", {})[0], 200)
+        reply.set()
+        self.assertTrue(confirmed.wait(5))
+        self.assertEqual(coordinator.state()["job"]["status"], "running")
+        self.assertEqual(calls[1], ("ic", "POST", "/api/v1/jobs/manual-check/stop", {"check_id": "check_propio"}))
+        finished.set()
+        deadline = time.monotonic() + 5
+        while coordinator.state()["job"]["status"] == "running" and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(coordinator.state()["job"]["status"], "cancelled")
+        self.assertEqual(len(calls), 3)
 
     def test_the_composition_has_its_own_panel_outside_the_results(self) -> None:
         status, page = self.request("/prop_experiment.html")

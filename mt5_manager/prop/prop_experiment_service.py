@@ -23,7 +23,7 @@ from .prop_experiment_periods import (
 from .prop_experiment_pool import load_inventory
 from .prop_experiment_reporting import attempt_analysis
 from .prop_profiles import EXPERIMENT_PROFILE_IDS, profile, profiles_payload
-from .prop_experiment_validation import NodeRequest, validate_portfolio
+from .prop_experiment_validation import NodeRequest, PropExperimentCancelled, validate_portfolio
 
 
 DEFAULT_SETTINGS: dict[str, Any] = {
@@ -43,10 +43,6 @@ REPLAY_WARNING = (
     "La ejecución con precios, "
     "costes y equity tick a tick de The5ers queda pendiente de comprobar."
 )
-
-
-class PropExperimentCancelled(RuntimeError):
-    """El usuario detuvo el cálculo prop."""
 
 
 def _profile_choices(
@@ -490,7 +486,7 @@ class PropExperimentCoordinator:
             raise ValueError("El manager no tiene transporte hacia los agentes")
         phase = validate_portfolio(
             dict(self.result or {}), self.source_factory, self.node_request,
-            self._checkpoint,
+            self._checkpoint, cancel=self.cancel,
         )
         updated = dict(self.result or {})
         updated["phase_two"] = phase

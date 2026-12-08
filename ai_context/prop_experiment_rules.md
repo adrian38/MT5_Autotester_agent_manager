@@ -90,6 +90,8 @@ mandan y se incorporan a este archivo.
    20-11-2025 al 20-11-2026 en los agentes de origen. Cuando una exclusión
    obliga a recomponer, validar la revisión nueva antes de continuar. Lanzar
    la fase 2 sólo mediante «Ejecutar fase 2».
+   «Detener» envía la orden al agente indicando la comprobación activa y
+   espera a que el agente termine antes de dar la fase por cancelada.
 3. Medir la composición validada en 2020–2024 sin reoptimizar. La fase
    histórica arranca cuando han terminado correctamente los controles MT5
    de la revisión. La fase 3 se puede lanzar desde su botón o encadenar al
@@ -131,3 +133,9 @@ presentándolos como ejecuciones nuevas.
   `auto_continue=true` en los ajustes de la ejecución. Un guardado posterior
   dejó la casilla desmarcada, pero se usaron los ajustes de la ejecución al
   terminar la fase 1 y arrancó la validación en ICTrading a las 19:00.
+- **2026-12-08, usuario.** «Detener» dejaba MT5 corriendo porque sólo cancelaba
+  el seguimiento del manager. La fase 2 usa una ruta de ejecución inmediata
+  que rechaza agentes ocupados y una ruta de parada por `check_id`. Si el
+  agente ya cambió de trabajo, la orden deja ese nuevo trabajo intacto. En
+  Windows el agente detiene el árbol del proceso de la comprobación, que
+  incluye el MT5 del tester aunque se haya abierto sin consola.
