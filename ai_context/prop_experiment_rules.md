@@ -86,8 +86,9 @@ mandan y se incorporan a este archivo.
   conservar el resultado de la comparación. La mejora se demuestra con datos.
 - El selector «Motor de búsqueda» permite elegir el motor cuando el
   laboratorio está libre. Durante el cálculo muestra el motor activo y queda
-  bloqueado. El encabezado usa el mismo estado del trabajo. Guardar los demás
-  ajustes conserva la preferencia del motor.
+  bloqueado. El encabezado muestra el motor activo y, al quedar libre, el
+  motor del resultado guardado. Guardar los demás ajustes conserva la
+  preferencia del motor.
 
 ## Fases y verificación
 
@@ -114,6 +115,8 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-09, implementación.** El encabezado de «Diseño de la prueba»
+  identifica la última criba al terminar o al volver a abrir la pantalla.
 - **2026-12-08, implementación.** V1 y V2 exploran incorporaciones y
   sustituciones para sus propios meses más flojos. Los indicios de PnL
   sólo ordenan qué propuestas probar. Cada propuesta se puntúa con la

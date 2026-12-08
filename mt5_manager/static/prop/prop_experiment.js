@@ -569,9 +569,11 @@ function renderState(state) {
     engineSelect.disabled = false;
     engineBeforeRun = null;
   }
-  const progress = job.error || job.progress || job.status;
-  document.querySelector("#status").textContent = running && engine
-    ? `En curso con ${engine.toUpperCase()} · ${progress}` : progress;
+  const progress = job.error || job.progress || (job.status === "idle" ? "" : job.status);
+  const lastEngine = state.result && (state.result.settings?.engine_version || "v1").toUpperCase();
+  const heading = running && engine ? `En curso con ${engine.toUpperCase()}`
+    : lastEngine ? `Última criba: ${lastEngine}` : "";
+  document.querySelector("#status").textContent = [heading, progress].filter(Boolean).join(" · ");
   document.querySelector("#stop").disabled = !running;
   window.PropComposition.render(state);
   renderResult(state.result);
