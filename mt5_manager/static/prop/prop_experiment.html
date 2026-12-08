@@ -32,9 +32,10 @@
         <label>Bankroll mensual (€)<input id="bankroll_eur" type="number" min="0" step="0.01"></label>
         <label>Coste por prueba (€)<input id="evaluation_fee_eur" type="number" min="0.01" step="0.01"></label>
         <label>Apalancamiento por familia<input id="account_leverage" type="text" readonly></label>
-        <label>Motor de búsqueda<select id="engine_version"><option value="v1">V1</option><option value="v2">V2</option></select></label>
+        <label>Motor de búsqueda<select id="engine_version"><option value="v1">V1</option><option value="v2">V2</option><option value="v3">V3</option></select></label>
+        <label>Aprobaciones mínimas por mes<input id="monthly_approval_target" type="number" min="1" step="1" value="15" required></label>
       </div>
-      <p class="history-note"><strong>Fase 1</strong> · OHLC desde el 01-01-2025 hasta el 20-05-2026 inclusive. Requiere al menos 15 aprobaciones en cada mes completo, con el presupuesto y el margen intradía de la campaña respetados.</p>
+      <p class="history-note"><strong>Fase 1</strong> · OHLC desde el 01-01-2025 hasta el 20-05-2026 inclusive. Requiere alcanzar la meta en cada mes completo, con el presupuesto y el margen intradía de la campaña respetados.</p>
       <div id="profile-detail" class="profile-detail"></div>
       <div class="funnel-grid">
         <section>
@@ -59,7 +60,7 @@
             <label class="active-filter"><input id="active_portfolios_only" type="checkbox"> Solo estrategias presentes en portafolios activos</label>
             <label><input id="refresh_pool" type="checkbox" aria-describedby="refresh-pool-note"> Forzar actualización de sets e informes</label>
           </div>
-          <p id="refresh-pool-note" class="source-note">V1 y V2 reaprovechan los sets e informes ya procesados. Marca la casilla para volver a leerlos en la próxima ejecución.</p>
+          <p id="refresh-pool-note" class="source-note">Los motores reaprovechan los sets e informes ya procesados. Marca la casilla para volver a leerlos en la próxima ejecución.</p>
           <p class="source-note">Incluye sets generados que aprobaron Final Tick 6M, seeds UBS que aprobaron UBS Final Tick 6M y sets de portafolios manuales. Every Tick sólo admite o rechaza: la simulación usa exclusivamente el OHLC desde 2025-01-01 hasta antes de 2026-05-21.</p>
         </section>
       </div>

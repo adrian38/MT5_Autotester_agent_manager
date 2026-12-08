@@ -142,18 +142,21 @@ class PropExperimentRouteTests(unittest.TestCase):
         self.assertFalse(config["settings"]["include_grids"])
         self.assertFalse(config["settings"]["auto_continue"])
         self.assertEqual(config["settings"]["engine_version"], "v1")
+        self.assertEqual(config["settings"]["monthly_approval_target"], 15)
         self.assertEqual([item["id"] for item in config["phases"]], [1, 2, 3])
         self.assertNotIn("horizon_months", config["settings"])
 
-    def test_refresh_is_an_instruction_for_one_run_of_either_engine(self) -> None:
+    def test_refresh_is_an_instruction_for_one_run_of_each_engine(self) -> None:
         status, page = self.request('/prop_experiment.html')
         self.assertEqual(status, 200)
         self.assertIn('id="engine_version"', page)
+        self.assertIn('<option value="v3">V3</option>', page)
+        self.assertIn('id="monthly_approval_target"', page)
         self.assertIn('<input id="refresh_pool" type="checkbox" aria-describedby="refresh-pool-note">', page)
         self.assertNotIn('#refresh_pool").disabled', self.request('/prop_experiment.js')[1])
-        self.assertEqual(self.request('/api/prop-experiment/settings', {'engine_version': 'v3'})[0], 400)
+        self.assertEqual(self.request('/api/prop-experiment/settings', {'engine_version': 'v4'})[0], 400)
         coordinator = self.manager.prop_experiments
-        for engine in ('v1', 'v2'):
+        for engine in ('v1', 'v2', 'v3'):
             with self.subTest(engine=engine):
                 dispatched = threading.Event()
                 with mock.patch.object(coordinator, '_worker', side_effect=lambda *_: dispatched.set()) as worker:
@@ -333,6 +336,20 @@ class PropExperimentRouteTests(unittest.TestCase):
                 self.assertEqual(status, 400)
                 self.assertIn("Fase 1 no superada", payload["error"])
         node_request.assert_not_called()
+
+    def test_saved_verdict_keeps_its_target_when_the_next_run_target_changes(self) -> None:
+        coordinator = self.manager.prop_experiments
+        coordinator.result = self._phase_one_result_at_target()
+        coordinator.result["settings"]["monthly_approval_target"] = 16
+        for invalid in (0, -2, 1.5, True):
+            self.assertEqual(self.request("/api/prop-experiment/settings", {"monthly_approval_target": invalid})[0], 400)
+        self.assertEqual(self.request("/api/prop-experiment/settings", {"monthly_approval_target": 12})[0], 200)
+        _, config = self.request("/api/prop-experiment/config")
+        self.assertEqual(config["settings"]["monthly_approval_target"], 12)
+        verdict = config["state"]["result"]["phase_one"]["verdict"]
+        self.assertEqual(verdict["target"], 16)
+        self.assertFalse(verdict["accepted"])
+        self.assertEqual(verdict["months_at_target"], 0)
 
     def test_phase_three_rejects_stale_campaigns_and_incomplete_mt5_validation(self) -> None:
         coordinator = self.manager.prop_experiments

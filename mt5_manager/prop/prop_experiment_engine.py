@@ -17,7 +17,7 @@ from portfolio_manager.ubs_portfolio import ClosedTrade
 from ..experiment.experiment_lab import LabAxis, LabStrategy
 from .prop_execution import PropContract, VolumeSpec
 from .prop_intraday_search import refine_intraday_composition
-from .prop_monthly_target import monthly_approval_rank, monthly_target_payload, target_months
+from .prop_monthly_target import MONTHLY_APPROVAL_TARGET, monthly_approval_rank, monthly_target_payload, target_months
 from .prop_position_book import PositionEvent
 from .prop_profiles import PropPhase, PropProfile
 from .prop_experiment_search import CompositionSearch, daily_margin_usage
@@ -64,6 +64,7 @@ class Evaluation:
     minimum_free_margin: float | None = None
     peak_margin: float | None = None
     monthly_passes: tuple[int, ...] = ()
+    approval_target: int = MONTHLY_APPROVAL_TARGET
 
     @property
     def margin_feasible(self) -> bool:
@@ -71,7 +72,7 @@ class Evaluation:
 
     @cached_property
     def monthly_rank(self) -> tuple[int, int]:
-        return monthly_approval_rank(self.monthly_passes)
+        return monthly_approval_rank(self.monthly_passes, self.approval_target)
 
     @cached_property
     def volume_score(self) -> tuple[bool, int, float, float, float, float]:
@@ -334,7 +335,7 @@ def evaluate(
     strategies: Sequence[PropStrategy], allocations: dict[str, int], axis: LabAxis,
     profile: PropProfile, capital: float, max_days: int,
     bankroll_eur: float | None = None, evaluation_fee_eur: float | None = None,
-    *, build_growth_series=growth_series, months=(),
+    *, build_growth_series=growth_series, months=(), approval_target=MONTHLY_APPROVAL_TARGET,
 ) -> Evaluation:
     if profile.profile_id == "the5ers-growth":
         campaign = simulate_monthly_campaign(
@@ -356,6 +357,7 @@ def evaluate(
             minimum_free_margin=campaign.minimum_free_margin,
             peak_margin=campaign.peak_margin,
             monthly_passes=tuple(by_month.get(month, 0) for month in months),
+            approval_target=approval_target,
         )
     series = combined_series(strategies, allocations)
     complete_window = max_days * len(profile.phases)
@@ -403,7 +405,7 @@ def search_compositions(
         evaluation_fee_eur=float(settings.get("evaluation_fee_eur", 52.0)),
     )
     if months:
-        kwargs["months"] = months
+        kwargs.update(months=months, approval_target=settings.get("monthly_approval_target", MONTHLY_APPROVAL_TARGET))
     by_key = {
         item.lab.key: item for item in strategies
         if isfinite(item.lab.margin_per_unit) and item.lab.margin_per_unit > 0
@@ -492,9 +494,10 @@ def result_payload(
     result: SearchResult, axis: LabAxis | None = None, capital: float = 0.0,
 ) -> dict[str, object]:
     evaluation = asdict(result.evaluation)
-    evaluation.pop("monthly_passes")
+    counts = evaluation.pop("monthly_passes")
+    target = evaluation.pop("approval_target")
     if result.target_months:
-        evaluation["monthly_target"] = monthly_target_payload(result.target_months, result.evaluation.monthly_passes)
+        evaluation["monthly_target"] = monthly_target_payload(result.target_months, counts, target)
     evaluation['margin_feasible'] = result.evaluation.margin_feasible
     evaluation["attempts_per_pass"] = (
         100.0 / result.evaluation.pass_rate if result.evaluation.pass_rate else None

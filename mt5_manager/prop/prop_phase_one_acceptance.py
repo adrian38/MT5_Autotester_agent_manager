@@ -40,6 +40,8 @@ def _funded_month(row):
 
 
 def phase_one_acceptance(result):
+    settings = result.get("settings") or {}
+    target = settings.get("monthly_approval_target", MONTHLY_APPROVAL_TARGET)
     analysis = result.get("attempt_analysis") or {}
     rows = analysis.get("monthly") or ()
     months = {row.get("month"): row for row in rows}
@@ -48,20 +50,19 @@ def phase_one_acceptance(result):
         passed = months.get(month, {}).get("passed")
         if type(passed) is not int or passed < 0:
             missing.append(month)
-        elif passed < MONTHLY_APPROVAL_TARGET:
+        elif passed < target:
             under_target.append({"month": month, "passed": passed})
 
     reasons = []
     if missing:
         reasons.append("Falta evidencia de aprobaciones en meses completos de la fase 1.")
     if under_target:
-        reasons.append(f"{len(under_target)} meses completos quedaron por debajo de {MONTHLY_APPROVAL_TARGET} aprobaciones.")
+        reasons.append(f"{len(under_target)} meses completos quedaron por debajo de {target} aprobaciones.")
     phase = result.get("phase_one") or {}
     axis = result.get("axis") or {}
     if ((phase.get("status"), phase.get("from"), phase.get("to")) != ("completed", PHASE_ONE_FROM, PHASE_ONE_TO)
             or (axis.get("from"), axis.get("to")) != (PHASE_ONE_FIRST_DAY, PHASE_ONE_LAST_DAY)):
         reasons.append("Falta la ventana OHLC OOS acordada para la fase 1.")
-    settings = result.get("settings") or {}
     if any(settings.get(key) != value for key, value in PHASE_ONE_CAMPAIGN.items()):
         reasons.append("La campaña exige Hyper Growth, 5.000 € de capital, 1.000 € al mes y 52 € por prueba.")
     if any(not _funded_month(row) for row in rows):
@@ -77,7 +78,7 @@ def phase_one_acceptance(result):
     if not allocations or not all(_executable_allocation(row) for row in allocations):
         reasons.append("Hay exposiciones o lotes sin equivalencia ejecutable con el apalancamiento acordado.")
     return {
-        "accepted": not reasons, "target": MONTHLY_APPROVAL_TARGET, "complete_months": len(PHASE_ONE_MONTHS),
+        "accepted": not reasons, "target": target, "complete_months": len(PHASE_ONE_MONTHS),
         "months_at_target": len(PHASE_ONE_MONTHS) - len(under_target) - len(missing),
         "months_below_target": under_target, "months_missing": missing, "reasons": reasons,
     }

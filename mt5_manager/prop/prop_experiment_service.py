@@ -14,6 +14,7 @@ from .prop_execution import SYMBOL_CONTRACT_UNAVAILABLE
 from .prop_experiment_cache import PropEvidenceCache
 from .prop_experiment_engine import SearchResult, evaluate, result_payload, search
 from .prop_experiment_engine_v2 import search_v2
+from .prop_experiment_engine_v3 import search_v3
 from .prop_experiment_inputs import load_executable
 from .prop_experiment_periods import (
     PHASE_ONE_FIRST_DAY, PHASE_ONE_FROM, PHASE_ONE_LAST_DAY, PHASE_ONE_TO,
@@ -22,6 +23,7 @@ from .prop_experiment_periods import (
 )
 from .prop_experiment_pool import load_inventory
 from .prop_experiment_reporting import attempt_analysis
+from .prop_monthly_target import MONTHLY_APPROVAL_TARGET
 from .prop_phase_one_acceptance import PHASE_ONE_CAMPAIGN, phase_one_acceptance
 from .prop_profiles import EXPERIMENT_PROFILE_IDS, profile, profiles_payload
 from .prop_experiment_validation import NodeRequest, PropExperimentCancelled, validate_portfolio
@@ -29,11 +31,13 @@ from .prop_experiment_validation import NodeRequest, PropExperimentCancelled, va
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     **PHASE_ONE_CAMPAIGN,
+    "monthly_approval_target": MONTHLY_APPROVAL_TARGET,
     "symbol_families": ["Forex", "Metals", "Indices"],
     "source_nodes": [], "include_candidates": True, "include_seeds": True,
     "include_manual_portfolios": True, "active_portfolios_only": False,
     "include_grids": False, "auto_continue": False, "engine_version": "v1",
 }
+SEARCH_ENGINES = {"v1": search, "v2": search_v2, "v3": search_v3}
 RESULT_SCHEMA_VERSION = 12
 PREVIOUS_CAMPAIGN_VERSIONS = (10, 11)
 
@@ -80,10 +84,15 @@ def normalize_settings(raw: dict[str, Any], *, migrate: bool = False) -> dict[st
         raise ValueError(f"Campos desconocidos: {', '.join(sorted(unknown))}")
     value = {**DEFAULT_SETTINGS, **raw}
     engine = value["engine_version"]
-    if engine not in ("v1", "v2"):
+    if not isinstance(engine, str) or engine not in SEARCH_ENGINES:
         if not migrate:
-            raise ValueError("Selecciona el motor V1 o V2")
+            raise ValueError("Selecciona el motor V1, V2 o V3")
         engine = DEFAULT_SETTINGS["engine_version"]
+    target = value["monthly_approval_target"]
+    if type(target) is not int or target < 1:
+        if not migrate:
+            raise ValueError("Las aprobaciones mínimas por mes deben ser un número entero mayor o igual que 1")
+        target = MONTHLY_APPROVAL_TARGET
     profile_id, capital, families = _profile_choices(value, migrate)
     evaluation_fee = safe_float(value["evaluation_fee_eur"], 52.0)
     if migrate and evaluation_fee == 260.0:
@@ -102,6 +111,7 @@ def normalize_settings(raw: dict[str, Any], *, migrate: bool = False) -> dict[st
         "include_grids": bool(value["include_grids"]),
         "auto_continue": bool(value["auto_continue"]),
         "engine_version": engine,
+        "monthly_approval_target": target,
     }
 
 
@@ -306,7 +316,8 @@ class PropExperimentCoordinator:
         return self.state()
 
     def _incumbent(self, settings):
-        previous = {"engine_version": "v1", **((self.result or {}).get("settings") or {})}
+        previous = {"engine_version": "v1", "monthly_approval_target": MONTHLY_APPROVAL_TARGET,
+                    **((self.result or {}).get("settings") or {})}
         if settings["engine_version"] == "v1" and previous == settings:
             return self._current_keys_and_units()[1]
         return None
@@ -413,9 +424,9 @@ class PropExperimentCoordinator:
             f"{seed_count} seeds UBS aceptadas FT6M, {manual_count} manuales sin fases)"
         )
         args = executable, axis, profile(settings["profile_id"]), settings, self._checkpoint
-        monthly_window = PHASE_ONE_FROM, PHASE_ONE_TO
-        found = (search_v2(*args, monthly_window=monthly_window) if settings.get("engine_version") == "v2"
-                 else search(*args, incumbent=incumbent, monthly_window=monthly_window))
+        version = settings.get("engine_version", "v1")
+        options = {"incumbent": incumbent} if version == "v1" else {}
+        found = SEARCH_ENGINES[version](*args, monthly_window=(PHASE_ONE_FROM, PHASE_ONE_TO), **options)
         payload = result_payload(found, axis, float(settings["capital"]))
         payload["attempt_analysis"] = attempt_analysis(
             found, axis, profile(settings["profile_id"]), settings,
@@ -454,7 +465,7 @@ class PropExperimentCoordinator:
         if not required:
             raise ValueError("No se pueden excluir todas las estrategias del Portafolio Prop")
         executable, axis, warnings, origins, discarded = self._phase_one_pool(settings, excluded)
-        engine = search_v2 if settings.get("engine_version") == "v2" else search
+        engine = SEARCH_ENGINES[settings.get("engine_version", "v1")]
         found = engine(
             executable, axis, profile(settings["profile_id"]), settings,
             self._checkpoint, required_keys=required, monthly_window=(PHASE_ONE_FROM, PHASE_ONE_TO),

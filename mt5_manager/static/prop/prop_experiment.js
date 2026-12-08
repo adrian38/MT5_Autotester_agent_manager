@@ -1,5 +1,5 @@
 const api = "/api/prop-experiment/";
-const numeric = ["bankroll_eur","evaluation_fee_eur"];
+const numeric = ["bankroll_eur","evaluation_fee_eur","monthly_approval_target"];
 const switches = ["active_portfolios_only","include_grids","auto_continue"];
 let config = null;
 let brokerStates = new Map();
@@ -571,7 +571,9 @@ function renderState(state) {
   }
   const progress = job.error || job.progress || (job.status === "idle" ? "" : job.status);
   const lastEngine = state.result && (state.result.settings?.engine_version || "v1").toUpperCase();
-  const heading = running && engine ? `En curso con ${engine.toUpperCase()}`
+  const activeTarget = job.settings?.monthly_approval_target;
+  const targetText = activeTarget ? ` · meta de ${activeTarget} al mes` : "";
+  const heading = running && engine ? `En curso con ${engine.toUpperCase()}${targetText}`
     : lastEngine ? `Última criba: ${lastEngine}` : "";
   document.querySelector("#status").textContent = [heading, progress].filter(Boolean).join(" · ");
   document.querySelector("#stop").disabled = !running;

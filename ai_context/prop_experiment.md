@@ -62,6 +62,34 @@ la clave `portfolios`, y el doble de prueba reproduce la forma real del contrato
 
 ## Simulación
 
+### Motor V3 y objetivo editable
+
+V3 obtiene sus propias anclas por mes y lote a partir de la campaña
+completa. Mantiene alternativas por déficit mensual, meses más flojos,
+rapidez y tasa de aprobación. Prueba incorporaciones, sustituciones y
+cruces de varias estrategias a la vez. La clasificación final conserva
+el criterio común y exige el mismo margen intradía simultáneo.
+
+«Aprobaciones mínimas por mes» empieza en 15. La cifra elegida se usa para
+puntuar las propuestas y decidir si la fase 1 se supera. Cada ejecución
+guarda su mínimo, que se conserva al consultar o recomponer el resultado.
+Los resultados guardados antes del cambio mantienen 15.
+
+Comparación del 09-12-2026 con ocho estrategias de
+`runtime/prop_bench/pool_current.pkl` por muestra, seleccionadas con
+`Random(semilla).sample`. V2 y V3 se ejecutaron por separado con la misma
+campaña OHLC y el objetivo de 15. Ambos obtuvieron cero meses en meta y
+cero rechazos por margen en las dos muestras.
+
+| Semilla | Motor | Aprobadas | Falladas | Mediana por mes | Días hasta aprobar (mediana) | Margen libre mínimo | Propuestas | Segundos |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | V2 | 24 | 16 | 2 | 13,5 | 88,29 € | 5.722 | 55,16 |
+| 1 | V3 | 24 | 16 | 2 | 13,5 | 88,29 € | 10.048 | 116,58 |
+| 2 | V2 | 44 | 16 | 3 | 9 | 12,44 € | 6.116 | 93,38 |
+| 2 | V3 | 44 | 20 | 2,5 | 7 | 180,41 € | 8.462 | 139,61 |
+
+### Búsqueda de V1
+
 La búsqueda evalúa varias escalas de lote de cada estrategia elegible, hasta
 el margen disponible. La base toma una representante por cada combinación de
 aprobaciones y mediana de días que ninguna otra supera en ambos criterios.
@@ -98,15 +126,15 @@ vez mientras busca adiciones, cambios de lote, sustituciones y estrategias
 que aportan PnL en los días más débiles. Los reinicios exploran otras
 combinaciones a partir de las composiciones de su propia ejecución.
 Ambos motores usan la misma campaña The5ers. En fase 1 la clasificación
-prioriza acercar cada mes completo a 15 aprobaciones y mantiene el criterio
+prioriza acercar cada mes completo al mínimo configurado y mantiene el criterio
 por total y rapidez como desempate. El informe muestra el cumplimiento
 mensual y conserva mayo de 2026 como tramo parcial. V2 prepara los eventos
 diarios cuando la campaña los necesita y reutiliza los eventos por estrategia
 y lote en la misma búsqueda.
 
 La fase 1 sólo se considera superada si todos los meses completos llegan
-a 15 y el informe acredita el caso acordado, su ventana, las exposiciones
-equivalentes, el presupuesto y el margen intradía. El mismo veredicto se
+al mínimo de esa ejecución y el informe acredita el caso acordado, su
+ventana, las exposiciones equivalentes, el presupuesto y el margen intradía. El mismo veredicto se
 aplica al consultar un resultado guardado o al intentar lanzar MT5. Guardar
 el informe de una búsqueda incompleta conserva la evidencia para comparar.
 
@@ -401,7 +429,7 @@ pausa diaria del 3% termina el día pero no falla la cuenta; sólo el stop-out
 estático del 6% cuenta como fallo. Cada celda del calendario muestra las
 pruebas que estuvieron activas ese día. El final del histórico queda «en
 curso» si la cuenta todavía está abierta. La fase 1 minimiza primero la suma
-de los déficits mensuales al cuadrado respecto a 15. En empate cuentan los
+de los déficits mensuales al cuadrado respecto al mínimo. En empate cuentan los
 meses que alcanzan la meta, el total de aprobaciones, la mediana de días
 naturales para aprobar y la tasa de aprobación.
 En la tabla mensual, las compras se cuentan en su fecha de inicio, los

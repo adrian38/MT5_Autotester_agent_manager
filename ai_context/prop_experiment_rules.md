@@ -12,18 +12,21 @@ mandan y se incorporan a este archivo.
 
 ## Objetivo
 
-- Alcanzar al menos 15 aprobaciones por mes completo en fase 1,
+- Alcanzar el mínimo configurado de aprobaciones por mes completo en fase 1
+  (15 por defecto),
   dentro del presupuesto disponible, con lotes ejecutables y señales
   disponibles en tiempo real. Contar por fecha de aprobación y conservar los
   meses sin aprobaciones. Los meses parciales se muestran en el informe y
   cuentan en el total.
-- La fase 1 se supera sólo si cada mes completo llega a 15 y la campaña
-  cumple todos los requisitos de ventana OHLC, presupuesto, contratos,
+- La fase 1 se supera sólo si cada mes completo llega al mínimo guardado
+  con la criba y la campaña cumple todos los requisitos de ventana OHLC,
+  presupuesto, contratos,
   apalancamiento y margen intradía. Si falta evidencia o la cartera queda
   por debajo, mostrar el resultado de búsqueda con su veredicto y mantener
   bloqueado el lanzamiento de MT5.
 - Entre carteras viables, minimizar la suma de los déficits mensuales al
-  cuadrado respecto a 15. Un mes que supera 15 no compensa el déficit de otro.
+  cuadrado respecto al mínimo. Un mes por encima del mínimo no compensa el
+  déficit de otro.
   Los desempates son más meses que alcanzan 15, más aprobaciones totales,
   menor mediana de días naturales desde la activación, tasa de aprobación,
   margen libre mínimo y progreso observado hacia el objetivo.
@@ -73,22 +76,25 @@ mandan y se incorporan a este archivo.
 
 ## Motores y comparación
 
-- V1 y V2 son búsquedas independientes. Ejecutar V2 no ejecuta V1, ni toma
-  su cartera, sus lotes ni sus puntuaciones como punto de partida o como
-  resultado mínimo. La misma regla aplica en sentido inverso. Se pueden
+- V1, V2 y V3 son búsquedas independientes. Cada motor ejecuta su propia
+  búsqueda y prescinde de las carteras, lotes y puntuaciones de los demás
+  como punto de partida o resultado mínimo. Se pueden
   compartir la campaña, la valoración de margen, las fuentes, la caché de
   informes y las primitivas de evaluación de propuestas.
-- V2 debe buscar una mejora real en cumplimiento mensual, aprobaciones y
+- V2 y V3 deben buscar una mejora real en cumplimiento mensual, aprobaciones y
   rapidez. Comparar ambos motores en ejecuciones separadas con el mismo pool,
   periodo, presupuesto, precios, reglas de ejecución y criterio de evaluación. Informar los
-  meses que llegan a 15, aprobaciones, mediana, margen libre mínimo, rechazos,
-  propuestas evaluadas y tiempo de cálculo. Si V2 pierde en alguna medida,
+  meses que llegan al mínimo, aprobaciones, mediana, margen libre mínimo, rechazos,
+  propuestas evaluadas y tiempo de cálculo. Si un motor pierde en alguna medida,
   conservar el resultado de la comparación. La mejora se demuestra con datos.
 - El selector «Motor de búsqueda» permite elegir el motor cuando el
   laboratorio está libre. Durante el cálculo muestra el motor activo y queda
   bloqueado. El encabezado muestra el motor activo y, al quedar libre, el
   motor del resultado guardado. Guardar los demás ajustes conserva la
   preferencia del motor.
+- «Aprobaciones mínimas por mes» acepta enteros positivos. Una criba
+  conserva la meta que se le asignó al empezar y la recomposición usa esa
+  misma meta. Los resultados anteriores conservan 15.
 
 ## Fases y verificación
 
@@ -117,6 +123,12 @@ presentándolos como ejecuciones nuevas.
 
 - **2026-12-09, implementación.** La preparación intradía con caché vive
   en el motor común y conserva la misma campaña y orden de eventos.
+- **2026-12-09, usuario.** Crear V3 y permitir editar el mínimo de
+  aprobaciones por mes en la pantalla, con 15 por defecto.
+- **2026-12-09, implementación.** V3 obtiene anclas de sus propias
+  simulaciones mensuales y explora en cada ronda carteras con cobertura,
+  rapidez y tasa de aprobación distintas. Cruza bloques de estrategias
+  de esas carteras y puntúa cada propuesta con la campaña completa.
 - **2026-12-09, implementación.** El encabezado de «Diseño de la prueba»
   identifica la última criba al terminar o al volver a abrir la pantalla.
 - **2026-12-08, implementación.** V1 y V2 exploran incorporaciones y

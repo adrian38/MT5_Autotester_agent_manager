@@ -246,7 +246,8 @@ class CompositionSearch(CompositionSearchSpace):
         finally:
             self.volume_first = False
         if self.progress:
-            self.progress("V1 · Refinando hacia 15 aprobaciones por mes completo")
+            target = self.measure(by_volume).approval_target
+            self.progress(f"V1 · Refinando hacia {target} aprobaciones por mes completo")
         self._search(by_volume)
         best = max(self.scores, key=lambda signature: self.scores[signature].score)
         return dict(best), self.scores[best]

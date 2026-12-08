@@ -16,6 +16,7 @@ from mt5_manager.experiment.experiment_seed_sets import single_report_strategy
 from mt5_manager.prop.prop_experiment_cache import PropEvidenceCache
 from mt5_manager.prop.prop_experiment_engine import Evaluation, evaluate, executable_pool, result_payload, search
 from mt5_manager.prop.prop_experiment_engine_v2 import AdaptiveCompositionSearch, _growth_builder, search_v2
+from mt5_manager.prop.prop_experiment_engine_v3 import search_v3
 from mt5_manager.prop.prop_experiment_search import CompositionSearch, CompositionSearchSpace
 from mt5_manager.prop.prop_intraday_search import refine_intraday_composition
 from mt5_manager.prop.prop_position_book import PositionEvent, PropPosition
@@ -107,7 +108,7 @@ class PropV2SearchTests(unittest.TestCase):
         optimizer.single_months["24"] = (0, 3)
         self.assertIn(("24", 1), optimizer._partners({"current": 1}, ranked))
 
-    def test_both_engines_favor_monthly_target_over_total_and_exclude_partial_month(self):
+    def test_all_engines_favor_monthly_target_over_total_and_exclude_partial_month(self):
         days = tuple((date(2025, 1, 1) + timedelta(days=i)).isoformat() for i in range(84))
         axis = LabAxis(days, (0,) * 31 + (1,) * 28 + (2,) * 25, 3)
         burst = (500,) * 20 + (0,) * 39 + (500,) * 25
@@ -118,7 +119,7 @@ class PropV2SearchTests(unittest.TestCase):
         program = profile('the5ers-growth')
         settings = {'capital': 5000}
 
-        for engine in (search, search_v2):
+        for engine in (search, search_v2, search_v3):
             with self.subTest(engine=engine.__name__):
                 by_total = engine(items, axis, program, settings)
                 by_month = engine(items, axis, program, settings, monthly_window=('2025-01-01', '2025-03-26'))
@@ -129,6 +130,22 @@ class PropV2SearchTests(unittest.TestCase):
                     "target": 15, "met": 2, "median": 15, "minimum": 15,
                     "approvals": {"2025-01": 15, "2025-02": 15},
                 })
+                with_higher_target = engine(items, axis, program, {**settings, "monthly_approval_target": 16},
+                                            monthly_window=('2025-01-01', '2025-03-26'))
+                self.assertEqual(with_higher_target.evaluation.monthly_rank, (-2, 0))
+                self.assertEqual(result_payload(with_higher_target)["evaluation"]["monthly_target"]["target"], 16)
+
+    def test_v3_runs_independently_and_keeps_required_strategies(self):
+        days = tuple((date(2025, 1, 1) + timedelta(days=i)).isoformat() for i in range(31))
+        axis = LabAxis(days, (0,) * 31, 1)
+        items = executable_pool([_strategy("a", 500, (200,) * 31), _strategy("b", 500, (300,) * 31)],
+                                set(), set())
+        with patch.object(CompositionSearch, "run", side_effect=AssertionError("V3 ejecutó V1")), \
+                patch.object(AdaptiveCompositionSearch, "run", side_effect=AssertionError("V3 ejecutó V2")):
+            found = search_v3(items, axis, profile("the5ers-growth"), {"capital": 5000}, required_keys={"a"},
+                              monthly_window=("2025-01-01", "2025-02-01"))
+        self.assertIn("a", found.allocations)
+        self.assertGreater(found.evaluation.passed, 0)
 
     def test_adjustment_checks_when_positions_overlap_instead_of_summing_daily_peaks(self):
         days = tuple((date(2025, 1, 1) + timedelta(days=i)).isoformat() for i in range(31))

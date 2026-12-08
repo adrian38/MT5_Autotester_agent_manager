@@ -10,7 +10,6 @@ from random import Random
 from .prop_experiment_engine import evaluate, search_compositions
 from .prop_experiment_engine import growth_builder as _growth_builder
 from .prop_experiment_search import CompositionSearchSpace
-from .prop_monthly_target import MONTHLY_APPROVAL_TARGET
 
 
 class AdaptiveCompositionSearch(CompositionSearchSpace):
@@ -76,8 +75,8 @@ class AdaptiveCompositionSearch(CompositionSearchSpace):
 
         if not self.single_months:
             return list(dict.fromkeys(chain(available[:9], nlargest(7, available, key=benefit))))
-        by_month = self.measure(current).monthly_passes
-        deficits = [max(0, MONTHLY_APPROVAL_TARGET - count) for count in by_month]
+        measured = self.measure(current)
+        deficits = [max(0, measured.approval_target - count) for count in measured.monthly_passes]
         weak_months = nlargest(4, range(len(deficits)), key=deficits.__getitem__)
 
         def monthly_benefit(pair):
