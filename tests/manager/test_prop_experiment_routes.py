@@ -184,7 +184,7 @@ class PropExperimentRouteTests(unittest.TestCase):
         _, config = self.request("/api/prop-experiment/config")
         self.assertEqual(config["settings"]["engine_version"], "v1")
         self.assertEqual(config["state"]["job"]["settings"]["engine_version"], "v2")
-        self.assertIn("Motor de la próxima búsqueda", self.request("/prop_experiment.html")[1])
+        self.assertIn('Motor de búsqueda<select id="engine_version">', self.request("/prop_experiment.html")[1])
 
     def test_a_v2_build_never_reuses_saved_lots(self) -> None:
         coordinator = self.manager.prop_experiments

@@ -8,6 +8,7 @@ let managedSymbol = "";
 let managedSymbolSets = [];
 let phaseTwoRows = [];
 let attemptCalendar = [];
+let engineBeforeRun = null;
 let inventoryRequest, inventoryRefresh;
 
 const esc = value => String(value ?? "").replace(/[&<>'"]/g, character => ({
@@ -76,7 +77,7 @@ function formSettings() {
   const result = {
     profile_id:document.querySelector("#profile_id").value,
     capital:Number(document.querySelector("#capital").value),
-    engine_version:document.querySelector("#engine_version").value,
+    engine_version:engineBeforeRun ?? document.querySelector("#engine_version").value,
     symbol_families:checkedFamilies(), source_nodes,
   };
   numeric.forEach(id => result[id] = Number(document.querySelector(`#${id}`).value));
@@ -108,7 +109,9 @@ function renderProfileContract(capital, selectedFamilies) {
 
 function fillForm(settings) {
   document.querySelector("#profile_id").value = settings.profile_id;
-  document.querySelector("#engine_version").value = settings.engine_version || "v1";
+  const configuredEngine = settings.engine_version || "v1";
+  if (engineBeforeRun === null) document.querySelector("#engine_version").value = configuredEngine;
+  else engineBeforeRun = configuredEngine;
   numeric.forEach(id => document.querySelector(`#${id}`).value = settings[id]);
   switches.forEach(id => document.querySelector(`#${id}`).checked = settings[id]);
   document.querySelectorAll("#nodes input").forEach(item => item.checked = settings.source_nodes.includes(item.value));
@@ -545,6 +548,16 @@ function renderState(state) {
   const {job} = state;
   const running = job.status === "running";
   const engine = job.settings?.engine_version;
+  const engineSelect = document.querySelector("#engine_version");
+  if (running && engine) {
+    engineBeforeRun ??= engineSelect.value;
+    engineSelect.value = engine;
+    engineSelect.disabled = true;
+  } else if (engineBeforeRun !== null) {
+    engineSelect.value = engineBeforeRun;
+    engineSelect.disabled = false;
+    engineBeforeRun = null;
+  }
   const progress = job.error || job.progress || job.status;
   document.querySelector("#status").textContent = running && engine
     ? `En curso con ${engine.toUpperCase()} · ${progress}` : progress;

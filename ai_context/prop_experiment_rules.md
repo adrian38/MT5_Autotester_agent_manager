@@ -75,9 +75,10 @@ mandan y se incorporan a este archivo.
   aprobaciones, mediana, margen libre mínimo, rechazos, propuestas evaluadas y
   tiempo de cálculo. Si V2 pierde en alguna medida, conservar el resultado
   de la comparación. La mejora se demuestra con datos.
-- El selector configura la próxima búsqueda. El encabezado muestra el
-  motor de la ejecución activa a partir del estado del trabajo. Guardar otro
-  motor para la próxima búsqueda no cambia el que ya está calculando.
+- El selector «Motor de búsqueda» permite elegir el motor cuando el
+  laboratorio está libre. Durante el cálculo muestra el motor activo y queda
+  bloqueado. El encabezado usa el mismo estado del trabajo. Guardar los demás
+  ajustes conserva la preferencia del motor.
 
 ## Fases y verificación
 
@@ -119,3 +120,5 @@ presentándolos como ejecuciones nuevas.
   mediana de 17 a 16,5 días, con menos margen libre y mayor tiempo de
   cálculo. Los datos y las limitaciones están en
   [las notas de Experimenta Prop](prop_experiment.md).
+- **2026-12-08, usuario.** Mostrar el motor activo en el selector durante
+  el cálculo y retirar el rótulo «Motor de la próxima búsqueda».
