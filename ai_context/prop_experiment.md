@@ -147,6 +147,32 @@ En la primera implementación mensual, V1 podía saltarse la mejor ruta por
 volumen y empeorar ese indicador en esta muestra. Mantener ambas rutas con
 la misma caché de simulaciones corrigió esa regresión.
 
+El V1 del pool completo de 2.995 estrategias terminó el 08-12-2026 a
+las 21:31 con 46 aprobaciones y 0 de 16 meses completos en meta.
+La reproducción de refinamiento se hace desde cada composición guardada
+de su propio motor, con los mismos ajustes y la captura de lectura
+`runtime/prop_bench/pool_current.pkl`. Se repite primero el ajuste de
+lotes, después la búsqueda de complementos y por último la auditoría
+de la cartera elegida en la campaña completa. Esta medición comprueba
+el refinamiento; no es una búsqueda completa desde cero.
+
+La cartera V1 pasó de 46 a 51 aprobaciones y de 34 a 47 fallos en
+15.091 propuestas y 303,3 segundos. Su carga máxima de margen observada
+fue de 4.841,68 € y su mínimo libre de 33,38 €, sin rechazos. La suma
+de máximos diarios de los miembros habría estimado hasta 7.312,83 €.
+V2 pasó de 59 a 76 aprobaciones y de 23 a 48 fallos en 15.106 propuestas
+y 705,6 segundos. Su peor mes pasó de 0 a 1 y el mejor de 8 a 9. El margen
+libre mínimo bajó de 1.072,46 € a 6,52 €, sin rechazos. En el pico del
+15-09-2025 a las 18:49:40 del informe usó 5.228,13 € con 5.770,92 € de
+patrimonio. Los informes detallados de la reproducción quedan en
+`runtime/prop_bench/verified_intraday_refinement_v1.json` y
+`runtime/prop_bench/verified_intraday_refinement_v2.json`.
+Los 16 meses de ambas carteras siguieron por debajo de 15. En los diagnósticos por
+separado con ese pool, agosto de 2025 dio hasta 8 aprobaciones en
+60.067 propuestas y febrero de 2026 hasta 13 en 57.859 propuestas.
+Combinar sus composiciones finalistas con las carteras guardadas no
+mejoró la clasificación de la campaña completa.
+
 Las mediciones siguientes corresponden al motor anterior, que ejecutaba V1
 como parte de V2. Sirven de historial y se excluyen de la comparación de
 motores independientes.
@@ -315,7 +341,13 @@ declarado en el informe.
 La suma de márgenes máximos por día acota la búsqueda inicial de lotes.
 El ajuste final prueba cambios de una o dos unidades en uno o dos miembros y
 deja que la campaña intradía compruebe el margen. Esto permite aprovechar
-capital cuando dos estrategias abren a horas distintas del mismo día. El
+capital cuando dos estrategias abren a horas distintas del mismo día.
+Después cada motor busca incorporaciones y sustituciones desde su propia
+cartera. Reduce o retira miembros de mayor margen para abrir nuevas
+combinaciones y da preferencia en la lista de prueba a estrategias con
+beneficio o actividad en los meses donde la cartera quedó más lejos de 15.
+Las propuestas se vuelven a simular en la ventana completa, con sus lotes
+fijos y el calendario original de activaciones. El
 margen se calcula con las posiciones abiertas, los precios observados y el
 apalancamiento The5ers. Una cartera con órdenes rechazadas o margen libre
 negativo observado queda fuera de la clasificación utilizable.

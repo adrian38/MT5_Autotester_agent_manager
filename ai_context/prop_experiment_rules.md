@@ -114,6 +114,10 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-08, implementación.** V1 y V2 exploran incorporaciones y
+  sustituciones para sus propios meses más flojos. Los indicios de PnL
+  sólo ordenan qué propuestas probar. Cada propuesta se puntúa con la
+  campaña intradía completa y sus comprobaciones de margen.
 - **2026-12-08, usuario.** Las 15 aprobaciones son un mínimo exigible por mes
   completo y se deben cumplir simultáneamente todos los requisitos de fase 1.
   Terminar el cálculo y superar la fase tienen estados distintos.

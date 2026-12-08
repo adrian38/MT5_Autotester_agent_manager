@@ -16,7 +16,8 @@ from mt5_manager.experiment.experiment_seed_sets import single_report_strategy
 from mt5_manager.prop.prop_experiment_cache import PropEvidenceCache
 from mt5_manager.prop.prop_experiment_engine import Evaluation, evaluate, executable_pool, result_payload, search
 from mt5_manager.prop.prop_experiment_engine_v2 import AdaptiveCompositionSearch, _growth_builder, search_v2
-from mt5_manager.prop.prop_experiment_search import CompositionSearch
+from mt5_manager.prop.prop_experiment_search import CompositionSearch, CompositionSearchSpace
+from mt5_manager.prop.prop_intraday_search import refine_intraday_composition
 from mt5_manager.prop.prop_position_book import PositionEvent, PropPosition
 from mt5_manager.prop.prop_profiles import profile
 from portfolio_manager.ubs_portfolio import ClosedTrade, PeriodReport
@@ -76,6 +77,24 @@ class PropEvidenceCacheTests(unittest.TestCase):
 
 
 class PropV2SearchTests(unittest.TestCase):
+    def test_intraday_refinement_considers_switches_outside_the_daily_margin_limit(self):
+        days = ("2025-01-02", "2025-01-03")
+        axis = LabAxis(days, (0, 0), 1)
+        items = executable_pool([_strategy(key, 1, (100, 100)) for key in ("a", "b", "c")], set(), set())
+        by_key = {item.lab.key: replace(item, position_events={}) for item in items}
+
+        def replay(allocation):
+            rejected = "c" in allocation
+            passes = 15 if rejected else 8 if "b" in allocation else 2
+            return Evaluation(passes, passes, 100, 1, 100, {}, margin_rejections=int(rejected),
+                              monthly_passes=(passes,))
+
+        optimizer = CompositionSearchSpace(dict.fromkeys(by_key, 3000), 5000, {"a"}, replay, None)
+        winner = refine_intraday_composition(optimizer, {"a": 1}, by_key, axis, ("2025-01",))
+        self.assertEqual(winner, {"a": 1, "b": 1})
+        self.assertFalse(optimizer.fits(winner))
+        self.assertTrue(optimizer.measure(winner).margin_feasible)
+
     def test_v2_partner_selection_looks_for_approvals_in_the_month_with_a_deficit(self):
         keys = ["current", *(str(index) for index in range(25))]
         evaluation = Evaluation(15, 15, 100, 1, 100, {}, monthly_passes=(15, 0))

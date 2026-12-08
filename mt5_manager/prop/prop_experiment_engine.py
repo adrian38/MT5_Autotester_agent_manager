@@ -16,6 +16,7 @@ from portfolio_manager.ubs_portfolio import ClosedTrade
 
 from ..experiment.experiment_lab import LabAxis, LabStrategy
 from .prop_execution import PropContract, VolumeSpec
+from .prop_intraday_search import refine_intraday_composition
 from .prop_monthly_target import monthly_approval_rank, monthly_target_payload, target_months
 from .prop_position_book import PositionEvent
 from .prop_profiles import PropPhase, PropProfile
@@ -392,6 +393,7 @@ def search_compositions(
     if months and measured.margin_feasible and all(by_key[key].position_events is not None for key in allocations):
         optimizer.stage = "Ajustando lotes con margen intradía"
         allocations = max(optimizer.nearby_lot_allocations(allocations), key=optimizer.rank)
+        allocations = refine_intraday_composition(optimizer, allocations, by_key, axis, months)
         measured = optimizer.measure(allocations)
     if not measured.margin_feasible:
         raise ValueError("Ninguna composición evaluada sostuvo todas sus posiciones con el margen libre")
