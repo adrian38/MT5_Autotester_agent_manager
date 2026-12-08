@@ -2,9 +2,10 @@
 
 Este archivo recoge los objetivos y acuerdos del Portafolio Prop. Antes de
 investigar, explicar, editar, desplegar o lanzar una ejecución que afecte al
-laboratorio, leer este archivo completo. Si una tarea cambia una regla, un
-objetivo, una ventana, un cálculo, un motor o una fase, actualizar aquí el
-acuerdo correspondiente en el mismo cambio y dejar fecha y origen. Las notas
+laboratorio, leer este archivo completo. Actualizarlo en el mismo commit que
+cualquier cambio del laboratorio. Registrar la fecha y el origen del cambio.
+Si cambia un acuerdo, actualizar su sección. Si se conservan los acuerdos,
+anotar aquí qué se cambió. Las notas
 históricas de [`prop_experiment.md`](prop_experiment.md) documentan lo que se
 probó en su momento. Las instrucciones posteriores y explícitas del usuario
 mandan y se incorporan a este archivo.
@@ -109,3 +110,7 @@ presentándolos como ejecuciones nuevas.
   sus anclas con el pool. Continúa con varias carteras, ajuste de lotes,
   sustituciones y reinicios propios. La recomposición conserva las
   estrategias obligatorias de la revisión y vuelve a calcular sus lotes.
+- **2026-12-08, verificación.** La prueba controlada con cinco estrategias
+  ejecutadas por separado obtuvo 17 aprobaciones con V1 y mediana de 2 días.
+  V2 obtuvo 18 aprobaciones y mediana de 1 día. Esta prueba comprueba un caso
+  conocido y deja pendiente la comparación con el pool real completo.

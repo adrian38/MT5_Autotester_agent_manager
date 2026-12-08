@@ -117,8 +117,8 @@ No hace falta elegir a mano: `tools.verify_project` los localiza por tema con
 **Experimenta Prop.** Antes de investigar, explicar, modificar, desplegar o
 lanzar cualquier trabajo de Experimenta Prop o Portafolio Prop, leer completo
 [`ai_context/prop_experiment_rules.md`](ai_context/prop_experiment_rules.md).
-Actualizar ese archivo en el mismo cambio cuando se modifique una regla,
-objetivo, cálculo, motor, configuración acordada o fase del laboratorio.
+Actualizar ese archivo en el mismo commit que cualquier cambio del
+laboratorio. Si el cambio conserva los acuerdos, anotar qué se cambió.
 
 Es la primera consulta, no un buzón. Recoge trampas que ni el grafo ni `rg`
 pueden mostrar porque no están en el código de este repositorio. Antes de tocar
