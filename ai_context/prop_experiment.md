@@ -97,10 +97,12 @@ evaluaciones individuales y de parejas. Conserva varias composiciones a la
 vez mientras busca adiciones, cambios de lote, sustituciones y estrategias
 que aportan PnL en los días más débiles. Los reinicios exploran otras
 combinaciones a partir de las composiciones de su propia ejecución.
-Ambos motores usan la misma campaña The5ers, con el número de aprobaciones
-por delante de la mediana de días. V2 prepara los eventos diarios cuando la
-campaña los necesita y reutiliza los eventos por estrategia y lote en la misma
-búsqueda.
+Ambos motores usan la misma campaña The5ers. En fase 1 la clasificación
+prioriza acercar cada mes completo a 15 aprobaciones y mantiene el criterio
+por total y rapidez como desempate. El informe muestra el cumplimiento
+mensual y conserva mayo de 2026 como tramo parcial. V2 prepara los eventos
+diarios cuando la campaña los necesita y reutiliza los eventos por estrategia
+y lote en la misma búsqueda.
 
 La caché de sets e informes es de los dos motores, porque los dos se nutren de
 los mismos archivos: guarda los informes OHLC normalizados y la lectura de
@@ -120,6 +122,24 @@ con `Random(1).sample` del pool OHLC archivado de 3.007, con el mismo eje de
 18 pruebas. La mediana fue de 17 y 16,5 días respectivamente, con un mínimo
 libre de 705,69 € y 600,50 €. Ambos tuvieron cero rechazos por margen. V1
 midió 481 propuestas en 5,79 segundos. V2 midió 8.510 en 97,57 segundos.
+
+Con el objetivo de 15 aprobaciones, se reprodujo el mismo muestreo
+`Random(1).sample(pool, 8)` de `runtime/prop_bench/pool.pkl`, por separado,
+sin composiciones iniciales. La ventana tiene 16 meses completos y mayo
+de 2026 parcial. La ejecución de cada motor usó el mismo historial,
+The5ers Hyper Growth, 5.000 € de capital, 1.000 € al mes y 52 € por activación.
+
+| Motor y clasificación | Meses con 15 | Meses con cero | Aprobadas | Falladas | Mediana de días | Margen libre mínimo | Rechazos por margen | Propuestas | Segundos |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| V1 por total | 0 | 4 | 18 | 11 | 17 | 705,69 € | 0 | 481 | 8,54 |
+| V1 mensual | 0 | 3 | 21 | 10 | 15 | 446,65 € | 0 | 901 | 14,28 |
+| V2 por total | 0 | 6 | 18 | 12 | 16,5 | 600,50 € | 0 | 8.510 | 103,94 |
+| V2 mensual | 0 | 2 | 21 | 17 | 14 | 134,76 € | 0 | 4.979 | 52,64 |
+
+El déficit cuadrático bajó de 3.090 a 3.007 en V1 y de 3.094 a 3.005 en V2.
+En la primera implementación mensual, V1 podía saltarse la mejor ruta por
+volumen y empeorar ese indicador en esta muestra. Mantener ambas rutas con
+la misma caché de simulaciones corrigió esa regresión.
 
 Las mediciones siguientes corresponden al motor anterior, que ejecutaba V1
 como parte de V2. Sirven de historial y se excluyen de la comparación de
@@ -286,11 +306,13 @@ El histórico manual viene de la pasada generada para el portafolio manual o
 de su tramo OHLC existente. Se descarta cualquier modelo distinto de OHLC
 declarado en el informe.
 
-La suma de márgenes máximos por día acota la búsqueda de lotes. Dos estrategias
-cuyos picos caen en días distintos pueden compartir capital. El margen de
-campaña se calcula con las posiciones abiertas, los precios
-observados y el apalancamiento The5ers. Una cartera con órdenes rechazadas o
-margen libre negativo observado queda fuera de la clasificación utilizable.
+La suma de márgenes máximos por día acota la búsqueda inicial de lotes.
+El ajuste final prueba cambios de una o dos unidades en uno o dos miembros y
+deja que la campaña intradía compruebe el margen. Esto permite aprovechar
+capital cuando dos estrategias abren a horas distintas del mismo día. El
+margen se calcula con las posiciones abiertas, los precios observados y el
+apalancamiento The5ers. Una cartera con órdenes rechazadas o margen libre
+negativo observado queda fuera de la clasificación utilizable.
 La prueba usa el 1:25 acordado para metales e índices y 1:30 para Forex.
 La ficha pública de Hyper Growth del 2026-12-01 indica 1:7,5 para
 metales e índices. El valor real de una cuenta concreta se comprueba en MT5.
@@ -340,10 +362,10 @@ La campaña llama al motor independiente `the5ers_hyper_growth_engine`. Una
 pausa diaria del 3% termina el día pero no falla la cuenta; sólo el stop-out
 estático del 6% cuenta como fallo. Cada celda del calendario muestra las
 pruebas que estuvieron activas ese día. El final del histórico queda «en
-curso» si la cuenta todavía está abierta. La búsqueda ordena primero por el
-número total de pruebas pasadas, luego
-por menor mediana de días naturales para aprobar y después por tasa de aprobación: una
-cartera lenta con 100% no vence a otra que pasa más pruebas en el mismo tramo.
+curso» si la cuenta todavía está abierta. La fase 1 minimiza primero la suma
+de los déficits mensuales al cuadrado respecto a 15. En empate cuentan los
+meses que alcanzan la meta, el total de aprobaciones, la mediana de días
+naturales para aprobar y la tasa de aprobación.
 En la tabla mensual, las compras se cuentan en su fecha de inicio, los
 resultados en su fecha de cierre y las cuentas en curso al cierre del mes.
 Para la cuenta de 5.000 el valor inicial del campo es 52 €. La primera versión

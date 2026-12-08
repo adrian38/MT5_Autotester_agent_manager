@@ -14,7 +14,7 @@ from unittest.mock import patch
 from mt5_manager.experiment.experiment_lab import LabAxis
 from mt5_manager.experiment.experiment_seed_sets import single_report_strategy
 from mt5_manager.prop.prop_experiment_cache import PropEvidenceCache
-from mt5_manager.prop.prop_experiment_engine import evaluate, executable_pool, search
+from mt5_manager.prop.prop_experiment_engine import Evaluation, evaluate, executable_pool, result_payload, search
 from mt5_manager.prop.prop_experiment_engine_v2 import AdaptiveCompositionSearch, _growth_builder, search_v2
 from mt5_manager.prop.prop_experiment_search import CompositionSearch
 from mt5_manager.prop.prop_position_book import PositionEvent, PropPosition
@@ -76,6 +76,67 @@ class PropEvidenceCacheTests(unittest.TestCase):
 
 
 class PropV2SearchTests(unittest.TestCase):
+    def test_v2_partner_selection_looks_for_approvals_in_the_month_with_a_deficit(self):
+        keys = ["current", *(str(index) for index in range(25))]
+        evaluation = Evaluation(15, 15, 100, 1, 100, {}, monthly_passes=(15, 0))
+        optimizer = AdaptiveCompositionSearch(
+            dict.fromkeys(keys, 1), 5000, set(), lambda _proposal: evaluation, None,
+            series=dict.fromkeys(keys, (0.0,)), symbols=dict.fromkeys(keys, "EURUSD"),
+        )
+        ranked = [(key, 1) for key in keys]
+        optimizer.single_months = dict.fromkeys(keys, (2, 0))
+        optimizer.single_months["24"] = (0, 3)
+        self.assertIn(("24", 1), optimizer._partners({"current": 1}, ranked))
+
+    def test_both_engines_favor_monthly_target_over_total_and_exclude_partial_month(self):
+        days = tuple((date(2025, 1, 1) + timedelta(days=i)).isoformat() for i in range(84))
+        axis = LabAxis(days, (0,) * 31 + (1,) * 28 + (2,) * 25, 3)
+        burst = (500,) * 20 + (0,) * 39 + (500,) * 25
+        steady = (500,) * 15 + (0,) * 16 + (500,) * 15 + (0,) * 38
+        labs = [replace(_strategy(key, 10, series), margin_per_unit=5000)
+                for key, series in (("burst", burst), ("steady", steady))]
+        items = executable_pool(labs, set(), set())
+        program = profile('the5ers-growth')
+        settings = {'capital': 5000}
+
+        for engine in (search, search_v2):
+            with self.subTest(engine=engine.__name__):
+                by_total = engine(items, axis, program, settings)
+                by_month = engine(items, axis, program, settings, monthly_window=('2025-01-01', '2025-03-26'))
+                self.assertEqual(by_total.allocations, {"burst": 1})
+                self.assertEqual(by_month.allocations, {"steady": 1})
+                self.assertGreater(by_total.evaluation.passed, by_month.evaluation.passed)
+                self.assertEqual(result_payload(by_month)["evaluation"]["monthly_target"], {
+                    "target": 15, "met": 2, "median": 15, "minimum": 15,
+                    "approvals": {"2025-01": 15, "2025-02": 15},
+                })
+
+    def test_adjustment_checks_when_positions_overlap_instead_of_summing_daily_peaks(self):
+        days = tuple((date(2025, 1, 1) + timedelta(days=i)).isoformat() for i in range(31))
+        axis = LabAxis(days, (0,) * 31, 1)
+        labs = [replace(_strategy(key, 10, (155,) * 31), margin_per_unit=2500) for key in ("a", "b")]
+        items = executable_pool(labs, set(), set())
+        for index, item in enumerate(items):
+            events = {}
+            for day, date_value in enumerate(days):
+                opened = datetime.fromisoformat(date_value).replace(hour=8 + 4 * index)
+                closed = opened + timedelta(hours=1)
+                position = PropPosition(item.lab.key, opened, closed, 100, 100.25, 1, 1, 600, 1, 25, 155)
+                events[day] = (PositionEvent(opened, position, True), PositionEvent(closed, position, False))
+            items[index] = replace(item, position_events=events, margin_by_day=(2500,) * 31)
+
+        for engine in (search, search_v2):
+            with self.subTest(engine=engine.__name__):
+                program = profile('the5ers-growth')
+                settings = {'capital': 5000}
+                before = engine(items, axis, program, settings, required_keys={"a", "b"})
+                after = engine(items, axis, program, settings, required_keys={"a", "b"},
+                               monthly_window=('2025-01-01', '2025-02-01'))
+                self.assertEqual(before.allocations, {"a": 1, "b": 1})
+                self.assertGreater(sum(after.allocations.values()), 2)
+                self.assertGreater(after.evaluation.passed, before.evaluation.passed)
+                self.assertTrue(after.evaluation.margin_feasible)
+
     def test_finds_a_composition_with_more_and_faster_approvals(self):
         days = tuple((date(2025, 1, 1) + timedelta(days=i)).isoformat() for i in range(32))
         axis = LabAxis(days, (0,) * 31 + (1,), 2)

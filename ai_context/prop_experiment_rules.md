@@ -12,12 +12,16 @@ mandan y se incorporan a este archivo.
 
 ## Objetivo
 
-- Pasar el mayor número de evaluaciones consecutivas de una fase dentro del
-  presupuesto disponible, con lotes ejecutables y señales que estarían
-  disponibles en tiempo real. Entre carteras con el mismo número de
-  aprobaciones, preferir la que tenga la menor mediana de días naturales
-  desde la activación hasta aprobar. Los siguientes desempates son tasa de
-  aprobación, margen libre mínimo y progreso observado hacia el objetivo.
+- Alcanzar al menos 15 aprobaciones por mes completo en fase 1,
+  dentro del presupuesto disponible, con lotes ejecutables y señales
+  disponibles en tiempo real. Contar por fecha de aprobación y conservar los
+  meses sin aprobaciones. Los meses parciales se muestran en el informe y
+  cuentan en el total.
+- Entre carteras viables, minimizar la suma de los déficits mensuales al
+  cuadrado respecto a 15. Un mes que supera 15 no compensa el déficit de otro.
+  Los desempates son más meses que alcanzan 15, más aprobaciones totales,
+  menor mediana de días naturales desde la activación, tasa de aprobación,
+  margen libre mínimo y progreso observado hacia el objetivo.
 - Mostrar el número de cuentas iniciadas, aprobadas, falladas y pendientes,
   por mes y en total. El máximo de compras por presupuesto es un techo
   contable. Medir aparte el ritmo real de aprobaciones por mes.
@@ -69,12 +73,12 @@ mandan y se incorporan a este archivo.
   resultado mínimo. La misma regla aplica en sentido inverso. Se pueden
   compartir la campaña, la valoración de margen, las fuentes, la caché de
   informes y las primitivas de evaluación de propuestas.
-- V2 debe buscar una mejora real en aprobaciones y rapidez. Comparar ambos
-  motores en ejecuciones separadas con el mismo pool, periodo, presupuesto,
-  precios, reglas de ejecución y criterio de evaluación. Informar las
-  aprobaciones, mediana, margen libre mínimo, rechazos, propuestas evaluadas y
-  tiempo de cálculo. Si V2 pierde en alguna medida, conservar el resultado
-  de la comparación. La mejora se demuestra con datos.
+- V2 debe buscar una mejora real en cumplimiento mensual, aprobaciones y
+  rapidez. Comparar ambos motores en ejecuciones separadas con el mismo pool,
+  periodo, presupuesto, precios, reglas de ejecución y criterio de evaluación. Informar los
+  meses que llegan a 15, aprobaciones, mediana, margen libre mínimo, rechazos,
+  propuestas evaluadas y tiempo de cálculo. Si V2 pierde en alguna medida,
+  conservar el resultado de la comparación. La mejora se demuestra con datos.
 - El selector «Motor de búsqueda» permite elegir el motor cuando el
   laboratorio está libre. Durante el cálculo muestra el motor activo y queda
   bloqueado. El encabezado usa el mismo estado del trabajo. Guardar los demás
@@ -105,6 +109,15 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-08, usuario.** La fase 1 necesita un mínimo de 15 aprobaciones
+  mensuales. Aplicar el objetivo a V1 y V2, y mostrar cuántos meses completos
+  llegan a la meta, la mediana mensual y el peor mes.
+- **2026-12-08, implementación.** Ambos motores afinan los lotes de su propia
+  cartera con ajustes locales. En esa pasada la campaña intradía decide si
+  coinciden las posiciones y si hay margen suficiente. V2 da prioridad a
+  complementos que aprobaron en los meses más flojos de la cartera en curso.
+  V1 combina su recorrido por volumen con otro mensual, comparte entre
+  ellos las simulaciones y elige por el objetivo mensual.
 - **2026-12-08, usuario.** Mantener el 1:25 de la prueba que se está
   trabajando y comprobar los lotes que coinciden abiertos, con evidencia
   del margen en conjunto y contraste de fuentes.

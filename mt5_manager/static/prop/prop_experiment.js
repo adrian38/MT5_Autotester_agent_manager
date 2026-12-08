@@ -386,7 +386,7 @@ function renderSearchComparison(result) {
   const rows = result.proposals_by_size || [];
   document.querySelector("#search-comparison").hidden = !rows.length;
   document.querySelector("#search-comparison-rows").innerHTML = rows.map(row =>
-    `<tr><td>${number(row.members, 0)}</td><td>${number(row.evaluated, 0)}</td><td>${number(row.feasible, 0)}</td><td>${row.best_passed ?? "—"}</td><td>${row.best_median_days ?? "—"}</td><td>${row.best_pass_rate == null ? "—" : `${number(row.best_pass_rate, 1)}%`}</td></tr>`
+    `<tr><td>${number(row.members, 0)}</td><td>${number(row.evaluated, 0)}</td><td>${number(row.feasible, 0)}</td><td>${row.best_passed ?? "—"}</td><td>${row.best_target_months ?? "—"}</td><td>${row.best_median_days ?? "—"}</td><td>${row.best_pass_rate == null ? "—" : `${number(row.best_pass_rate, 1)}%`}</td></tr>`
   ).join("");
 }
 
@@ -483,8 +483,15 @@ function renderAttemptAnalysis(result) {
 function renderResult(result) {
   if (!result) return clearResult();
   const evaluation = result.evaluation;
+  const target = evaluation.monthly_target;
+  const monthlyMetrics = target
+    ? metric(`Meses completos con al menos ${target.target} aprobaciones`, `${target.met}/${Object.keys(target.approvals).length}`)
+      + metric("Mediana por mes completo", number(target.median, 1))
+      + metric("Aprobaciones en el mes más flojo", number(target.minimum, 0))
+    : "";
   document.querySelector("#metrics").className = "metrics";
-  document.querySelector("#metrics").innerHTML = metric("Aprobadas de las resueltas", `${evaluation.passed}/${evaluation.trials}`)
+  document.querySelector("#metrics").innerHTML = monthlyMetrics
+    + metric("Aprobadas de las resueltas", `${evaluation.passed}/${evaluation.trials}`)
     + metric("Mediana para aprobar", evaluation.median_days ? `${number(evaluation.median_days, 1)} días naturales` : "—")
     + metric("Tasa de aprobación simulada", `${number(evaluation.pass_rate, 1)}%`)
     + metric("Pool", `${result.pool.candidates} generadas aceptadas FT6M + ${result.pool.seeds} seeds UBS aceptadas FT6M + ${result.pool.manual || 0} manuales sin fases`);

@@ -11,6 +11,7 @@ from .prop_experiment_engine import (
     _merge_position_events, _scale_events, evaluate, growth_series, search_compositions,
 )
 from .prop_experiment_search import CompositionSearchSpace
+from .prop_monthly_target import MONTHLY_APPROVAL_TARGET
 from .the5ers_hyper_growth_engine import GrowthDay
 
 
@@ -62,6 +63,7 @@ class AdaptiveCompositionSearch(CompositionSearchSpace):
         super().__init__(*args, **kwargs)
         self.series = series
         self.symbols = symbols
+        self.single_months = {}
 
     def _anchors(self, ranked, pareto):
         by_symbol = {}
@@ -82,6 +84,8 @@ class AdaptiveCompositionSearch(CompositionSearchSpace):
                             yield {**current, partner: lot}
 
     def _initial_frontier(self, base, ranked):
+        self.single_months = {key: counts for key, lots in ranked
+                              if (counts := self.measure({**base, key: lots}).monthly_passes)}
         self.seed_leaders = self._anchors(ranked, self.seed_frontier(base, ranked))
         starts = [{**base, key: units} for key, units in self.seed_leaders]
         if base:
@@ -105,7 +109,19 @@ class AdaptiveCompositionSearch(CompositionSearchSpace):
             # Scale the closed PnL to the standalone lot before comparing strategies.
             return sum(values[day] for day in weak_days) * units
 
-        return list(dict.fromkeys(chain(available[:9], nlargest(7, available, key=benefit))))
+        if not self.single_months:
+            return list(dict.fromkeys(chain(available[:9], nlargest(7, available, key=benefit))))
+        by_month = self.measure(current).monthly_passes
+        deficits = [max(0, MONTHLY_APPROVAL_TARGET - count) for count in by_month]
+        weak_months = nlargest(4, range(len(deficits)), key=deficits.__getitem__)
+
+        def monthly_benefit(pair):
+            counts = self.single_months[pair[0]]
+            return sum(min(counts[i], deficits[i]) * deficits[i] for i in weak_months)
+
+        return list(dict.fromkeys(chain(
+            available[:7], nlargest(5, available, key=benefit), nlargest(4, available, key=monthly_benefit),
+        )))
 
     def _additions(self, current, partners):
         lighter = {key: max(1, units // 2) for key, units in current.items()}
@@ -224,8 +240,10 @@ class AdaptiveCompositionSearch(CompositionSearchSpace):
             candidate = self._climb(self._kick(current, rng), ranked, limit)
             # Kicks that measure nothing new only revisit known compositions: a run of them ends the phase.
             idle = idle + 1 if len(self.scores) == measured else 0
-            # Equal approvals are accepted so the walk can drift along the plateau to a new neighbourhood.
-            if self.measure(candidate).passed >= self.measure(current).passed:
+            revised, previous = self.measure(candidate), self.measure(current)
+            # Allow ties to move the walk to a different neighbourhood.
+            if ((revised.margin_feasible, revised.monthly_rank, revised.passed)
+                    >= (previous.margin_feasible, previous.monthly_rank, previous.passed)):
                 current = candidate
 
     def run(self, _incumbent=None):
@@ -254,7 +272,7 @@ class AdaptiveCompositionSearch(CompositionSearchSpace):
         return dict(best), self.scores[best]
 
 
-def search_v2(strategies, axis, profile, settings, progress=None, required_keys=None):
+def search_v2(strategies, axis, profile, settings, progress=None, required_keys=None, *, monthly_window=None):
     factory = partial(
         AdaptiveCompositionSearch,
         series={item.lab.key: item.series for item in strategies},
@@ -262,4 +280,4 @@ def search_v2(strategies, axis, profile, settings, progress=None, required_keys=
     )
     evaluator = partial(evaluate, build_growth_series=_growth_builder(strategies))
     return search_compositions(strategies, axis, profile, settings, progress, required_keys,
-                               optimizer_factory=factory, evaluator=evaluator)
+                               optimizer_factory=factory, evaluator=evaluator, monthly_window=monthly_window)

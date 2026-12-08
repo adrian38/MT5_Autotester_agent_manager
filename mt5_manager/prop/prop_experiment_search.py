@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from itertools import chain, combinations
+from itertools import chain, combinations, product
 from math import floor, isfinite
 
 
@@ -27,7 +27,7 @@ def daily_margin_usage(daily_margins, allocation):
 
 
 class CompositionSearchSpace:
-    def __init__(self, margins, capital, required, evaluate, progress, *, daily_margins=None):
+    def __init__(self, margins, capital, required, evaluate, progress, *, daily_margins=None, monthly_target=False):
         self.margins = margins
         self.capital = capital
         self.required = required
@@ -37,6 +37,8 @@ class CompositionSearchSpace:
         self.seed_leaders = ()
         self.stage = "Evaluando estrategias y lotes"
         self.daily_margins = daily_margins or {}
+        self.monthly_target = monthly_target
+        self.volume_first = False
         self._margin_key = None
         self._daily_usage = ()
         self._peak_usage = 0.0
@@ -50,7 +52,10 @@ class CompositionSearchSpace:
         return self.scores[key]
 
     def rank(self, allocation):
-        return self.measure(allocation).score
+        return self.evaluation_rank(self.measure(allocation))
+
+    def evaluation_rank(self, result):
+        return result.volume_score if self.volume_first else result.score
 
     def margin(self, allocation):
         if self.daily_margins:
@@ -95,15 +100,34 @@ class CompositionSearchSpace:
         return sorted(seeds, key=lambda pair: self.rank({**base, pair[0]: pair[1]}), reverse=True)
 
     def seed_frontier(self, base, ranked):
-        """One representative for each undominated approval count and duration."""
+        """Conserva las bases rápidas y una alternativa por volumen de aprobaciones."""
         leaders = []
         fastest = float('inf')
+        volume = None
         for key, lots in ranked:
             result = self.measure({**base, key: lots})
             if result.margin_feasible and result.passed and result.median_days < fastest:
                 leaders.append((key, lots))
                 fastest = result.median_days
+            if (self.monthly_target and not self.volume_first and result.margin_feasible
+                    and (volume is None or result.passed > volume[0])):
+                volume = result.passed, (key, lots)
+        if volume and volume[1] not in leaders:
+            leaders.append(volume[1])
         return tuple(leaders or ranked[:1])
+
+    def nearby_lot_allocations(self, allocation):
+        """Ajustes pequeños cuya viabilidad decide la campaña con las posiciones abiertas."""
+        yield allocation
+        offsets = (-2, -1, 1, 2)
+        for key, units in allocation.items():
+            for offset in offsets:
+                if units + offset > 0:
+                    yield {**allocation, key: units + offset}
+        for left, right in combinations(allocation, 2):
+            for a, b in product(offsets, repeat=2):
+                if allocation[left] + a > 0 and allocation[right] + b > 0:
+                    yield {**allocation, left: allocation[left] + a, right: allocation[right] + b}
 
     def lot_changes(self, current, ranked):
         suggested = dict(ranked)
@@ -140,6 +164,7 @@ class CompositionSearchSpace:
         return tuple({
             'members': size, 'evaluated': count, 'feasible': feasible,
             'best_passed': best.passed if best else None,
+            'best_target_months': best.monthly_rank[1] if best and best.monthly_passes else None,
             'best_median_days': best.median_days if best and best.passed else None,
             'best_pass_rate': best.pass_rate if best else None,
         } for size, (count, feasible, best) in sorted(by_size.items()))
@@ -195,7 +220,7 @@ class CompositionSearch(CompositionSearchSpace):
     def grow(self, best, ranked):
         """Give larger portfolios a start even if their parents scored below the winner."""
         self.stage = 'Búsqueda de composiciones de más estrategias'
-        pair = max((key for key in self.scores if len(key) == 2), key=lambda key: self.scores[key].score,
+        pair = max((key for key in self.scores if len(key) == 2), key=lambda key: self.evaluation_rank(self.scores[key]),
                    default=None)
         frontier = best if len(best) >= 2 or pair is None else dict(pair)
         without_improvement = 0
@@ -211,6 +236,22 @@ class CompositionSearch(CompositionSearchSpace):
         return self.improve(best, ranked)
 
     def run(self, incumbent=None):
+        if not self.monthly_target:
+            return self._search(incumbent)
+        if self.progress:
+            self.progress("V1 · Explorando carteras por volumen de aprobaciones")
+        self.volume_first = True
+        try:
+            by_volume, _ = self._search(incumbent)
+        finally:
+            self.volume_first = False
+        if self.progress:
+            self.progress("V1 · Refinando hacia 15 aprobaciones por mes completo")
+        self._search(by_volume)
+        best = max(self.scores, key=lambda signature: self.scores[signature].score)
+        return dict(best), self.scores[best]
+
+    def _search(self, incumbent):
         base = dict.fromkeys(sorted(self.required), 1)
         if not self.fits(base):
             raise ValueError("Las estrategias supervivientes exceden el margen de la cuenta prop")

@@ -407,7 +407,9 @@ class PropExperimentCoordinator:
             f"{seed_count} seeds UBS aceptadas FT6M, {manual_count} manuales sin fases)"
         )
         args = executable, axis, profile(settings["profile_id"]), settings, self._checkpoint
-        found = search_v2(*args) if settings.get("engine_version") == "v2" else search(*args, incumbent=incumbent)
+        monthly_window = PHASE_ONE_FROM, PHASE_ONE_TO
+        found = (search_v2(*args, monthly_window=monthly_window) if settings.get("engine_version") == "v2"
+                 else search(*args, incumbent=incumbent, monthly_window=monthly_window))
         payload = result_payload(found, axis, float(settings["capital"]))
         payload["attempt_analysis"] = attempt_analysis(
             found, axis, profile(settings["profile_id"]), settings,
@@ -448,7 +450,7 @@ class PropExperimentCoordinator:
         engine = search_v2 if settings.get("engine_version") == "v2" else search
         found = engine(
             executable, axis, profile(settings["profile_id"]), settings,
-            self._checkpoint, required_keys=required,
+            self._checkpoint, required_keys=required, monthly_window=(PHASE_ONE_FROM, PHASE_ONE_TO),
         )
         updated = result_payload(found, axis, float(settings["capital"]))
         updated["attempt_analysis"] = attempt_analysis(

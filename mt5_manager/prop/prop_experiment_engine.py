@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import statistics
+from collections import Counter
+from functools import cached_property
 from pathlib import Path
 from dataclasses import asdict, dataclass
 from math import isfinite
@@ -14,6 +16,7 @@ from portfolio_manager.ubs_portfolio import ClosedTrade
 
 from ..experiment.experiment_lab import LabAxis, LabStrategy
 from .prop_execution import PropContract, VolumeSpec
+from .prop_monthly_target import monthly_approval_rank, monthly_target_payload, target_months
 from .prop_position_book import PositionEvent
 from .prop_profiles import PropPhase, PropProfile
 from .prop_experiment_search import CompositionSearch, daily_margin_usage
@@ -59,16 +62,27 @@ class Evaluation:
     margin_rejections: int = 0
     minimum_free_margin: float | None = None
     peak_margin: float | None = None
+    monthly_passes: tuple[int, ...] = ()
 
     @property
     def margin_feasible(self) -> bool:
         return self.margin_rejections == 0 and (self.minimum_free_margin or 0.0) >= -1e-9
 
-    @property
-    def score(self) -> tuple[bool, int, float, float, float, float]:
+    @cached_property
+    def monthly_rank(self) -> tuple[int, int]:
+        return monthly_approval_rank(self.monthly_passes)
+
+    @cached_property
+    def volume_score(self) -> tuple[bool, int, float, float, float, float]:
         days = self.median_days if self.median_days else 1e9
         free = self.minimum_free_margin if self.minimum_free_margin is not None else 0.0
         return self.margin_feasible, self.passed, -days, self.pass_rate, free, self.mean_peak_progress_pct
+
+    @cached_property
+    def score(self) -> tuple[bool, int, int, int, float, float, float, float]:
+        return (
+            self.volume_score[0], *self.monthly_rank, *self.volume_score[1:],
+        )
 
 
 @dataclass(frozen=True)
@@ -78,6 +92,7 @@ class SearchResult:
     strategies: tuple[PropStrategy, ...]
     proposals_by_size: tuple[dict[str, Any], ...] = ()
     search_base: dict[str, Any] | None = None
+    target_months: tuple[str, ...] = ()
 
 
 def set_path_is_grid(value: Any, *, fresh: bool = False) -> bool:
@@ -285,7 +300,7 @@ def evaluate(
     strategies: Sequence[PropStrategy], allocations: dict[str, int], axis: LabAxis,
     profile: PropProfile, capital: float, max_days: int,
     bankroll_eur: float | None = None, evaluation_fee_eur: float | None = None,
-    *, build_growth_series=growth_series,
+    *, build_growth_series=growth_series, months=(),
 ) -> Evaluation:
     if profile.profile_id == "the5ers-growth":
         campaign = simulate_monthly_campaign(
@@ -293,7 +308,9 @@ def evaluate(
             float(1000.0 if bankroll_eur is None else bankroll_eur),
             float(52.0 if evaluation_fee_eur is None else evaluation_fee_eur),
         )
-        passed_days = [attempt.days for attempt in campaign.attempts if attempt.passed]
+        approvals = [attempt for attempt in campaign.attempts if attempt.passed]
+        passed_days = [attempt.days for attempt in approvals]
+        by_month = Counter(attempt.last_day[:7] for attempt in approvals) if months else {}
         completed = campaign.completed
         return Evaluation(
             trials=completed, passed=campaign.passed,
@@ -304,6 +321,7 @@ def evaluate(
             margin_rejections=campaign.margin_rejections,
             minimum_free_margin=campaign.minimum_free_margin,
             peak_margin=campaign.peak_margin,
+            monthly_passes=tuple(by_month.get(month, 0) for month in months),
         )
     series = combined_series(strategies, allocations)
     complete_window = max_days * len(profile.phases)
@@ -330,23 +348,28 @@ def search(
     settings: dict[str, float | int], progress: Callable[[str], None] | None = None,
     required_keys: set[str] | None = None,
     *, incumbent: dict[str, int] | None = None, optimizer_factory=CompositionSearch, evaluator=evaluate,
+    monthly_window: tuple[str, str] | None = None,
 ) -> SearchResult:
     return search_compositions(strategies, axis, profile, settings, progress, required_keys,
-                               incumbent=incumbent, optimizer_factory=optimizer_factory, evaluator=evaluator)
+                               incumbent=incumbent, optimizer_factory=optimizer_factory, evaluator=evaluator,
+                               monthly_window=monthly_window)
 
 
 def search_compositions(
     strategies: Sequence[PropStrategy], axis: LabAxis, profile: PropProfile,
     settings: dict[str, float | int], progress: Callable[[str], None] | None,
     required_keys: set[str] | None,
-    *, optimizer_factory, evaluator, incumbent: dict[str, int] | None = None,
+    *, optimizer_factory, evaluator, incumbent: dict[str, int] | None = None, monthly_window=None,
 ) -> SearchResult:
     capital = float(settings["capital"])
+    months = target_months(axis.days, monthly_window) if profile.profile_id == "the5ers-growth" else ()
     kwargs = dict(
         axis=axis, profile=profile, capital=capital,
         max_days=120, bankroll_eur=float(settings.get("bankroll_eur", 1000.0)),
         evaluation_fee_eur=float(settings.get("evaluation_fee_eur", 52.0)),
     )
+    if months:
+        kwargs["months"] = months
     by_key = {
         item.lab.key: item for item in strategies
         if isfinite(item.lab.margin_per_unit) and item.lab.margin_per_unit > 0
@@ -363,8 +386,13 @@ def search_compositions(
         {key: item.lab.margin_per_unit for key, item in by_key.items()},
         capital, required, evaluate_proposal, progress,
         daily_margins=daily_margins if daily_margins.keys() == by_key.keys() else None,
+        **({"monthly_target": True} if months else {}),
     )
     allocations, measured = optimizer.run(incumbent)
+    if months and measured.margin_feasible and all(by_key[key].position_events is not None for key in allocations):
+        optimizer.stage = "Ajustando lotes con margen intradía"
+        allocations = max(optimizer.nearby_lot_allocations(allocations), key=optimizer.rank)
+        measured = optimizer.measure(allocations)
     if not measured.margin_feasible:
         raise ValueError("Ninguna composición evaluada sostuvo todas sus posiciones con el margen libre")
     if progress:
@@ -374,7 +402,7 @@ def search_compositions(
         )
     return SearchResult(
         allocations, measured, tuple(by_key[key] for key in allocations), optimizer.summary(),
-        search_base_payload(optimizer, by_key, axis),
+        search_base_payload(optimizer, by_key, axis), months,
     )
 
 
@@ -408,7 +436,9 @@ def _portfolio_payload(
         max_drawdown = max(max_drawdown, peak - balance)
         curve.append({"time": day, "value": balance})
     daily_margins = {item.lab.key: item.margin_by_day for item in result.strategies if item.margin_by_day}
-    if daily_margins and daily_margins.keys() == result.allocations.keys():
+    if result.target_months and result.evaluation.peak_margin is not None:
+        margin = result.evaluation.peak_margin
+    elif daily_margins and daily_margins.keys() == result.allocations.keys():
         margin = max(daily_margin_usage(daily_margins, result.allocations))
     else:
         margin = sum(
@@ -427,6 +457,9 @@ def result_payload(
     result: SearchResult, axis: LabAxis | None = None, capital: float = 0.0,
 ) -> dict[str, object]:
     evaluation = asdict(result.evaluation)
+    evaluation.pop("monthly_passes")
+    if result.target_months:
+        evaluation["monthly_target"] = monthly_target_payload(result.target_months, result.evaluation.monthly_passes)
     evaluation['margin_feasible'] = result.evaluation.margin_feasible
     evaluation["attempts_per_pass"] = (
         100.0 / result.evaluation.pass_rate if result.evaluation.pass_rate else None
