@@ -362,7 +362,7 @@ def search_compositions(
     *, optimizer_factory, evaluator, incumbent: dict[str, int] | None = None, monthly_window=None,
 ) -> SearchResult:
     capital = float(settings["capital"])
-    months = target_months(axis.days, monthly_window) if profile.profile_id == "the5ers-growth" else ()
+    months = target_months(monthly_window) if profile.profile_id == "the5ers-growth" else ()
     kwargs = dict(
         axis=axis, profile=profile, capital=capital,
         max_days=120, bankroll_eur=float(settings.get("bankroll_eur", 1000.0)),

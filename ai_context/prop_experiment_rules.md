@@ -17,6 +17,11 @@ mandan y se incorporan a este archivo.
   disponibles en tiempo real. Contar por fecha de aprobación y conservar los
   meses sin aprobaciones. Los meses parciales se muestran en el informe y
   cuentan en el total.
+- La fase 1 se supera sólo si cada mes completo llega a 15 y la campaña
+  cumple todos los requisitos de ventana OHLC, presupuesto, contratos,
+  apalancamiento y margen intradía. Si falta evidencia o la cartera queda
+  por debajo, mostrar el resultado de búsqueda con su veredicto y mantener
+  bloqueado el lanzamiento de MT5.
 - Entre carteras viables, minimizar la suma de los déficits mensuales al
   cuadrado respecto a 15. Un mes que supera 15 no compensa el déficit de otro.
   Los desempates son más meses que alcanzan 15, más aprobaciones totales,
@@ -109,6 +114,9 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-08, usuario.** Las 15 aprobaciones son un mínimo exigible por mes
+  completo y se deben cumplir simultáneamente todos los requisitos de fase 1.
+  Terminar el cálculo y superar la fase tienen estados distintos.
 - **2026-12-08, usuario.** La fase 1 necesita un mínimo de 15 aprobaciones
   mensuales. Aplicar el objetivo a V1 y V2, y mostrar cuántos meses completos
   llegan a la meta, la mediana mensual y el peor mes.

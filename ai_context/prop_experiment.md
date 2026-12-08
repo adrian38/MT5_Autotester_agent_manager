@@ -104,6 +104,12 @@ mensual y conserva mayo de 2026 como tramo parcial. V2 prepara los eventos
 diarios cuando la campaña los necesita y reutiliza los eventos por estrategia
 y lote en la misma búsqueda.
 
+La fase 1 sólo se considera superada si todos los meses completos llegan
+a 15 y el informe acredita el caso acordado, su ventana, las exposiciones
+equivalentes, el presupuesto y el margen intradía. El mismo veredicto se
+aplica al consultar un resultado guardado o al intentar lanzar MT5. Guardar
+el informe de una búsqueda incompleta conserva la evidencia para comparar.
+
 La caché de sets e informes es de los dos motores, porque los dos se nutren de
 los mismos archivos: guarda los informes OHLC normalizados y la lectura de
 `EnableGrid` en `prop_experiment_evidence.sqlite3`, junto a los ajustes del

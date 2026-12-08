@@ -286,6 +286,54 @@ class PropExperimentRouteTests(unittest.TestCase):
             "allocations": [{"key": "ICTRADING:a.set", "lot": 0.1}],
         }
 
+    def _phase_one_result_at_target(self) -> dict:
+        result = self._one_member_result()
+        result["settings"].update(profile_id="the5ers-growth", bankroll_eur=1000.0, evaluation_fee_eur=52.0)
+        result["axis"] = {"from": "2025-01-02", "to": "2026-05-20", "days": 360}
+        result["phase_one"] = {"status": "completed", "from": "2025-01-01", "to": "2026-05-21"}
+        result["allocations"][0].update(
+            origin_node="ic", set_path="a.set", symbol="EURUSD", source_lot=0.1,
+            prop_contract_size=100000, source_contract_size=100000, prop_leverage=30.0,
+        )
+        audit = {"time": "2025-01-02T09:00:00", "used": 300, "equity": 5000, "free": 4700}
+        result["attempt_analysis"] = {
+            "monthly": [{"month": f"{year}-{month:02}", "passed": 15, "started": 15, "spent_eur": 780}
+                        for year, last in ((2025, 12), (2026, 4)) for month in range(1, last + 1)],
+            "execution": {"minimum_free_margin": 4700, "margin_rejections": 0,
+                          "margin_events": {"peak_used": audit, "minimum_free": audit}},
+        }
+        return result
+
+    def test_phase_one_requires_every_month_and_the_agreed_execution(self) -> None:
+        coordinator = self.manager.prop_experiments
+        node_request = mock.Mock()
+        coordinator.node_request = node_request
+        cases = {
+            "abril": lambda result: result["attempt_analysis"]["monthly"][-1].update(passed=14),
+            "sin mes": lambda result: result["attempt_analysis"]["monthly"].pop(),
+            "presupuesto": lambda result: result["settings"].update(bankroll_eur=1200),
+            "gasto": lambda result: result["attempt_analysis"]["monthly"][0].update(spent_eur=1040, started=20),
+            "margen": lambda result: result["attempt_analysis"]["execution"].update(margin_rejections=1),
+            "evidencia": lambda result: result["attempt_analysis"]["execution"].pop("margin_events"),
+            "apalancamiento": lambda result: result["allocations"][0].update(prop_leverage=50),
+        }
+        for case, edit in cases.items():
+            with self.subTest(case=case):
+                result = self._phase_one_result_at_target()
+                result["attempt_analysis"]["monthly"][0].update(passed=18, started=18, spent_eur=936)
+                edit(result)
+                coordinator.result = result
+                _, state = self.request("/api/prop-experiment/state")
+                verdict = state["result"]["phase_one"]["verdict"]
+                self.assertFalse(verdict["accepted"])
+                self.assertEqual(verdict["complete_months"], 16)
+                if case == "abril":
+                    self.assertEqual(verdict["months_below_target"], [{"month": "2026-04", "passed": 14}])
+                status, payload = self.request("/api/prop-experiment/validate-mt5", {})
+                self.assertEqual(status, 400)
+                self.assertIn("Fase 1 no superada", payload["error"])
+        node_request.assert_not_called()
+
     def test_phase_three_rejects_stale_campaigns_and_incomplete_mt5_validation(self) -> None:
         coordinator = self.manager.prop_experiments
         coordinator.result = {**self._one_member_result(), "result_schema_version": 11}
@@ -325,8 +373,8 @@ class PropExperimentRouteTests(unittest.TestCase):
 
     def test_stop_during_submission_waits_for_the_agents_confirmation(self) -> None:
         coordinator = self.manager.prop_experiments
-        coordinator.result = self._one_member_result()
-        coordinator.result["allocations"][0].update(origin_node="ic", set_path="a.set")
+        coordinator.result = self._phase_one_result_at_target()
+        self.assertTrue(coordinator.state()["result"]["phase_one"]["verdict"]["accepted"])
         submitting, reply, confirmed, finished = (threading.Event() for _ in range(4))
         calls = []
 

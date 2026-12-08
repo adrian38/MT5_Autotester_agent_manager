@@ -22,13 +22,13 @@ from .prop_experiment_periods import (
 )
 from .prop_experiment_pool import load_inventory
 from .prop_experiment_reporting import attempt_analysis
+from .prop_phase_one_acceptance import PHASE_ONE_CAMPAIGN, phase_one_acceptance
 from .prop_profiles import EXPERIMENT_PROFILE_IDS, profile, profiles_payload
 from .prop_experiment_validation import NodeRequest, PropExperimentCancelled, validate_portfolio
 
 
 DEFAULT_SETTINGS: dict[str, Any] = {
-    "profile_id": "the5ers-growth", "capital": 5000.0, "bankroll_eur": 1000.0,
-    "evaluation_fee_eur": 52.0,
+    **PHASE_ONE_CAMPAIGN,
     "symbol_families": ["Forex", "Metals", "Indices"],
     "source_nodes": [], "include_candidates": True, "include_seeds": True,
     "include_manual_portfolios": True, "active_portfolios_only": False,
@@ -232,6 +232,8 @@ class PropExperimentCoordinator:
                     "Resultado anterior al cambio de activación. Recalcula la fase 1 antes de validar.",
                     *result.get("warnings", []),
                 ]}
+            if result and result.get("phase_one"):
+                result = {**result, "phase_one": {**result["phase_one"], "verdict": phase_one_acceptance(result)}}
             return {"job": dict(self.job), "result": result,
                     "composition_id": snapshot["id"] if snapshot else None}
 
@@ -318,6 +320,10 @@ class PropExperimentCoordinator:
                 raise ValueError("Recalcula la fase 1 con el nuevo inicio de las evaluaciones antes de validar")
             if self.job.get("status") == "running":
                 raise ValueError("Ya hay una fase del Portafolio Prop en curso")
+            if operation == "validate_mt5":
+                verdict = phase_one_acceptance(self.result)
+                if not verdict["accepted"]:
+                    raise ValueError("Fase 1 no superada. " + " ".join(verdict["reasons"]))
             phase_two = self.result.get("phase_two") or {}
             if operation == "validate" and (phase_two.get("status") != "completed" or phase_two.get("failed_checks")):
                 raise ValueError("Completa la validación OHLC y Every Tick de esta composición antes de la fase 3")
@@ -428,7 +434,8 @@ class PropExperimentCoordinator:
         })
         with self.lock:
             self.result = payload
-            self.job.update({"status": "completed", "finished_at": utc_now(), "progress": "Portafolio Prop construido"})
+            progress = "Fase 1 superada" if phase_one_acceptance(payload)["accepted"] else "Fase 1 terminada · requisitos pendientes"
+            self.job.update({"status": "completed", "finished_at": utc_now(), "progress": progress})
         save_json(self.result_path, payload)
 
     def _current_keys_and_units(self) -> tuple[set[str], dict[str, int]]:
@@ -470,6 +477,7 @@ class PropExperimentCoordinator:
             "pool": _pool_payload(executable, origins, discarded),
             "excluded_keys": sorted(excluded),
             "axis": {"from": axis.days[0], "to": axis.days[-1], "days": axis.size},
+            "phase_one": {"status": "completed", "from": PHASE_ONE_FROM, "to": PHASE_ONE_TO},
             "phase_two": {
                 "status": "pending", "from": PHASE_TWO_FROM, "to": PHASE_TWO_TO,
                 "excluded_keys": sorted(excluded),
@@ -480,7 +488,9 @@ class PropExperimentCoordinator:
         })
         with self.lock:
             self.result = updated
-            self.job.update({"status": "completed", "finished_at": utc_now(), "progress": "Portafolio Prop recompuesto"})
+            progress = ("Composición reparada · fase 1 superada" if phase_one_acceptance(updated)["accepted"]
+                        else "Composición reparada · requisitos de fase 1 pendientes")
+            self.job.update({"status": "completed", "finished_at": utc_now(), "progress": progress})
         save_json(self.result_path, updated)
 
     def _run_validate_mt5(self) -> None:

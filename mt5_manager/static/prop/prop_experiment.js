@@ -497,7 +497,8 @@ function renderResult(result) {
     + metric("Pool", `${result.pool.candidates} generadas aceptadas FT6M + ${result.pool.seeds} seeds UBS aceptadas FT6M + ${result.pool.manual || 0} manuales sin fases`);
   const engine = (result.settings?.engine_version || "v1").toUpperCase();
   document.querySelector("#axis").textContent = `${engine} · ${result.axis.from} → ${result.axis.to}`;
-  document.querySelector("#warnings").innerHTML = (result.warnings || []).map(item => `<div class="warning">${esc(item)}</div>`).join("");
+  const notices = [...(result.phase_one?.verdict?.reasons || []), ...(result.warnings || [])];
+  document.querySelector("#warnings").innerHTML = notices.map(item => `<div class="warning">${esc(item)}</div>`).join("");
   renderPortfolioContract(result);
   renderPoolOutcome(result);
   window.PropSearchBase.render(result.search_base, true, result.valuation_currency || "USD");
@@ -515,13 +516,16 @@ function phaseStatus(phase) {
 function renderPhases(result, job) {
   const running = job.status === "running";
   const phaseOne = result?.phase_one;
+  const verdict = phaseOne?.verdict;
   const phaseTwo = result?.phase_two;
   const phaseThree = result?.phase_three;
-  document.querySelector("#phase-one-state").textContent = phaseStatus(phaseOne);
+  document.querySelector("#phase-one-state").textContent = verdict
+    ? `${verdict.accepted ? "Superada" : "No superada"} · ${verdict.months_at_target}/${verdict.complete_months} meses en meta`
+    : phaseStatus(phaseOne);
   document.querySelector("#phase-two-state").textContent = phaseStatus(phaseTwo);
   document.querySelector("#phase-three-state").textContent = phaseStatus(phaseThree);
   document.querySelector("#run").disabled = running;
-  document.querySelector("#run-phase-two").disabled = running || result?.campaign_requires_rebuild || phaseOne?.status !== "completed";
+  document.querySelector("#run-phase-two").disabled = running || result?.campaign_requires_rebuild || !verdict?.accepted;
   document.querySelector("#run-phase-three").disabled = running || result?.campaign_requires_rebuild
     || phaseTwo?.status !== "completed" || Boolean(phaseTwo.failed_checks);
 }
