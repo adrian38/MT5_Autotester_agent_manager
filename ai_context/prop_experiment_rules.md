@@ -1,0 +1,107 @@
+# Experimenta Prop · reglas obligatorias de trabajo
+
+Este archivo recoge los objetivos y acuerdos del Portafolio Prop. Antes de
+investigar, explicar, editar, desplegar o lanzar una ejecución que afecte al
+laboratorio, leer este archivo completo. Si una tarea cambia una regla, un
+objetivo, una ventana, un cálculo, un motor o una fase, actualizar aquí el
+acuerdo correspondiente en el mismo cambio y dejar fecha y origen. Las notas
+históricas de [`prop_experiment.md`](prop_experiment.md) documentan lo que se
+probó en su momento. Las instrucciones posteriores y explícitas del usuario
+mandan y se incorporan a este archivo.
+
+## Objetivo
+
+- Pasar el mayor número de evaluaciones consecutivas de una fase dentro del
+  presupuesto disponible, con lotes ejecutables y señales que estarían
+  disponibles en tiempo real. Entre carteras con el mismo número de
+  aprobaciones, preferir la que tenga la menor mediana de días naturales
+  desde la activación hasta aprobar. Los siguientes desempates son tasa de
+  aprobación, margen libre mínimo y progreso observado hacia el objetivo.
+- Mostrar el número de cuentas iniciadas, aprobadas, falladas y pendientes,
+  por mes y en total. El máximo de compras por presupuesto es un techo
+  contable. Medir aparte el ritmo real de aprobaciones por mes.
+- Fondeo y retiros son otra etapa. Las aprobaciones en la ventana de selección
+  se presentan como resultado de búsqueda. Las validaciones se informan por
+  separado con sus fechas, datos, modelos y resultado.
+
+## Campaña y presupuesto
+
+- El caso de trabajo es The5ers Hyper Growth de una fase, cuenta simulada de
+  5.000 € y presupuesto de 1.000 € por mes. Usar el coste configurado de 52 €
+  para ese caso. La valoración del laboratorio se hace en EUR y utiliza las
+  cotizaciones observadas. Si se estudia otro perfil o cambian las condiciones
+  de la cuenta concreta, registrar el cambio y su evidencia antes de aplicarlo.
+- Las reglas del caso son objetivo del 10 %, stop-out estático del 6 % y
+  pausa diaria del 3 %. Una pausa diaria deja la evaluación activa. La cuenta
+  puede aprobar en el momento en que el saldo alcanza el objetivo.
+- Con evidencia intradía, comprar y activar la siguiente evaluación al
+  aprobar la anterior, si alcanza el presupuesto. Tras perder se aplica la
+  hora acordada desde el stop-out. El presupuesto se repone al siguiente mes.
+  El cobro y el reloj empiezan al activar la cuenta. Las aperturas se
+  procesan según llegan. Excluir las operaciones que ya estaban abiertas
+  antes de la activación. Una cuenta activa sin su primera apertura figura
+  «En curso · aún sin operaciones».
+
+## Lotes y margen
+
+- La configuración de la prueba usa Forex 1:30, metales e índices 1:25.
+  Conservar esta configuración mientras sigamos evaluando esa prueba.
+  La [referencia del 29 de octubre de 2026](https://propcrab.io/en/firms/the5ers/programs/the5ers-hyper-growth)
+  recoge ese 1:25. La [ficha pública de Hyper Growth del 1 de diciembre](https://www.the5ers.com/faqs/what-is-the-leverage-in-the-hyper-growth-program/)
+  indica 1:7,5 para metales e índices. Ante diferencias, contrastar y
+  registrar la especificación del símbolo que aplica al terminal de la cuenta
+  evaluada. Una ficha pública nueva no cambia por sí sola el escenario acordado.
+- Usar contrato, paso de lote y exposición equivalente en el bróker de
+  origen y en el destino. Para cada apertura, comprobar el margen de todas
+  las posiciones que coinciden en el tiempo contra el patrimonio y el margen
+  libre de ese instante. Los picos individuales de estrategias sirven para
+  medirlas por separado. La simulación conjunta decide la viabilidad.
+- Informar los momentos de margen máximo y margen libre mínimo con fecha,
+  patrimonio, posiciones, lotes y margen utilizado. Separar lo observado en
+  OHLC de lo verificado en el MT5 de destino. Solo usar un colchón adicional
+  como condición si se ha acordado y registrado con el usuario.
+
+## Motores y comparación
+
+- V1 y V2 son búsquedas independientes. Ejecutar V2 no ejecuta V1, ni toma
+  su cartera, sus lotes ni sus puntuaciones como punto de partida o como
+  resultado mínimo. La misma regla aplica en sentido inverso. Se pueden
+  compartir la campaña, la valoración de margen, las fuentes, la caché de
+  informes y las primitivas de evaluación de propuestas.
+- V2 debe buscar una mejora real en aprobaciones y rapidez. Comparar ambos
+  motores en ejecuciones separadas con el mismo pool, periodo, presupuesto,
+  precios, reglas de ejecución y criterio de evaluación. Informar las
+  aprobaciones, mediana, margen libre mínimo, rechazos, propuestas evaluadas y
+  tiempo de cálculo. Si V2 pierde en alguna medida, conservar el resultado
+  de la comparación. La mejora se demuestra con datos.
+- El selector configura la próxima búsqueda. El encabezado muestra el
+  motor de la ejecución activa a partir del estado del trabajo. Guardar otro
+  motor para la próxima búsqueda no cambia el que ya está calculando.
+
+## Fases y verificación
+
+1. Construir con OHLC OOS entre el 01-01-2025 y el 20-05-2026 inclusive.
+   Las fuentes son candidatas con Final Tick 6M aceptado, seeds UBS con su
+   Final Tick 6M aceptado y sets de portafolios manuales. Se pueden combinar
+   brókeres. Aplicar los filtros configurados, incluida la cuarentena.
+2. Congelar composición y exposición. Comparar OHLC M1 y Every Tick del
+   20-11-2025 al 20-11-2026 en los agentes de origen. Cuando una exclusión
+   obliga a recomponer, validar la revisión nueva antes de continuar.
+3. Medir la composición validada en 2020–2024 sin reoptimizar. La fase
+   histórica arranca cuando han terminado correctamente los controles MT5
+   de la revisión. Cada fase se puede lanzar desde su botón y encadenar con
+   el ajuste existente.
+
+Antes de cerrar una tarea, comprobar el cambio con pruebas focalizadas y,
+cuando afecte a resultados, contrastarlo con una reproducción identificable.
+Distinguir en la entrega lo desplegado, lo verificado, los cálculos aún en
+curso y las limitaciones de datos. No actualizar resultados guardados
+presentándolos como ejecuciones nuevas.
+
+## Últimos acuerdos
+
+- **2026-12-08, usuario.** Mantener el 1:25 de la prueba que se está
+  trabajando y comprobar los lotes que coinciden abiertos, con evidencia
+  del margen en conjunto y contraste de fuentes.
+- **2026-12-08, usuario.** V2 debe ser una búsqueda mejor e independiente de
+  V1. Leer y actualizar estas reglas en cada trabajo de Experimenta Prop.

@@ -334,6 +334,9 @@ peor que ninguno: quien lo lea creerá que ya ha visto lo que hay.
   seeds UBS con Final Tick 6M y las estrategias manuales al pool actual, aplica
   aparte el filtro de portafolios activos y registra lotes equivalentes, margen
   libre y resultados por tamaño de composición.
+- `prop_experiment_rules.md`: lectura y actualización obligatorias para
+  Experimenta Prop. Fija objetivos, campaña, margen, independencia de motores,
+  comparación de resultados y fases de trabajo.
 - `experiment_dev_remote_read.md`: cómo «Experimenta» lee AXI y RoboForex desde
   `dev`, que corre en Docker en la cuenta de ICTrading, sin abrir sus operaciones.
 - `dev_branch_test_paths.md`: por qué en la rama `dev` la ruta del nodo ICTrading

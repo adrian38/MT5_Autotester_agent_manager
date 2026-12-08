@@ -114,6 +114,12 @@ No hace falta elegir a mano: `tools.verify_project` los localiza por tema con
 
 ## Leer `ai_context/` antes de escribir código
 
+**Experimenta Prop.** Antes de investigar, explicar, modificar, desplegar o
+lanzar cualquier trabajo de Experimenta Prop o Portafolio Prop, leer completo
+[`ai_context/prop_experiment_rules.md`](ai_context/prop_experiment_rules.md).
+Actualizar ese archivo en el mismo cambio cuando se modifique una regla,
+objetivo, cálculo, motor, configuración acordada o fase del laboratorio.
+
 Es la primera consulta, no un buzón. Recoge trampas que ni el grafo ni `rg`
 pueden mostrar porque no están en el código de este repositorio. Antes de tocar
 un área: `rg -il <tema> ai_context/` y leer lo que salga. Las tres reincidencias
