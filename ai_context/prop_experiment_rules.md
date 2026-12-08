@@ -115,6 +115,8 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-09, implementación.** La preparación intradía con caché vive
+  en el motor común y conserva la misma campaña y orden de eventos.
 - **2026-12-09, implementación.** El encabezado de «Diseño de la prueba»
   identifica la última criba al terminar o al volver a abrir la pantalla.
 - **2026-12-08, implementación.** V1 y V2 exploran incorporaciones y

@@ -2,50 +2,15 @@
 
 from __future__ import annotations
 
-from functools import lru_cache, partial
+from functools import partial
 from heapq import nlargest, nsmallest
 from itertools import chain
 from random import Random
 
-from .prop_experiment_engine import (
-    _merge_position_events, _scale_events, evaluate, growth_series, search_compositions,
-)
+from .prop_experiment_engine import evaluate, search_compositions
+from .prop_experiment_engine import growth_builder as _growth_builder
 from .prop_experiment_search import CompositionSearchSpace
 from .prop_monthly_target import MONTHLY_APPROVAL_TARGET
-from .the5ers_hyper_growth_engine import GrowthDay
-
-
-class _PositionDays:
-    def __init__(self, days, position_maps):
-        self.days = days
-        self.position_maps = position_maps
-        self.observations = {}
-
-    def __len__(self):
-        return len(self.days)
-
-    def __getitem__(self, index):
-        if index not in self.observations:
-            day = self.days[index]
-            events = [rows[index] for rows in self.position_maps if index in rows]
-            self.observations[index] = GrowthDay(0.0, date=day, positions=_merge_position_events(events))
-        return self.observations[index]
-
-
-def _growth_builder(strategies):
-    events = {item.lab.key: item.position_events for item in strategies}
-
-    @lru_cache(maxsize=128)
-    def sized(key, units):
-        return {day: tuple(_scale_events(rows, units)) for day, rows in events[key].items()}
-
-    def build(selected, allocations, axis):
-        keys = sorted(item.lab.key for item in selected if allocations.get(item.lab.key))
-        if not keys or any(events[key] is None for key in keys):
-            return growth_series(selected, allocations, axis)
-        return _PositionDays(axis.days, [sized(key, allocations[key]) for key in keys])
-
-    return build
 
 
 class AdaptiveCompositionSearch(CompositionSearchSpace):

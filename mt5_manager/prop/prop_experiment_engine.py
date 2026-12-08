@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import statistics
 from collections import Counter
-from functools import cached_property
+from functools import cached_property, lru_cache
 from pathlib import Path
 from dataclasses import asdict, dataclass
 from math import isfinite
@@ -199,6 +199,39 @@ def _position_days(selected, axis):
             days.setdefault(index, []).append(_scale_events(events, units))
     return [GrowthDay(0.0, date=day, positions=_merge_position_events(days.get(index, ())))
             for index, day in enumerate(axis.days)]
+
+
+class _PositionDays:
+    def __init__(self, days, position_maps):
+        self.days = days
+        self.position_maps = position_maps
+        self.observations = {}
+
+    def __len__(self):
+        return len(self.days)
+
+    def __getitem__(self, index):
+        if index not in self.observations:
+            day = self.days[index]
+            events = [rows[index] for rows in self.position_maps if index in rows]
+            self.observations[index] = GrowthDay(0.0, date=day, positions=_merge_position_events(events))
+        return self.observations[index]
+
+
+def growth_builder(strategies):
+    events = {item.lab.key: item.position_events for item in strategies}
+
+    @lru_cache(maxsize=128)
+    def sized(key, units):
+        return {day: tuple(_scale_events(rows, units)) for day, rows in events[key].items()}
+
+    def build(selected, allocations, axis):
+        keys = sorted(item.lab.key for item in selected if allocations.get(item.lab.key))
+        if not keys or any(events[key] is None for key in keys):
+            return growth_series(selected, allocations, axis)
+        return _PositionDays(axis.days, [sized(key, allocations[key]) for key in keys])
+
+    return build
 
 
 def _strategy_key(item):
