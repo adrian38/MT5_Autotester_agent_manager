@@ -17,7 +17,7 @@ from mt5_manager.experiment.experiment_seed_sets import single_report_strategy
 from mt5_manager.prop.prop_experiment_cache import PropEvidenceCache
 from mt5_manager.prop.prop_experiment_engine import Evaluation, evaluate, executable_pool, result_payload, search
 from mt5_manager.prop.prop_experiment_engine_v2 import AdaptiveCompositionSearch, _growth_builder, search_v2
-from mt5_manager.prop.prop_experiment_engine_v3 import CoverageCompositionSearch, search_v3
+from mt5_manager.prop.prop_experiment_engine_v3 import CoverageCompositionSearch, _refine_final_coverage, search_v3
 from mt5_manager.prop.prop_experiment_periods import _observed_daily_margins
 from mt5_manager.prop.prop_experiment_search import CompositionSearch, CompositionSearchSpace
 from mt5_manager.prop.prop_experiment_service import DEFAULT_SETTINGS, PropExperimentCoordinator
@@ -179,8 +179,11 @@ class PropV2SearchTests(unittest.TestCase):
                 self.assertEqual(candidates, items)
                 self.assertEqual(discarded, Counter())
                 self.assertEqual(coordinator._phase_one_pool({**settings, "engine_version": "v2"})[0], items)
-        result = search_v3(candidates, axis, profile("the5ers-growth"), settings,
-                           monthly_window=("2025-01-01", "2025-02-01"))
+        with patch("mt5_manager.prop.prop_experiment_engine_v3._refine_final_coverage",
+                   wraps=_refine_final_coverage) as final_refiner:
+            result = search_v3(candidates, axis, profile("the5ers-growth"), settings,
+                               monthly_window=("2025-01-01", "2025-02-01"))
+        final_refiner.assert_called_once()
         self.assertEqual(result.allocations, {"admitted": 1})
         self.assertEqual(result.evaluation.monthly_passes, (1,))
         self.assertTrue(result.evaluation.margin_feasible)
@@ -200,6 +203,30 @@ class PropV2SearchTests(unittest.TestCase):
         self.assertEqual(allocation, {"a": 1, "b": 1})
         self.assertEqual(result.monthly_passes, (15,))
         self.assertTrue(result.margin_feasible)
+
+    def test_v3_final_refinement_can_replace_a_redundant_member_with_executable_lots(self):
+        rejected = []
+
+        def replay(allocation, *, require_feasible_margin=False):
+            if "d" in allocation or {"b", "c"} <= allocation.keys():
+                rejected.append(require_feasible_margin)
+                if require_feasible_margin:
+                    raise CandidateMarginViolation(1, -100)
+                return Evaluation(1, 1, 100, 1, 100, {}, margin_rejections=1, monthly_passes=(1,))
+            count = 8 if "c" in allocation else 5
+            return Evaluation(count, count, 100, 1, 100, {}, monthly_passes=(count,))
+
+        labs = [_strategy(key, 0, (0,)) for key in "abcd"]
+        strategies = {item.lab.key: item for item in executable_pool(labs, set(), set())}
+        axis = LabAxis(("2025-01-02",), (0,), 1)
+        optimizer = CoverageCompositionSearch(dict.fromkeys(strategies, 2000), 5000, {"a"}, replay, None,
+                                              intraday=True)
+        selected = _refine_final_coverage(optimizer, {"a": 1, "b": 1}, strategies, axis, ("2025-01",))
+
+        self.assertEqual(selected, {"a": 1, "c": 1})
+        self.assertEqual(optimizer.measure(selected).monthly_passes, (8,))
+        self.assertTrue(rejected)
+        self.assertTrue(all(rejected))
 
     def test_v3_replays_an_infeasible_parent_when_its_monthly_breakdown_is_needed(self):
         calls = []

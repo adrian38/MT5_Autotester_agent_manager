@@ -3,6 +3,7 @@
 from functools import partial
 from heapq import nlargest
 from itertools import chain, combinations
+from random import Random
 
 from .prop_experiment_engine import Evaluation, evaluate, growth_builder, search_compositions
 from .prop_experiment_search import CompositionSearchSpace, _lot_probes
@@ -20,6 +21,62 @@ def _scaled(allocation, numerator, denominator):
 def _coverage_rank(result):
     floor = sorted(min(count, result.approval_target) for count in result.monthly_passes)
     return sum(floor[:4]), result.score
+
+
+def _compacted_allocation(optimizer, allocations):
+    baseline = optimizer.measure(allocations).monthly_passes
+    current = allocations
+    for key in sorted(allocations.keys() - optimizer.required, key=lambda name: (-allocations[name], name)):
+        if len(current) == 1:
+            break
+        proposal = {name: lots for name, lots in current.items() if name != key}
+        result = optimizer._screen_margin(proposal, _signature(proposal))
+        if result.margin_feasible and all(actual >= needed for actual, needed in zip(result.monthly_passes, baseline)):
+            current = proposal
+    return current
+
+
+def _shortlists(strategies, caps, axis, months, counts):
+    weak_months = sorted(zip(counts, months))[:5]
+    tiers = []
+    for _, month in weak_months:
+        days = [index for index, day in enumerate(axis.days) if day.startswith(month)]
+
+        def credit(key):
+            units = max(1, caps[key] // 3)
+            gains = (strategies[key].series[day] * units for day in days)
+            return sum(min(600.0, gain) - .55 * max(0.0, -gain - 140.0) for gain in gains)
+
+        tiers.append(nlargest(110, strategies, key=credit))
+    return [*tiers, tuple(strategies)]
+
+
+def _refine_final_coverage(optimizer, allocations, strategies, axis, months):
+    optimizer.stage = "Reajustando composición y cobertura V3"
+    current = _compacted_allocation(optimizer, allocations)
+    best = max((current, allocations), key=optimizer.rank)
+    rng = Random(1)
+    for _ in range(3):
+        previous = best
+        best_score = optimizer.rank(best)
+        tracked = optimizer.measure(current)
+        shortlists = _shortlists(strategies, optimizer.caps, axis, months, tracked.monthly_passes)
+        for _ in range(400):
+            proposal = current.copy()
+            for _ in range(rng.choice((1, 1, 2, 3))):
+                key = rng.choice(rng.choice(shortlists))
+                cap = optimizer.caps[key]
+                lots = rng.choice((1, max(1, cap // 10), max(1, cap // 5), max(1, cap // 3)))
+                proposal[key] = max(proposal.get(key, 0), lots)
+            result = optimizer._screen_margin(proposal, _signature(proposal))
+            if result.score > best_score:
+                best = proposal
+                best_score = result.score
+        if best == previous:
+            break
+        current = _compacted_allocation(optimizer, best)
+        best = max((current, best), key=optimizer.rank)
+    return best
 
 
 class CoverageCompositionSearch(CompositionSearchSpace):
@@ -207,4 +264,4 @@ def search_v3(strategies, axis, profile, settings, progress=None, required_keys=
     evaluator = partial(evaluate, build_growth_series=growth_builder(strategies))
     return search_compositions(strategies, axis, profile, settings, progress, required_keys,
                                optimizer_factory=factory, evaluator=evaluator,
-                               monthly_window=monthly_window)
+                               monthly_window=monthly_window, final_refiner=_refine_final_coverage)

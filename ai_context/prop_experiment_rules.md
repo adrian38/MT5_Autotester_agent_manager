@@ -121,6 +121,15 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-09, implementación.** Después del ajuste intradía de Hyper Growth,
+  V3 prueba retirar miembros prescindibles y añadir lotes pequeños de
+  estrategias útiles en los meses con menos aprobaciones. Conserva como
+  candidata la composición previa y elige por el criterio mensual vigente
+  tras repetir la campaña. Sobre las 3.003 estrategias, el ajuste pasó de 85
+  a 88 aprobaciones y de 41 a 45 fallos. La mediana quedó en cuatro días,
+  con cero rechazos, 0 de 16 meses en meta y 1.185 composiciones comparadas
+  en 53,79 segundos. En la muestra controlada de 23 estrategias
+  conservó las 57 aprobaciones de partida.
 - **2026-12-09, diagnóstico.** En el inventario completo de 3.003 estrategias,
   V3 con la prueba del lote mínimo obtuvo 85 aprobaciones, mediana de cuatro
   días y 0 de 16 meses en meta. Ampliar desde el principio las propuestas de

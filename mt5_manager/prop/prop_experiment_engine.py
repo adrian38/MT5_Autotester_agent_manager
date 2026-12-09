@@ -399,6 +399,7 @@ def search_compositions(
     settings: dict[str, float | int], progress: Callable[[str], None] | None,
     required_keys: set[str] | None,
     *, optimizer_factory, evaluator, incumbent: dict[str, int] | None = None, monthly_window=None,
+    final_refiner=None,
 ) -> SearchResult:
     capital = float(settings["capital"])
     months = target_months(monthly_window) if profile.profile_id == "the5ers-growth" else ()
@@ -432,6 +433,8 @@ def search_compositions(
         optimizer.stage = "Ajustando lotes con margen intradía"
         allocations = max(optimizer.nearby_lot_allocations(allocations), key=optimizer.rank)
         allocations = refine_intraday_composition(optimizer, allocations, by_key, axis, months)
+        if final_refiner is not None:
+            allocations = final_refiner(optimizer, allocations, by_key, axis, months)
         measured = optimizer.measure(allocations)
     if not measured.margin_feasible:
         raise ValueError("Ninguna composición evaluada sostuvo todas sus posiciones con el margen libre")
