@@ -121,6 +121,11 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-09, implementación.** V3 interrumpe la simulación de una
+  propuesta durante la selección de carteras si ya ha rechazado una apertura
+  por margen o ha observado margen libre por debajo de la tolerancia vigente.
+  Las propuestas viables recorren la campaña completa. Si más tarde hacen
+  falta las cifras mensuales de una propuesta descartada, se reejecuta entera.
 - **2026-12-09, implementación.** La simulación omite observaciones repetidas
   cuando el mismo instante no cambia posiciones ni saldo. Conserva todos los
   puntos de valoración al cambiar precios, cerrar o abrir posiciones.

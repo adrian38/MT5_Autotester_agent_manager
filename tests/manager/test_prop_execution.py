@@ -13,7 +13,7 @@ from mt5_manager.prop.prop_experiment_search import CompositionSearch
 from mt5_manager.prop.prop_profiles import profile
 from mt5_manager.prop.prop_search_base import search_base_payload
 from mt5_manager.prop.prop_experiment_validation import _request, _validation_groups
-from mt5_manager.prop.prop_position_book import PositionEvent, PropPosition
+from mt5_manager.prop.prop_position_book import CandidateMarginViolation, PositionEvent, PropPosition
 from mt5_manager.prop.the5ers_hyper_growth_budget import simulate_monthly_campaign
 from mt5_manager.prop.the5ers_hyper_growth_engine import GrowthDay, simulate_evaluation
 from mt5_manager.prop.the5ers_hyper_growth_rules import HYPER_GROWTH_5K
@@ -304,9 +304,29 @@ class PropExecutionTests(unittest.TestCase):
         program = profile('the5ers-growth')
         settings = {'capital': 5000.0, 'bankroll_eur': 1000.0, 'evaluation_fee_eur': 52.0}
         measured = evaluate([strategy], {'set': 1}, axis, program, 5000, 120)
+        self.assertEqual(evaluate([strategy], {'set': 1}, axis, program, 5000, 120,
+                                  require_feasible_margin=True), measured)
+        with self.assertRaises(CandidateMarginViolation) as rejected:
+            evaluate([strategy], {'set': 2}, axis, program, 5000, 120, require_feasible_margin=True)
+        self.assertEqual(rejected.exception.rejections, 1)
         analysis = attempt_analysis(SearchResult({'set': 1}, measured, (strategy,)), axis, program, settings)
         snapshot = analysis['execution']['margin_events']['minimum_free']
         self.assertEqual((snapshot['time'], snapshot['free']), (later.isoformat(), 100))
         self.assertEqual(measured.peak_margin, snapshot['used'])
         self.assertEqual([(row['symbol'], row['lot'], row['used']) for row in snapshot['positions']],
                          [('XAUUSD', 0.16, 2560), ('XAGUSD', 0.13, 2340)])
+
+    def test_candidate_with_negative_free_margin_is_rejected_after_a_valid_opening(self):
+        opened = datetime(2026, 2, 23, 9)
+        closed = opened.replace(hour=10)
+        position = PropPosition('XAUUSD', opened, closed, 100, 101.05, 1, 1, 1000, -1, 25, -1050)
+        day = opened.date().isoformat()
+        series = (GrowthDay(0, date=day, positions=(
+            PositionEvent(opened, position, True), PositionEvent(closed, position, False),
+        )),)
+        normal = simulate_monthly_campaign(series, (day,), HYPER_GROWTH_5K, 1000, 52)
+        self.assertEqual(normal.margin_rejections, 0)
+        self.assertLess(normal.minimum_free_margin, 0)
+        with self.assertRaises(CandidateMarginViolation) as screened:
+            simulate_monthly_campaign(series, (day,), HYPER_GROWTH_5K, 1000, 52, require_feasible_margin=True)
+        self.assertEqual(screened.exception.minimum_free, normal.minimum_free_margin)

@@ -16,10 +16,10 @@ from mt5_manager.experiment.experiment_seed_sets import single_report_strategy
 from mt5_manager.prop.prop_experiment_cache import PropEvidenceCache
 from mt5_manager.prop.prop_experiment_engine import Evaluation, evaluate, executable_pool, result_payload, search
 from mt5_manager.prop.prop_experiment_engine_v2 import AdaptiveCompositionSearch, _growth_builder, search_v2
-from mt5_manager.prop.prop_experiment_engine_v3 import search_v3
+from mt5_manager.prop.prop_experiment_engine_v3 import CoverageCompositionSearch, search_v3
 from mt5_manager.prop.prop_experiment_search import CompositionSearch, CompositionSearchSpace
 from mt5_manager.prop.prop_intraday_search import refine_intraday_composition
-from mt5_manager.prop.prop_position_book import PositionEvent, PropPosition
+from mt5_manager.prop.prop_position_book import CandidateMarginViolation, PositionEvent, PropPosition
 from mt5_manager.prop.prop_profiles import profile
 from portfolio_manager.ubs_portfolio import ClosedTrade, PeriodReport
 
@@ -146,6 +146,23 @@ class PropV2SearchTests(unittest.TestCase):
                               monthly_window=("2025-01-01", "2025-02-01"))
         self.assertIn("a", found.allocations)
         self.assertGreater(found.evaluation.passed, 0)
+
+    def test_v3_replays_an_infeasible_parent_when_its_monthly_breakdown_is_needed(self):
+        calls = []
+
+        def replay(_allocation, *, require_feasible_margin=False):
+            calls.append(require_feasible_margin)
+            if require_feasible_margin:
+                raise CandidateMarginViolation(1, 200)
+            return Evaluation(1, 1, 100, 1, 100, {}, margin_rejections=1, monthly_passes=(1,))
+
+        optimizer = CoverageCompositionSearch({"a": 100}, 5000, set(), replay, None, intraday=True)
+        candidate, signature = {"a": 1}, (("a", 1),)
+        self.assertFalse(optimizer._screen_margin(candidate, signature).margin_feasible)
+        optimizer._screen_margin(candidate, signature)
+        self.assertEqual(optimizer.measure(candidate).monthly_passes, (1,))
+        self.assertEqual(len(optimizer.scores), 1)
+        self.assertEqual(calls, [True, False])
 
     def test_adjustment_checks_when_positions_overlap_instead_of_summing_daily_peaks(self):
         days = tuple((date(2025, 1, 1) + timedelta(days=i)).isoformat() for i in range(31))

@@ -46,10 +46,13 @@ class CompositionSearchSpace:
     def measure(self, allocation):
         key = tuple(sorted(allocation.items()))
         if key not in self.scores:
-            self.scores[key] = self.evaluate(allocation)
-            if self.progress and len(self.scores) % 250 == 0:
-                self.progress(f"{self.stage} · {len(self.scores)} composiciones")
+            self._record_evaluation(key, self.evaluate(allocation))
         return self.scores[key]
+
+    def _record_evaluation(self, signature, result):
+        self.scores[signature] = result
+        if self.progress and len(self.scores) % 250 == 0:
+            self.progress(f"{self.stage} · {len(self.scores)} composiciones")
 
     def rank(self, allocation):
         return self.evaluation_rank(self.measure(allocation))

@@ -105,7 +105,7 @@ def _next_activation(
 def simulate_monthly_campaign(
     series: Sequence[float | GrowthDay], days: Sequence[str], rules: HyperGrowthRules,
     bankroll_eur: float, fee_eur: float,
-    *, margin_audit: MarginAudit | None = None,
+    *, margin_audit: MarginAudit | None = None, require_feasible_margin: bool = False,
 ) -> MonthlyCampaign:
     """Compra pruebas consecutivas y espera una hora tras un stop-out intradía."""
     if len(series) != len(days):
@@ -124,7 +124,8 @@ def simulate_monthly_campaign(
             cursor, event = next_cursor, 0
             continue
         spent[month] += fee_eur
-        result = simulate_evaluation(series, cursor, rules, start_event=event, margin_audit=margin_audit)
+        result = simulate_evaluation(series, cursor, rules, start_event=event, margin_audit=margin_audit,
+                                     require_feasible_margin=require_feasible_margin)
         attempts.append(BudgetAttempt(result, month, fee_eur, activated_on, days[result.end_index - 1]))
         if not result.completed:
             break

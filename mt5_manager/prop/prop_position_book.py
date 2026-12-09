@@ -71,6 +71,12 @@ class MarginAudit:
             self.minimum_free = row
 
 
+class CandidateMarginViolation(Exception):
+    def __init__(self, rejections: int, minimum_free: float) -> None:
+        self.rejections = rejections
+        self.minimum_free = minimum_free
+
+
 class PositionBook:
     def __init__(self, capital: float, margin_audit: MarginAudit | None = None) -> None:
         self.balance = capital
@@ -81,6 +87,7 @@ class PositionBook:
         self.minimum_free = capital
         self.has_opened = False
         self.margin_audit = margin_audit
+        self.require_feasible_margin = False
 
     def snapshot(self) -> tuple[float, float]:
         equity, margin = self.balance, 0.0
@@ -93,6 +100,8 @@ class PositionBook:
     def _observe_margin(self, when: datetime, equity: float, margin: float) -> None:
         self.peak_margin = max(self.peak_margin, margin)
         self.minimum_free = min(self.minimum_free, equity - margin)
+        if self.minimum_free < -1e-9 and self.require_feasible_margin:
+            raise CandidateMarginViolation(self.rejections, self.minimum_free)
         if self.margin_audit is not None:
             self.margin_audit.observe(when, equity, margin, self.open_positions, self.marks)
 
@@ -116,6 +125,8 @@ class PositionBook:
                     for event in events)
         if margin + added > equity + 1e-9:
             self.rejections += len(events)
+            if self.require_feasible_margin:
+                raise CandidateMarginViolation(self.rejections, self.minimum_free)
         else:
             self.open_positions.update((event.position, event.units) for event in events)
             self.has_opened |= bool(events)

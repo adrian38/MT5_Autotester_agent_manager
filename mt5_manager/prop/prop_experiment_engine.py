@@ -336,12 +336,15 @@ def evaluate(
     profile: PropProfile, capital: float, max_days: int,
     bankroll_eur: float | None = None, evaluation_fee_eur: float | None = None,
     *, build_growth_series=growth_series, months=(), approval_target=MONTHLY_APPROVAL_TARGET,
+    require_feasible_margin=False,
 ) -> Evaluation:
     if profile.profile_id == "the5ers-growth":
+        screening = {"require_feasible_margin": True} if require_feasible_margin else {}
         campaign = simulate_monthly_campaign(
             build_growth_series(strategies, allocations, axis), axis.days, rules_for_capital(capital),
             float(1000.0 if bankroll_eur is None else bankroll_eur),
             float(52.0 if evaluation_fee_eur is None else evaluation_fee_eur),
+            **screening,
         )
         approvals = [attempt for attempt in campaign.attempts if attempt.passed]
         passed_days = [attempt.days for attempt in approvals]
@@ -414,8 +417,8 @@ def search_compositions(
     if required - by_key.keys():
         raise ValueError("Faltan estrategias obligatorias para recomponer el Portafolio Prop")
 
-    def evaluate_proposal(proposal):
-        return evaluator(tuple(by_key[key] for key in proposal), proposal, **kwargs)
+    def evaluate_proposal(proposal, **options):
+        return evaluator(tuple(by_key[key] for key in proposal), proposal, **kwargs, **options)
 
     daily_margins = {key: item.margin_by_day for key, item in by_key.items() if item.margin_by_day}
     optimizer = optimizer_factory(

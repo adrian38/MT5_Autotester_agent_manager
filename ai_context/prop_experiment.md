@@ -88,6 +88,21 @@ cero rechazos por margen en las dos muestras.
 | 2 | V2 | 44 | 16 | 3 | 9 | 12,44 € | 6.116 | 93,38 |
 | 2 | V3 | 44 | 20 | 2,5 | 7 | 180,41 € | 8.462 | 139,61 |
 
+La primera criba completa de V3 evaluó 107.313 composiciones. De ellas,
+48.709 quedaron fuera por margen. V3 interrumpe ahora la simulación de
+una propuesta en el primer rechazo de apertura o el primer margen libre
+negativo fuera de tolerancia al seleccionar qué carteras expandir.
+Si el refinamiento necesita el detalle mensual de una cartera excluida,
+se vuelve a simular en la ventana completa.
+
+La reproducción de la semilla 2, con 8.462 propuestas, pasó de 137,24 s
+a 92,21 s tras quitar valoraciones duplicadas y cortar las simulaciones
+inviables. Las aprobaciones, fallos, meses, mediana, margen y propuestas
+coincidieron. El diferencial de 221 carteras del pool real conservó
+los resultados y la auditoría completos al eliminar valoraciones repetidas.
+El corte temprano descartó las 195 inviables de ese conjunto y dio
+el mismo resultado para las 26 viables.
+
 ### Búsqueda de V1
 
 La búsqueda evalúa varias escalas de lote de cada estrategia elegible, hasta

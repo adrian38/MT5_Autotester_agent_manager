@@ -4,8 +4,9 @@ from functools import partial
 from heapq import nlargest
 from itertools import chain, combinations
 
-from .prop_experiment_engine import evaluate, growth_builder, search_compositions
+from .prop_experiment_engine import Evaluation, evaluate, growth_builder, search_compositions
 from .prop_experiment_search import CompositionSearchSpace, _lot_probes
+from .prop_position_book import CandidateMarginViolation
 
 
 def _signature(allocation):
@@ -31,6 +32,28 @@ class CoverageCompositionSearch(CompositionSearchSpace):
         self.caps = {key: int((self.capital + 1e-9) / margin) for key, margin in self.margins.items()}
         self.single_lots = {}
         self.month_leaders = ()
+        self._screened_out = set()
+
+    def measure(self, allocation):
+        signature = _signature(allocation)
+        if signature in self._screened_out:
+            # A later refinement may need the monthly breakdown of an infeasible parent.
+            self.scores[signature] = self.evaluate(allocation)
+            self._screened_out.remove(signature)
+        return super().measure(allocation)
+
+    def _screen_margin(self, allocation, signature):
+        if not self.intraday:
+            return self.measure(allocation)
+        if signature not in self.scores:
+            try:
+                result = self.evaluate(allocation, require_feasible_margin=True)
+            except CandidateMarginViolation as rejected:
+                self._screened_out.add(signature)
+                result = Evaluation(0, 0, 0, 0, 0, {}, margin_rejections=rejected.rejections,
+                                    minimum_free_margin=rejected.minimum_free)
+            self._record_evaluation(signature, result)
+        return self.scores[signature]
 
     def _single_proposals(self, base):
         measured = []
@@ -113,7 +136,7 @@ class CoverageCompositionSearch(CompositionSearchSpace):
                 continue
             if not self.intraday and not self.fits(allocation):
                 continue
-            measured = self.measure(allocation)
+            measured = self._screen_margin(allocation, signature)
             if measured.margin_feasible:
                 eligible[signature] = allocation, measured
         leaders, members_seen = {}, {}
