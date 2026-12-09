@@ -121,6 +121,12 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-09, diagnóstico.** La búsqueda local ampliada pasó de 85 a 103
+  aprobaciones al rejugar la campaña completa con el inventario recargado,
+  con cero rechazos por margen. El mejor mes tuvo 10 y la candidata con
+  mejor mínimo tuvo cinco en su peor mes. El veredicto de fase 1 sigue
+  pendiente con 0 de 16 meses en meta. Los diagnósticos conservan la ventana,
+  el presupuesto y las reglas de ejecución de la criba guardada.
 - **2026-12-09, diagnóstico.** Una mejora aislada en un mes sólo se traslada
   al resultado si la misma cartera y sus lotes pasan las comprobaciones
   de toda la campaña. Julio tuvo 14 aprobaciones al buscar sólo ese mes,

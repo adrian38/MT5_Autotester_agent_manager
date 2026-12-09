@@ -135,6 +135,25 @@ debajo del mínimo de 15. Los registros de reproducción son
 `target15_wide_*.log`, `target15_stalled_campaign.log` y
 `target15_merged_wide_final.log` en `runtime/prop_bench/`.
 
+Una segunda carga del inventario de fase 1 confirmó las mismas 2.995
+estrategias, señales OHLC y fechas. Las 2.995 estrategias ocupan 1.745
+grupos si se compara símbolo, instante, apertura o cierre y dirección de
+cada evento. Esa comparación mide diversidad temporal y admite diferencias
+de lotes y costes entre las estrategias de cada grupo.
+
+El barrido fuera del servicio amplió los lotes y las sustituciones de
+carteras completas. También probó propuestas con margen aproximado por
+franjas intradía y reservó puestos en la búsqueda a secuencias de señales
+distintas. El simulador del manager repitió las mejores propuestas con los
+mismos lotes fijos y el inventario recién cargado. La mejor por déficit
+mensual registró 103 aprobaciones, 19 fallos, cinco días de mediana y
+111,17 € de margen libre mínimo. Sus meses completos fueron
+`[6, 5, 5, 6, 5, 7, 5, 6, 5, 6, 7, 3, 10, 6, 9, 8]`. La candidata más
+pareja verificada llegó a cinco aprobaciones en su peor mes y a 91 en la
+campaña. Ambas quedaron en cero de 16 meses con 15 aprobaciones. Las
+reproducciones están en `target15_verificacion_actual.log` en el directorio
+local `runtime/prop_bench/`. La búsqueda guardada del laboratorio es V3.
+
 ### Búsqueda de V1
 
 La búsqueda evalúa varias escalas de lote de cada estrategia elegible, hasta
