@@ -159,6 +159,17 @@ están en `target15_verificacion_actual.log` en el directorio local
 `runtime/prop_bench/`. La criba de control de V3 repitió las 85 aprobaciones,
 41 fallos y 107.313 composiciones del resultado guardado.
 
+La búsqueda posterior usó el avance del saldo durante las primeras 48 horas
+y el tiempo de ocupación de las cuentas largas para elegir qué combinaciones
+probar. También evaluó posibles ciclos rápidos desde tres horas de activación
+por día del calendario. Esas activaciones hipotéticas sirven para elegir
+propuestas. Las compras y los veredictos de cada candidata se calcularon
+con la campaña consecutiva y los mismos requisitos. El simulador del manager
+reprodujo 107 aprobaciones, 20 fallos y una mediana de 4 días. De las 107,
+103 ocurrieron en meses completos. El peor mes quedó en tres y ningún mes
+completo alcanzó 15. La evidencia está en `target15_verificacion_actual.log`
+y el contraste de los ciclos cortos en `target15_verificar_ciclos.log`.
+
 ### Búsqueda de V1
 
 La búsqueda evalúa varias escalas de lote de cada estrategia elegible, hasta

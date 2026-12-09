@@ -121,6 +121,11 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-09, diagnóstico.** Usar el avance del saldo y los ciclos rápidos
+  para seleccionar propuestas dio 107 aprobaciones en la campaña de fase 1.
+  La reproducción del manager confirmó 103 en meses completos, una mediana
+  de cuatro días y cero rechazos por margen. El mínimo se siguió evaluando
+  por fecha real de aprobación en la campaña consecutiva y dio 0 de 16.
 - **2026-12-09, diagnóstico.** La búsqueda local ampliada pasó de 85 a 105
   aprobaciones al rejugar la campaña completa con el inventario recargado,
   con cero rechazos por margen. Una cartera especializada llegó a 14 en
