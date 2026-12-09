@@ -121,6 +121,10 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-09, diagnóstico.** Una mejora aislada en un mes sólo se traslada
+  al resultado si la misma cartera y sus lotes pasan las comprobaciones
+  de toda la campaña. Julio tuvo 14 aprobaciones al buscar sólo ese mes,
+  pero esa cartera tuvo 112 rechazos por margen en la ventana completa.
 - **2026-12-09, implementación.** V3 interrumpe la simulación de una
   propuesta durante la selección de carteras si ya ha rechazado una apertura
   por margen o ha observado margen libre por debajo de la tolerancia vigente.

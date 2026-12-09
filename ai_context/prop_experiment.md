@@ -103,6 +103,38 @@ los resultados y la auditoría completos al eliminar valoraciones repetidas.
 El corte temprano descartó las 195 inviables de ese conjunto y dio
 el mismo resultado para las 26 viables.
 
+### Diagnóstico del mínimo mensual de V3
+
+En el replay de la cartera de 85 aprobaciones, la única evaluación que
+aprobó en julio de 2025 empezó el 30 de junio y terminó el 28 de julio,
+tras 29 días y siete pausas diarias. En julio sólo se compró una evaluación
+nueva por 52 €. La campaña completa tuvo cero días sin presupuesto.
+
+El diagnóstico del 09-12-2026 mantuvo el pool OHLC de 2.995 estrategias
+de `runtime/prop_bench/pool_current.pkl`, las tarifas, el apalancamiento
+y el margen intradía. Al optimizar cada mes por separado, las pasadas
+ampliadas encontraron 14 aprobaciones en julio, 11 en agosto y 9 en
+diciembre de 2025, en 260.905, 273.997 y 245.907 propuestas respectivamente.
+Son carteras específicas de cada mes y la simulación aislada comienza sin
+una cuenta arrastrada. Son pruebas de búsqueda, no cotas de lo alcanzable.
+
+Al probar esas tres carteras sin reajuste en toda la ventana, surgieron
+112, 116 y 45 rechazos por margen, respectivamente. Una búsqueda de lotes
+fijos más bajos para cada una (siete escalados conjuntos y 250 asignaciones
+deterministas por cartera) obtuvo 6, 5 y 5 aprobaciones en su mes
+objetivo, respectivamente, con cero rechazos en la ventana completa.
+El registro está en `target15_specialists_global.log`.
+
+En la campaña completa, ponderar los tramos de evaluación estancada dio
+una cartera de 88 aprobaciones y 44 fallos que siguió en una aprobación
+en julio y dos en agosto. Al explorar cambios por símbolo e incorporar
+los bloques de los meses aislados, una alternativa subió ambos meses a
+tres y cayó a 67 aprobaciones totales, con un mínimo de una en junio.
+Los resultados son experimentales y todas esas carteras quedaron por
+debajo del mínimo de 15. Los registros de reproducción son
+`target15_wide_*.log`, `target15_stalled_campaign.log` y
+`target15_merged_wide_final.log` en `runtime/prop_bench/`.
+
 ### Búsqueda de V1
 
 La búsqueda evalúa varias escalas de lote de cada estrategia elegible, hasta
