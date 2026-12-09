@@ -121,6 +121,11 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-09, implementación.** V3 prueba un tamaño superior a la
+  estimación individual en Hyper Growth. Al reajustar una cartera comprueba
+  también cambios pequeños de lotes aunque el cálculo diario dé capacidad
+  cero. Ambas propuestas se reproducen con los lotes fijos y el margen real
+  de toda la campaña antes de poder entrar en el resultado.
 - **2026-12-09, implementación.** Hyper Growth entrega a los motores las
   estrategias con lotes y datos intradía reproducibles. Si el máximo de
   margen estimado por día deja el lote mínimo fuera, V3 prueba una unidad
