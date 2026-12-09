@@ -26,14 +26,13 @@ class CoverageCompositionSearch(CompositionSearchSpace):
     ROUNDS = 15
     PATIENCE = 5
 
-    def __init__(self, *args, intraday, probe_exact_lots=False, **kwargs):
+    def __init__(self, *args, intraday, probe_minimum=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.intraday = intraday
-        self.probe_exact_lots = intraday and probe_exact_lots
         self.caps = {key: int((self.capital + 1e-9) / margin) for key, margin in self.margins.items()}
         self.minimum_lot_keys = (
             frozenset(key for key, cap in self.caps.items() if not cap)
-            if self.probe_exact_lots else frozenset()
+            if intraday and probe_minimum else frozenset()
         )
         self.single_lots = {}
         self.month_leaders = ()
@@ -74,12 +73,6 @@ class CoverageCompositionSearch(CompositionSearchSpace):
                 continue
             lots = sorted({*_lot_probes(cap), max(1, cap * 2 // 3)})
             results = [(key, units, self.measure({**base, key: units})) for units in lots]
-            if self.probe_exact_lots:
-                units = cap + max(1, cap // 5)
-                allocation = {**base, key: units}
-                result = self._screen_margin(allocation, _signature(allocation))
-                if result.margin_feasible:
-                    results.append((key, units, result))
             measured.extend(row for row in results if row[2].margin_feasible)
             self.single_lots[key] = max(results, key=lambda row: row[2].score)[1]
         if measured:
@@ -131,19 +124,11 @@ class CoverageCompositionSearch(CompositionSearchSpace):
         yield from self._additions(current, partners)
         yield from self._additions(_scaled(current, 2, 3), dict.fromkeys(chain(partners[:12], minimum_lots)))
         yield from self.lot_changes(current, ())
-        if self.probe_exact_lots:
-            yield from self._exact_lot_changes(current)
         removable = sorted(current.keys() - self.required,
                            key=lambda key: (-self.margins[key] * current[key], key))
         for key in removable[:3]:
             remaining = {name: units for name, units in current.items() if name != key}
             yield from self._additions(remaining, dict.fromkeys(chain(partners[:10], minimum_lots)))
-
-    def _exact_lot_changes(self, current):
-        for key, old in current.items():
-            # The campaign screens each proposal against the observed opening and free margin.
-            for units in sorted({old - 1, old + 1, old * 5 // 4} - {0, old}):
-                yield {**current, key: units}
 
     def _cross_blocks(self, frontier):
         for left, right in combinations(frontier[:10], 2):
@@ -218,7 +203,7 @@ class CoverageCompositionSearch(CompositionSearchSpace):
 def search_v3(strategies, axis, profile, settings, progress=None, required_keys=None, *, monthly_window=None):
     factory = partial(CoverageCompositionSearch,
                       intraday=all(item.position_events is not None for item in strategies),
-                      probe_exact_lots=profile.profile_id == 'the5ers-growth')
+                      probe_minimum=profile.profile_id == 'the5ers-growth')
     evaluator = partial(evaluate, build_growth_series=growth_builder(strategies))
     return search_compositions(strategies, axis, profile, settings, progress, required_keys,
                                optimizer_factory=factory, evaluator=evaluator,

@@ -121,11 +121,13 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
-- **2026-12-09, implementación.** V3 prueba un tamaño superior a la
-  estimación individual en Hyper Growth. Al reajustar una cartera comprueba
-  también cambios pequeños de lotes aunque el cálculo diario dé capacidad
-  cero. Ambas propuestas se reproducen con los lotes fijos y el margen real
-  de toda la campaña antes de poder entrar en el resultado.
+- **2026-12-09, diagnóstico.** En el inventario completo de 3.003 estrategias,
+  V3 con la prueba del lote mínimo obtuvo 85 aprobaciones, mediana de cuatro
+  días y 0 de 16 meses en meta. Ampliar desde el principio las propuestas de
+  lotes produjo 79, mediana de seis días y 0 de 16. Se retiró esa variante
+  de la búsqueda principal y se conservó la comprobación intradía del lote
+  mínimo. Los dos resultados tuvieron cero rechazos por margen en la cartera
+  final. El menor déficit mensual cuadrático fue 1.642 frente a 1.752.
 - **2026-12-09, implementación.** Hyper Growth entrega a los motores las
   estrategias con lotes y datos intradía reproducibles. Si el máximo de
   margen estimado por día deja el lote mínimo fuera, V3 prueba una unidad

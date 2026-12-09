@@ -185,31 +185,6 @@ class PropV2SearchTests(unittest.TestCase):
         self.assertEqual(result.evaluation.monthly_passes, (1,))
         self.assertTrue(result.evaluation.margin_feasible)
 
-    def test_v3_tries_more_than_one_lot_when_daily_margin_overestimates_it(self):
-        axis = LabAxis(("2025-01-02",), (0,), 1)
-        start = datetime(2025, 1, 2, 8)
-        middle, end = start + timedelta(hours=1), start + timedelta(hours=2)
-        first = PropPosition("EURUSD", start, middle, 100, 100.6, 1, 1, 500, 1, 25, 300)
-        second = PropPosition("EURUSD", middle, end, 100.6, 101.2, 1, 1, 500, 1, 25, 300)
-        later, close = end + timedelta(hours=1), end + timedelta(hours=2)
-        third = PropPosition("EURUSD", later, close, 101.2, 101.8, 1, 1, 500, 1, 25, 300)
-        events = {0: (PositionEvent(start, first, True), PositionEvent(middle, second, True),
-                      PositionEvent(middle, first, False), PositionEvent(end, second, False),
-                      PositionEvent(later, third, True), PositionEvent(close, third, False))}
-        daily = _observed_daily_margins(events, 1)
-        self.assertGreater(daily[0], 2500)
-        self.assertLess(daily[0], 5000)
-        lab = replace(_strategy("a", 0, (0,)), margin_per_unit=daily[0])
-        item = executable_pool([lab], set(), set())[0]
-        item = replace(item, position_events=events, margin_by_day=daily)
-
-        result = search_v3([item], axis, profile("the5ers-growth"), {"capital": 5000},
-                           monthly_window=("2025-01-01", "2025-02-01"))
-
-        self.assertEqual(result.allocations, {"a": 2})
-        self.assertEqual(result.evaluation.monthly_passes, (2,))
-        self.assertTrue(result.evaluation.margin_feasible)
-
     def test_v3_tries_the_minimum_lot_with_another_strategy(self):
         def replay(allocation, *, require_feasible_margin=False):
             if allocation == {"b": 1}:
@@ -220,28 +195,9 @@ class PropV2SearchTests(unittest.TestCase):
             return Evaluation(passed, passed, 100, 1, 100, {}, monthly_passes=(passed,))
 
         optimizer = CoverageCompositionSearch({"a": 3000, "b": 8000}, 5000, set(), replay, None,
-                                              intraday=True, probe_exact_lots=True)
+                                              intraday=True, probe_minimum=True)
         allocation, result = optimizer.run()
         self.assertEqual(allocation, {"a": 1, "b": 1})
-        self.assertEqual(result.monthly_passes, (15,))
-        self.assertTrue(result.margin_feasible)
-
-    def test_v3_tries_an_extra_lot_in_a_combination_with_zero_estimated_capacity(self):
-        def replay(allocation, *, require_feasible_margin=False):
-            if allocation.get("a", 0) > 1 or allocation.get("b", 0) > (2 if "a" in allocation else 1):
-                if require_feasible_margin:
-                    raise CandidateMarginViolation(1, -100)
-                return Evaluation(1, 1, 100, 1, 100, {}, margin_rejections=1, monthly_passes=(1,))
-            passed = 15 if allocation == {"a": 1, "b": 2} else 2 * len(allocation)
-            return Evaluation(passed, passed, 100, 1, 100, {}, monthly_passes=(passed,))
-
-        optimizer = CoverageCompositionSearch({"a": 3000, "b": 3000}, 5000, set(), replay, None,
-                                              intraday=True, probe_exact_lots=True)
-        self.assertEqual(optimizer.capacity("b", {"a": 1}), 0)
-
-        allocation, result = optimizer.run()
-
-        self.assertEqual(allocation, {"a": 1, "b": 2})
         self.assertEqual(result.monthly_passes, (15,))
         self.assertTrue(result.margin_feasible)
 
