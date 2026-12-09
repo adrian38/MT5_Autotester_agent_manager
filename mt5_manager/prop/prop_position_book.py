@@ -123,6 +123,7 @@ class PositionBook:
     def trade_day(self, events, rules, may_pass: bool) -> tuple[str, float, int]:
         equity, _margin = self.snapshot()
         pause = max(self.balance, equity) * (1.0 - rules.daily_pause_pct / 100.0)
+        stop_out, target = rules.stop_out_level, rules.target_balance
         peak = self.balance
         consumed = 0
         for when, group in groupby(events, key=lambda item: item.time):
@@ -132,23 +133,26 @@ class PositionBook:
                 (openings if event.opening else closings).append(event)
             consumed += len(openings) + len(closings)
             equity, margin = self.snapshot()
-            status = self._loss_event(when, equity, margin, pause, rules.stop_out_level)
+            status = self._loss_event(when, equity, margin, pause, stop_out)
             if status != 'traded':
                 return status, peak, consumed
-            self._close([event for event in closings if event.position in self.open_positions])
-            equity, margin = self.snapshot()
-            status = self._loss_event(when, equity, margin, pause, rules.stop_out_level)
-            peak = max(peak, self.balance)
-            if status != 'traded' or (may_pass and self.balance + 1e-9 >= rules.target_balance):
+            if closings:
+                self._close([event for event in closings if event.position in self.open_positions])
+                equity, margin = self.snapshot()
+                status = self._loss_event(when, equity, margin, pause, stop_out)
+                peak = max(peak, self.balance)
+            if status != 'traded' or (may_pass and self.balance + 1e-9 >= target):
                 return status, peak, consumed
-            self._open(openings, equity, margin)
+            if openings:
+                self._open(openings, equity, margin)
             instant_closings = [event for event in closings if event.position.opened == event.time]
-            if instant_closings:
-                self._observe_margin(when, *self.snapshot())
-                self._close(instant_closings)
-            equity, margin = self.snapshot()
-            status = self._loss_event(when, equity, margin, pause, rules.stop_out_level)
-            peak = max(peak, self.balance)
-            if status != 'traded' or (may_pass and self.balance + 1e-9 >= rules.target_balance):
-                return status, peak, consumed
+            if openings or instant_closings:
+                if instant_closings:
+                    self._observe_margin(when, *self.snapshot())
+                    self._close(instant_closings)
+                equity, margin = self.snapshot()
+                status = self._loss_event(when, equity, margin, pause, stop_out)
+                peak = max(peak, self.balance)
+                if status != 'traded' or (may_pass and self.balance + 1e-9 >= target):
+                    return status, peak, consumed
         return 'traded', peak, consumed

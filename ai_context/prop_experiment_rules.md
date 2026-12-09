@@ -121,6 +121,9 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-09, implementación.** La simulación omite observaciones repetidas
+  cuando el mismo instante no cambia posiciones ni saldo. Conserva todos los
+  puntos de valoración al cambiar precios, cerrar o abrir posiciones.
 - **2026-12-09, implementación.** La preparación intradía con caché vive
   en el motor común y conserva la misma campaña y orden de eventos.
 - **2026-12-09, usuario.** Crear V3 y permitir editar el mínimo de
