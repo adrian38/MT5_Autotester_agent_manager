@@ -145,14 +145,19 @@ El barrido fuera del servicio amplió los lotes y las sustituciones de
 carteras completas. También probó propuestas con margen aproximado por
 franjas intradía y reservó puestos en la búsqueda a secuencias de señales
 distintas. El simulador del manager repitió las mejores propuestas con los
-mismos lotes fijos y el inventario recién cargado. La mejor por déficit
-mensual registró 103 aprobaciones, 19 fallos, cinco días de mediana y
-111,17 € de margen libre mínimo. Sus meses completos fueron
-`[6, 5, 5, 6, 5, 7, 5, 6, 5, 6, 7, 3, 10, 6, 9, 8]`. La candidata más
-pareja verificada llegó a cinco aprobaciones en su peor mes y a 91 en la
-campaña. Ambas quedaron en cero de 16 meses con 15 aprobaciones. Las
-reproducciones están en `target15_verificacion_actual.log` en el directorio
-local `runtime/prop_bench/`. La búsqueda guardada del laboratorio es V3.
+mismos lotes fijos y el inventario recién cargado. El cruce por símbolos,
+familias y aportes a los meses débiles llegó a 105 aprobaciones, 17 fallos,
+cinco días de mediana y 53,42 € de margen libre mínimo. Sus meses completos
+fueron `[6, 5, 5, 6, 5, 6, 6, 6, 5, 6, 7, 3, 10, 7, 10, 8]`, con 101 de
+las 240 aprobaciones exigidas. Otras cuatro se aprobaron en mayo
+parcial. La candidata más pareja verificada llegó a cinco aprobaciones en
+su peor mes y a 93 en la campaña. Las búsquedas específicas obtuvieron ocho
+en diciembre de 2025, doce en enero de 2026 y catorce en marzo de 2026, en
+carteras distintas y repetidas en la ventana completa con margen viable.
+Todas quedaron en cero de 16 meses con 15 aprobaciones. Las reproducciones
+están en `target15_verificacion_actual.log` en el directorio local
+`runtime/prop_bench/`. La criba de control de V3 repitió las 85 aprobaciones,
+41 fallos y 107.313 composiciones del resultado guardado.
 
 ### Búsqueda de V1
 
