@@ -404,9 +404,10 @@ class PropExperimentCoordinator:
             [item for item in executable if item.lab.key not in excluded], full_axis,
             PHASE_ONE_FIRST_DAY, PHASE_ONE_LAST_DAY, rates=rates, discards=discarded,
         )
+        check_during_campaign = settings['profile_id'] == 'the5ers-growth'
         eligible = []
         for item in executable:
-            if item.lab.margin_per_unit <= settings['capital']:
+            if check_during_campaign or item.lab.margin_per_unit <= settings['capital']:
                 eligible.append(item)
             else:
                 discarded[item.lab.origin_node, item.source_kind, 'lote mínimo excede el capital'] += 1

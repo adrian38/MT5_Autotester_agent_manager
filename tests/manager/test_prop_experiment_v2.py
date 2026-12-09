@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
+from collections import Counter
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -17,7 +18,9 @@ from mt5_manager.prop.prop_experiment_cache import PropEvidenceCache
 from mt5_manager.prop.prop_experiment_engine import Evaluation, evaluate, executable_pool, result_payload, search
 from mt5_manager.prop.prop_experiment_engine_v2 import AdaptiveCompositionSearch, _growth_builder, search_v2
 from mt5_manager.prop.prop_experiment_engine_v3 import CoverageCompositionSearch, search_v3
+from mt5_manager.prop.prop_experiment_periods import _observed_daily_margins
 from mt5_manager.prop.prop_experiment_search import CompositionSearch, CompositionSearchSpace
+from mt5_manager.prop.prop_experiment_service import DEFAULT_SETTINGS, PropExperimentCoordinator
 from mt5_manager.prop.prop_intraday_search import refine_intraday_composition
 from mt5_manager.prop.prop_position_book import CandidateMarginViolation, PositionEvent, PropPosition
 from mt5_manager.prop.prop_profiles import profile
@@ -146,6 +149,57 @@ class PropV2SearchTests(unittest.TestCase):
                               monthly_window=("2025-01-01", "2025-02-01"))
         self.assertIn("a", found.allocations)
         self.assertGreater(found.evaluation.passed, 0)
+
+    def test_v3_checks_the_real_minimum_lot_when_daily_margin_overestimates_it(self):
+        axis = LabAxis(("2025-01-02",), (0,), 1)
+        start = datetime(2025, 1, 2, 8)
+        middle, end = start + timedelta(hours=1), start + timedelta(hours=2)
+        first = PropPosition("EURUSD", start, middle, 100, 100.4, 1, 1, 750, 1, 25, 300)
+        second = PropPosition("EURUSD", middle, end, 100.4, 100.8, 1, 1, 750, 1, 25, 300)
+        blocked = PropPosition("EURUSD", start, end, 100, 101, 1, 1, 2000, 1, 25, 2000)
+        groups = {
+            "admitted": (PositionEvent(start, first, True), PositionEvent(middle, second, True),
+                         PositionEvent(middle, first, False), PositionEvent(end, second, False)),
+            "blocked": (PositionEvent(start, blocked, True), PositionEvent(end, blocked, False)),
+        }
+        items = []
+        for key, events in groups.items():
+            daily = _observed_daily_margins({0: events}, 1)
+            lab = replace(_strategy(key, 0, (0,)), margin_per_unit=daily[0])
+            items.append(replace(executable_pool([lab], set(), set())[0], position_events={0: events},
+                                 margin_by_day=daily))
+            self.assertGreater(daily[0], 5000)
+
+        settings = {**DEFAULT_SETTINGS, "engine_version": "v3"}
+        with tempfile.TemporaryDirectory() as temporary:
+            coordinator = PropExperimentCoordinator([], Path(temporary) / "prop.json", lambda _: None)
+            with (patch.object(coordinator, "_load_executable", return_value=(items, axis, [], {}, None, Counter())),
+                  patch("mt5_manager.prop.prop_experiment_service.replay_window", return_value=(items, axis, []))):
+                candidates, _, _, _, discarded = coordinator._phase_one_pool(settings)
+                self.assertEqual(candidates, items)
+                self.assertEqual(discarded, Counter())
+                self.assertEqual(coordinator._phase_one_pool({**settings, "engine_version": "v2"})[0], items)
+        result = search_v3(candidates, axis, profile("the5ers-growth"), settings,
+                           monthly_window=("2025-01-01", "2025-02-01"))
+        self.assertEqual(result.allocations, {"admitted": 1})
+        self.assertEqual(result.evaluation.monthly_passes, (1,))
+        self.assertTrue(result.evaluation.margin_feasible)
+
+    def test_v3_tries_the_minimum_lot_with_another_strategy(self):
+        def replay(allocation, *, require_feasible_margin=False):
+            if allocation == {"b": 1}:
+                if require_feasible_margin:
+                    raise CandidateMarginViolation(1, 200)
+                return Evaluation(1, 1, 100, 1, 100, {}, margin_rejections=1, monthly_passes=(1,))
+            passed = 15 if allocation == {"a": 1, "b": 1} else 2
+            return Evaluation(passed, passed, 100, 1, 100, {}, monthly_passes=(passed,))
+
+        optimizer = CoverageCompositionSearch({"a": 3000, "b": 8000}, 5000, set(), replay, None,
+                                              intraday=True, probe_minimum=True)
+        allocation, result = optimizer.run()
+        self.assertEqual(allocation, {"a": 1, "b": 1})
+        self.assertEqual(result.monthly_passes, (15,))
+        self.assertTrue(result.margin_feasible)
 
     def test_v3_replays_an_infeasible_parent_when_its_monthly_breakdown_is_needed(self):
         calls = []

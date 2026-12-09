@@ -170,6 +170,14 @@ reprodujo 107 aprobaciones, 20 fallos y una mediana de 4 días. De las 107,
 completo alcanzó 15. La evidencia está en `target15_verificacion_actual.log`
 y el contraste de los ciclos cortos en `target15_verificar_ciclos.log`.
 
+Se revisaron las ocho estrategias que quedaban fuera por el máximo diario
+de margen estimado. Una estrategia de US30 quedó viable al reproducir su
+lote mínimo con el simulador oficial durante toda la ventana. Su estimación
+era de 5.087,29 €, porque el cálculo diario acota cada posición con el mayor
+margen de sus precios de apertura y cierre. Hyper Growth entrega estas
+estrategias con datos completos al buscador. V3 ensaya el lote mínimo tanto
+por separado como junto a otras estrategias y exige margen en cada apertura.
+
 ### Búsqueda de V1
 
 La búsqueda evalúa varias escalas de lote de cada estrategia elegible, hasta

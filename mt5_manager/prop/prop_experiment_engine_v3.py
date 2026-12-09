@@ -26,10 +26,14 @@ class CoverageCompositionSearch(CompositionSearchSpace):
     ROUNDS = 15
     PATIENCE = 5
 
-    def __init__(self, *args, intraday, **kwargs):
+    def __init__(self, *args, intraday, probe_minimum=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.intraday = intraday
         self.caps = {key: int((self.capital + 1e-9) / margin) for key, margin in self.margins.items()}
+        self.minimum_lot_keys = (
+            frozenset(key for key, cap in self.caps.items() if not cap)
+            if intraday and probe_minimum else frozenset()
+        )
         self.single_lots = {}
         self.month_leaders = ()
         self._screened_out = set()
@@ -61,6 +65,11 @@ class CoverageCompositionSearch(CompositionSearchSpace):
             if not self.intraday:
                 cap = self.capacity(key, {name: lots for name, lots in base.items() if name != key})
             if not cap:
+                if key in self.minimum_lot_keys:
+                    allocation = {**base, key: 1}
+                    result = self._screen_margin(allocation, _signature(allocation))
+                    if result.margin_feasible:
+                        measured.append((key, 1, result))
                 continue
             lots = sorted({*_lot_probes(cap), max(1, cap * 2 // 3)})
             results = [(key, units, self.measure({**base, key: units})) for units in lots]
@@ -95,7 +104,8 @@ class CoverageCompositionSearch(CompositionSearchSpace):
         measured = self.measure(allocation)
         weak = sorted(range(len(measured.monthly_passes)), key=measured.monthly_passes.__getitem__)[:5]
         by_month = (row for index in weak for row in self.month_leaders[index][:12 if wide else 5])
-        choices = dict.fromkeys(chain(by_month, ranked[:96 if wide else 12]))
+        minimum_lots = ((key, 1) for key in sorted(self.minimum_lot_keys))
+        choices = dict.fromkeys(chain(by_month, ranked[:96 if wide else 12], minimum_lots))
         return [(key, hint) for key, hint in choices if key not in allocation]
 
     def _additions(self, allocation, partners):
@@ -110,14 +120,15 @@ class CoverageCompositionSearch(CompositionSearchSpace):
 
     def _neighbors(self, current, ranked):
         partners = self._partners(current, ranked)
+        minimum_lots = [row for row in partners if row[0] in self.minimum_lot_keys]
         yield from self._additions(current, partners)
-        yield from self._additions(_scaled(current, 2, 3), partners[:12])
+        yield from self._additions(_scaled(current, 2, 3), dict.fromkeys(chain(partners[:12], minimum_lots)))
         yield from self.lot_changes(current, ())
         removable = sorted(current.keys() - self.required,
                            key=lambda key: (-self.margins[key] * current[key], key))
         for key in removable[:3]:
             remaining = {name: units for name, units in current.items() if name != key}
-            yield from self._additions(remaining, partners[:10])
+            yield from self._additions(remaining, dict.fromkeys(chain(partners[:10], minimum_lots)))
 
     def _cross_blocks(self, frontier):
         for left, right in combinations(frontier[:10], 2):
@@ -191,7 +202,8 @@ class CoverageCompositionSearch(CompositionSearchSpace):
 
 def search_v3(strategies, axis, profile, settings, progress=None, required_keys=None, *, monthly_window=None):
     factory = partial(CoverageCompositionSearch,
-                      intraday=all(item.position_events is not None for item in strategies))
+                      intraday=all(item.position_events is not None for item in strategies),
+                      probe_minimum=profile.profile_id == 'the5ers-growth')
     evaluator = partial(evaluate, build_growth_series=growth_builder(strategies))
     return search_compositions(strategies, axis, profile, settings, progress, required_keys,
                                optimizer_factory=factory, evaluator=evaluator,

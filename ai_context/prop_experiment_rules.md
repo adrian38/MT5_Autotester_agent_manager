@@ -121,6 +121,11 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-09, implementación.** Hyper Growth entrega a los motores las
+  estrategias con lotes y datos intradía reproducibles. Si el máximo de
+  margen estimado por día deja el lote mínimo fuera, V3 prueba una unidad
+  sola y como complemento. La campaña intradía comprueba todas las
+  aperturas y excluye las composiciones con rechazos o margen libre negativo.
 - **2026-12-09, diagnóstico.** Usar el avance del saldo y los ciclos rápidos
   para seleccionar propuestas dio 107 aprobaciones en la campaña de fase 1.
   La reproducción del manager confirmó 103 en meses completos, una mediana
