@@ -149,6 +149,12 @@ presentándolos como ejecuciones nuevas.
   En meses completos sumó 125 aprobaciones, con un mínimo de cuatro y
   0 de 16 meses en meta. La cartera que maximiza el mínimo mensual alcanzó
   seis en cada mes completo y 112 en la campaña. Se conservaron por separado.
+- **2026-12-10, verificación.** La reanudación sobre la cartera de 130
+  comparó 2.489 composiciones distintas de 2.500 propuestas en 729,15
+  segundos, después de preparar las fuentes. Conservó las aprobaciones,
+  los fallos y los recuentos mensuales. El punto de continuación más tarde
+  reprodujo las mismas cifras con 148,06 € de margen libre mínimo y cero
+  rechazos, usando el inventario elegible del manager.
 - **2026-12-10, verificación.** La variante V3 que reservó plazas para
   carteras destacadas de cada mes obtuvo 84 aprobaciones y 38 fallos en
   105.200 propuestas y 2.403,79 segundos. La criba V3 de referencia obtuvo
