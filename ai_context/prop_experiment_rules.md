@@ -134,6 +134,14 @@ presentándolos como ejecuciones nuevas.
   ajustes de lote o integrantes para los meses con déficit, y guarda cada
   mejora al volver a medir con el simulador oficial. La siguiente ejecución
   usa una semilla nueva. La opción `--seed` reproduce la anterior.
+  Este comando retoma el punto verificado en el equipo con Docker.
+
+  ```powershell
+  docker exec --workdir /workspace/manager-repo mt5-autotester-manager python -u -m tools.prop_v3_checkpoint --runtime /app/runtime --checkpoint /app/runtime/prop_v3_continuidad.json --output /app/runtime/prop_v3_continuidad.json --proposals 360
+  ```
+
+  `runtime/prop_v3_piso_mensual.json` guarda la candidata equilibrada y
+  puede ocupar ambos argumentos de archivo para continuar desde ella.
 - **2026-12-10, verificación.** La mejor cartera experimental de V3
   reproducida con el inventario vigente obtuvo 130 aprobaciones, 24 fallos,
   mediana de cuatro días, cero rechazos y 139,90 € de margen libre mínimo.
