@@ -121,6 +121,22 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-10, usuario e implementación.** Guardar avances en commits
+  utilizables para poder continuar la fase 1 si se interrumpe el trabajo.
+  `python -m tools.prop_v3_checkpoint` relee el inventario elegible del
+  manager, comprueba los lotes de una cartera de V3 en la campaña completa
+  y escribe un punto de continuación separado con el veredicto oficial.
+  Requiere el mismo escenario de Hyper Growth y lee las fuentes de los
+  agentes con el acceso de solo lectura habitual. El objetivo mensual se
+  toma de la criba guardada. Ningún punto de continuación cuenta como
+  resultado nuevo del laboratorio.
+- **2026-12-10, verificación.** La variante V3 que reservó plazas para
+  carteras destacadas de cada mes obtuvo 84 aprobaciones y 38 fallos en
+  105.200 propuestas y 2.403,79 segundos. La criba V3 de referencia obtuvo
+  88 y 45 en 120.445 propuestas y 4.119,36 segundos. La mediana empeoró de
+  cuatro a cinco días y el déficit mensual subió de 1.601 a 1.614 en la
+  variante. Ambos resultados tuvieron cero rechazos por margen y 0 de 16
+  meses en meta. Se conserva la búsqueda V3 de referencia.
 - **2026-12-09, implementación.** Después del ajuste intradía de Hyper Growth,
   V3 prueba retirar miembros prescindibles y añadir lotes pequeños de
   estrategias útiles en los meses con menos aprobaciones. Conserva como
