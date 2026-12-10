@@ -129,7 +129,8 @@ presentándolos como ejecuciones nuevas.
   Requiere el mismo escenario de Hyper Growth y lee las fuentes de los
   agentes con el acceso de solo lectura habitual. El objetivo mensual se
   toma de la criba guardada. Ningún punto de continuación cuenta como
-  resultado nuevo del laboratorio. `--proposals` continúa la búsqueda
+  resultado nuevo del laboratorio. El filtro de portafolios activos se
+  resuelve con los usos del manager. `--proposals` continúa la búsqueda
   desde ese archivo. Prueba sustituciones con aperturas similares y
   ajustes de lote o integrantes para los meses con déficit, y guarda cada
   mejora al volver a medir con el simulador oficial. La siguiente ejecución

@@ -1,4 +1,7 @@
+import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -7,7 +10,7 @@ from mt5_manager.prop.prop_experiment_periods import PHASE_ONE_FROM, PHASE_ONE_T
 from mt5_manager.prop.prop_experiment_resume_v3 import continue_v3_phase_one
 from mt5_manager.prop.prop_phase_one_acceptance import PHASE_ONE_CAMPAIGN, PHASE_ONE_MONTHS
 from mt5_manager.prop.prop_position_book import CandidateMarginViolation
-from tools.prop_v3_checkpoint import read_checkpoint, replay
+from tools.prop_v3_checkpoint import eligible_pool, read_checkpoint, replay
 
 
 def checkpoint(**settings):
@@ -39,6 +42,27 @@ class PropV3CheckpointTests(unittest.TestCase):
         settings, allocations = read_checkpoint(checkpoint())
         with self.assertRaisesRegex(ValueError, "inventario elegible actual"):
             replay(settings, allocations, {}, object())
+
+    def test_active_only_uses_the_same_portfolio_settings_and_no_live_credentials(self):
+        settings, _allocations = read_checkpoint(checkpoint(active_portfolios_only=True))
+        with TemporaryDirectory() as directory:
+            runtime = Path(directory) / "runtime"
+            runtime.mkdir()
+            config = {"nodes": [{"id": "ic"}], "live_audit_settings_file": "runtime/audit.json"}
+            (runtime / "manager.docker.json").write_text(json.dumps(config), encoding="utf-8")
+            with patch("tools.prop_v3_checkpoint.PortfolioCoordinator") as portfolios, patch(
+                "tools.prop_v3_checkpoint.LiveAuditSettingsStore",
+            ) as audit, patch("tools.prop_v3_checkpoint.ExperimentCoordinator"), patch(
+                "tools.prop_v3_checkpoint.PropExperimentCoordinator",
+            ) as coordinator:
+                coordinator.return_value._allowed_nodes.return_value = ["ic"]
+                coordinator.return_value._phase_one_pool.return_value = [], object()
+                with eligible_pool(runtime, settings):
+                    self.assertIs(portfolios.return_value.live_audit_settings, audit.return_value)
+                    path, credentials, _key = audit.call_args.args
+                    self.assertEqual(path, runtime / "audit.json")
+                    self.assertFalse(credentials.is_file())
+                    self.assertEqual(credentials.parent.parent, runtime)
 
     def test_replay_requires_real_margin_and_the_full_set_of_months(self):
         settings, allocations = read_checkpoint(checkpoint(monthly_approval_target=17))

@@ -10,6 +10,7 @@ from time import perf_counter
 
 from mt5_manager.common import load_json, save_json
 from mt5_manager.experiment.experiment_service import ExperimentCoordinator
+from mt5_manager.live_audit.live_audit_settings import LiveAuditSettingsStore
 from mt5_manager.portfolio.portfolio_service import PortfolioCoordinator
 from mt5_manager.prop.prop_experiment_engine import SearchResult, evaluate, growth_builder, result_payload
 from mt5_manager.prop.prop_experiment_periods import PHASE_ONE_FROM, PHASE_ONE_TO
@@ -56,13 +57,27 @@ def _copy_evidence(runtime, scratch):
                 live.backup(isolated)
 
 
+def _settings_path(config, field, runtime, filename):
+    configured = config.get(field)
+    if not configured:
+        return runtime / filename
+    return runtime.parent / Path(configured).expanduser()
+
+
 @contextmanager
 def eligible_pool(runtime, settings):
-    nodes = load_json(runtime / "manager.docker.json")["nodes"]
+    config = load_json(runtime / "manager.docker.json")
+    nodes = config["nodes"]
     with TemporaryDirectory(prefix="prop-v3-", dir=runtime) as workspace:
         scratch = Path(workspace)
         _copy_evidence(runtime, scratch)
-        portfolios = PortfolioCoordinator(nodes, runtime / "portfolio_settings.json")
+        portfolio_settings = _settings_path(config, "portfolio_settings_file", runtime, "portfolio_settings.json")
+        portfolios = PortfolioCoordinator(nodes, portfolio_settings)
+        if settings["active_portfolios_only"]:
+            audit = _settings_path(config, "live_audit_settings_file", runtime, "live_audit_settings.json")
+            portfolios.live_audit_settings = LiveAuditSettingsStore(
+                audit, scratch / "live_audit_credentials.json", scratch / "live_audit_credentials.key",
+            )
         experiments = ExperimentCoordinator(nodes, scratch / "experiment_settings.json")
         coordinator = PropExperimentCoordinator(
             nodes, scratch / "prop_experiment_settings.json", experiments.readonly_source,
