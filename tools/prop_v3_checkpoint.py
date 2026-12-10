@@ -13,7 +13,7 @@ from mt5_manager.experiment.experiment_service import ExperimentCoordinator
 from mt5_manager.live_audit.live_audit_settings import LiveAuditSettingsStore
 from mt5_manager.portfolio.portfolio_service import PortfolioCoordinator
 from mt5_manager.prop.prop_experiment_engine import SearchResult, evaluate, growth_builder, result_payload
-from mt5_manager.prop.prop_experiment_periods import PHASE_ONE_FROM, PHASE_ONE_TO
+from mt5_manager.prop.prop_experiment_periods import PHASE_ONE_FROM, PHASE_ONE_TO, completed_phase_one
 from mt5_manager.prop.prop_experiment_reporting import attempt_analysis
 from mt5_manager.prop.prop_experiment_resume_v3 import continue_v3_phase_one
 from mt5_manager.prop.prop_experiment_service import PropExperimentCoordinator, normalize_settings
@@ -112,7 +112,7 @@ def checkpoint_payload(result, settings, axis):
     payload.update(
         kind="prop_v3_checkpoint", settings=settings,
         axis={"from": axis.days[0], "to": axis.days[-1], "days": axis.size},
-        phase_one={"status": "completed", "from": PHASE_ONE_FROM, "to": PHASE_ONE_TO},
+        phase_one=completed_phase_one(),
         attempt_analysis=attempt_analysis(result, axis, profile(settings["profile_id"]), settings),
     )
     payload["phase_one"]["verdict"] = phase_one_acceptance(payload)

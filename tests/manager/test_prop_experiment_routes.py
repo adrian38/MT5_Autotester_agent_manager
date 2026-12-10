@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from mt5_manager.manager.manager import ManagerServer
+from mt5_manager.prop.prop_campaign_clock import PHASE_ONE_CAMPAIGN_CLOCK
 
 
 class PropExperimentRouteTests(unittest.TestCase):
@@ -336,6 +337,19 @@ class PropExperimentRouteTests(unittest.TestCase):
                 self.assertEqual(status, 400)
                 self.assertIn("Fase 1 no superada", payload["error"])
         node_request.assert_not_called()
+
+    def test_roboforex_result_requires_proof_of_aligned_ohlc_times(self):
+        result = self._phase_one_result_at_target()
+        result["allocations"][0]["origin"] = "ROBOFOREX"
+        self.manager.prop_experiments.result = result
+        _, state = self.request("/api/prop-experiment/state")
+        verdict = state["result"]["phase_one"]["verdict"]
+        self.assertFalse(verdict["accepted"])
+        self.assertEqual(verdict["months_at_target"], 16)
+        self.assertIn("horarios OHLC de RoboForex alineados", verdict["reasons"][0])
+        result["phase_one"]["clock"] = PHASE_ONE_CAMPAIGN_CLOCK
+        _, state = self.request("/api/prop-experiment/state")
+        self.assertTrue(state["result"]["phase_one"]["verdict"]["accepted"])
 
     def test_saved_verdict_keeps_its_target_when_the_next_run_target_changes(self) -> None:
         coordinator = self.manager.prop_experiments

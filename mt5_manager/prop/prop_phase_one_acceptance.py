@@ -2,6 +2,7 @@
 
 from math import isclose, isfinite
 
+from .prop_campaign_clock import PHASE_ONE_CAMPAIGN_CLOCK
 from .prop_execution import destination_contract
 from .prop_experiment_periods import PHASE_ONE_FIRST_DAY, PHASE_ONE_FROM, PHASE_ONE_LAST_DAY, PHASE_ONE_TO
 from .prop_monthly_target import MONTHLY_APPROVAL_TARGET, target_months
@@ -77,6 +78,9 @@ def phase_one_acceptance(result):
     allocations = result.get("allocations") or ()
     if not allocations or not all(_executable_allocation(row) for row in allocations):
         reasons.append("Hay exposiciones o lotes sin equivalencia ejecutable con el apalancamiento acordado.")
+    if (phase.get("clock") != PHASE_ONE_CAMPAIGN_CLOCK
+            and any(str(row.get("origin", "")).strip().upper() == "ROBOFOREX" for row in allocations)):
+        reasons.append("Repite la fase 1 con los horarios OHLC de RoboForex alineados.")
     return {
         "accepted": not reasons, "target": target, "complete_months": len(PHASE_ONE_MONTHS),
         "months_at_target": len(PHASE_ONE_MONTHS) - len(under_target) - len(missing),

@@ -9,6 +9,7 @@ from math import isfinite
 from typing import Sequence
 
 from ..experiment.experiment_lab import LabAxis, valley_dd
+from .prop_campaign_clock import PHASE_ONE_CAMPAIGN_CLOCK
 from .prop_experiment_engine import PropStrategy
 from .prop_execution import SYMBOL_CONTRACT_UNAVAILABLE, ObservedEuroRates, equivalent_volume_unit
 from .prop_position_book import PositionEvent, PropPosition
@@ -30,6 +31,10 @@ PHASE_TWO_FROM = "2025-11-20"
 PHASE_TWO_TO = "2026-11-20"
 PHASE_THREE_FROM = "2020-01-01"
 PHASE_THREE_TO = "2024-12-31"
+
+
+def completed_phase_one():
+    return {"status": "completed", "from": PHASE_ONE_FROM, "to": PHASE_ONE_TO, "clock": PHASE_ONE_CAMPAIGN_CLOCK}
 
 
 def _covered(intervals: tuple[tuple[str, str], ...], days: tuple[str, ...]) -> bool:

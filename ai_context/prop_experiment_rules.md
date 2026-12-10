@@ -132,7 +132,8 @@ presentándolos como ejecuciones nuevas.
   semanas de marzo de 2026. Convertir la apertura y el cierre de cada
   operación antes de ordenar los eventos y usar el mismo reloj para valorar
   en EUR. Repetir las simulaciones de las carteras guardadas con los
-  informes alineados.
+  informes alineados. La aceptación exige evidencia del reloj de campaña
+  cuando la composición incluye estrategias de RoboForex.
 - **2026-12-10, usuario e implementación.** Guardar avances en commits
   utilizables para poder continuar la fase 1 si se interrumpe el trabajo.
   `python -m tools.prop_v3_checkpoint` relee el inventario elegible del

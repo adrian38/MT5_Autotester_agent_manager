@@ -19,7 +19,7 @@ from .prop_experiment_inputs import load_executable
 from .prop_experiment_periods import (
     PHASE_ONE_FIRST_DAY, PHASE_ONE_FROM, PHASE_ONE_LAST_DAY, PHASE_ONE_TO,
     PHASE_THREE_FROM, PHASE_THREE_TO,
-    PHASE_TWO_FROM, PHASE_TWO_TO, replay_window,
+    PHASE_TWO_FROM, PHASE_TWO_TO, completed_phase_one, replay_window,
 )
 from .prop_experiment_pool import load_inventory
 from .prop_experiment_reporting import attempt_analysis
@@ -439,7 +439,7 @@ class PropExperimentCoordinator:
             "pool": pool,
             "origins": origins, "warnings": warnings + [REPLAY_WARNING],
             "axis": {"from": axis.days[0], "to": axis.days[-1], "days": axis.size},
-            "phase_one": {"status": "completed", "from": PHASE_ONE_FROM, "to": PHASE_ONE_TO},
+            "phase_one": completed_phase_one(),
             "phase_two": {"status": "pending", "from": PHASE_TWO_FROM, "to": PHASE_TWO_TO},
             "phase_three": {"status": "pending", "from": PHASE_THREE_FROM, "to": PHASE_THREE_TO},
             "finished_at": utc_now(),
@@ -489,7 +489,7 @@ class PropExperimentCoordinator:
             "pool": _pool_payload(executable, origins, discarded),
             "excluded_keys": sorted(excluded),
             "axis": {"from": axis.days[0], "to": axis.days[-1], "days": axis.size},
-            "phase_one": {"status": "completed", "from": PHASE_ONE_FROM, "to": PHASE_ONE_TO},
+            "phase_one": completed_phase_one(),
             "phase_two": {
                 "status": "pending", "from": PHASE_TWO_FROM, "to": PHASE_TWO_TO,
                 "excluded_keys": sorted(excluded),

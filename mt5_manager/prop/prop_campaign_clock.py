@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 _ROBOFOREX_ZONE = ZoneInfo("Europe/Helsinki")
 _NEW_YORK_ZONE = ZoneInfo("America/New_York")
 _SERVER_OFFSET_FROM_NEW_YORK = timedelta(hours=7)
+PHASE_ONE_CAMPAIGN_CLOCK = "ictrading-axi-server-time"
 
 
 def _roboforex_stamp(stamp):
