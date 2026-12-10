@@ -129,7 +129,17 @@ presentándolos como ejecuciones nuevas.
   Requiere el mismo escenario de Hyper Growth y lee las fuentes de los
   agentes con el acceso de solo lectura habitual. El objetivo mensual se
   toma de la criba guardada. Ningún punto de continuación cuenta como
-  resultado nuevo del laboratorio.
+  resultado nuevo del laboratorio. `--proposals` continúa la búsqueda
+  desde ese archivo. Prueba sustituciones con aperturas similares y
+  ajustes de lote o integrantes para los meses con déficit, y guarda cada
+  mejora al volver a medir con el simulador oficial. La siguiente ejecución
+  usa una semilla nueva. La opción `--seed` reproduce la anterior.
+- **2026-12-10, verificación.** La mejor cartera experimental de V3
+  reproducida con el inventario vigente obtuvo 130 aprobaciones, 24 fallos,
+  mediana de cuatro días, cero rechazos y 139,90 € de margen libre mínimo.
+  En meses completos sumó 125 aprobaciones, con un mínimo de cuatro y
+  0 de 16 meses en meta. La cartera que maximiza el mínimo mensual alcanzó
+  seis en cada mes completo y 112 en la campaña. Se conservaron por separado.
 - **2026-12-10, verificación.** La variante V3 que reservó plazas para
   carteras destacadas de cada mes obtuvo 84 aprobaciones y 38 fallos en
   105.200 propuestas y 2.403,79 segundos. La criba V3 de referencia obtuvo

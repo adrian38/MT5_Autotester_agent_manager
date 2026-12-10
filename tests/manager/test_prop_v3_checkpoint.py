@@ -2,8 +2,11 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from mt5_manager.prop.prop_experiment_engine import Evaluation, SearchResult
 from mt5_manager.prop.prop_experiment_periods import PHASE_ONE_FROM, PHASE_ONE_TO
+from mt5_manager.prop.prop_experiment_resume_v3 import continue_v3_phase_one
 from mt5_manager.prop.prop_phase_one_acceptance import PHASE_ONE_CAMPAIGN, PHASE_ONE_MONTHS
+from mt5_manager.prop.prop_position_book import CandidateMarginViolation
 from tools.prop_v3_checkpoint import read_checkpoint, replay
 
 
@@ -46,3 +49,25 @@ class PropV3CheckpointTests(unittest.TestCase):
         self.assertEqual(measure.call_args.kwargs["months"], PHASE_ONE_MONTHS)
         self.assertEqual(measure.call_args.kwargs["approval_target"], 17)
         self.assertIs(measure.call_args.kwargs["require_feasible_margin"], True)
+
+    def test_continuation_keeps_best_feasible_result_and_saves_each_improvement(self):
+        settings, allocations = read_checkpoint(checkpoint())
+        pool = {key: SimpleNamespace(lab=SimpleNamespace(key=key, margin_per_unit=100), position_events={})
+                for key in ("seed", "incoming")}
+        original = Evaluation(2, 2, 100, 4, 100, {}, monthly_passes=(2,) * 16)
+        weaker = Evaluation(1, 1, 100, 4, 100, {}, monthly_passes=(1,) * 16)
+        better = Evaluation(3, 3, 100, 4, 100, {}, monthly_passes=(3,) * 16)
+        incumbent = SearchResult(allocations, original, (pool["seed"],))
+        drafts = [{"seed": 2}, {"seed": 3}, {"seed": 1}, {"incoming": 2}]
+        saved = []
+        with patch("mt5_manager.prop.prop_experiment_resume_v3._proposals", return_value=iter(drafts)), patch(
+            "mt5_manager.prop.prop_experiment_resume_v3.evaluate",
+            side_effect=(CandidateMarginViolation(1, -3), weaker, better),
+        ) as measure:
+            found, compared = continue_v3_phase_one(incumbent, pool, object(), settings, 4, 1,
+                                                    lambda result, attempt: saved.append((result, attempt)))
+        self.assertEqual(saved, [(found, 4)])
+        self.assertEqual(compared, 3)
+        self.assertEqual(found.allocations, {"incoming": 2})
+        self.assertEqual(measure.call_count, 3)
+        self.assertTrue(all(call.kwargs["require_feasible_margin"] for call in measure.call_args_list))

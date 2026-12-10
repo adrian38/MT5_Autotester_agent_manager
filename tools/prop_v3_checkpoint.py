@@ -1,4 +1,4 @@
-"""Reproduce una cartera de fase 1 de V3 en el inventario OHLC vigente."""
+"""Reproduce y continúa una cartera de fase 1 de V3 en el inventario OHLC vigente."""
 
 import argparse
 import json
@@ -6,6 +6,7 @@ import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import perf_counter
 
 from mt5_manager.common import load_json, save_json
 from mt5_manager.experiment.experiment_service import ExperimentCoordinator
@@ -13,6 +14,7 @@ from mt5_manager.portfolio.portfolio_service import PortfolioCoordinator
 from mt5_manager.prop.prop_experiment_engine import SearchResult, evaluate, growth_builder, result_payload
 from mt5_manager.prop.prop_experiment_periods import PHASE_ONE_FROM, PHASE_ONE_TO
 from mt5_manager.prop.prop_experiment_reporting import attempt_analysis
+from mt5_manager.prop.prop_experiment_resume_v3 import continue_v3_phase_one
 from mt5_manager.prop.prop_experiment_service import PropExperimentCoordinator, normalize_settings
 from mt5_manager.prop.prop_phase_one_acceptance import PHASE_ONE_CAMPAIGN, PHASE_ONE_MONTHS, phase_one_acceptance
 from mt5_manager.prop.prop_profiles import profile
@@ -24,7 +26,8 @@ def read_checkpoint(document):
         raise ValueError("El punto de partida debe pertenecer a V3")
     if any(settings.get(key) != value for key, value in PHASE_ONE_CAMPAIGN.items()):
         raise ValueError("El punto de partida debe usar la campaña acordada de Hyper Growth")
-    if not settings.get("source_nodes"):
+    nodes = settings.get("source_nodes")
+    if not isinstance(nodes, list) or not nodes or not all(isinstance(node, str) and node for node in nodes):
         raise ValueError("El punto de partida debe identificar los brókeres de la criba")
     phase = document.get("phase_one") or {}
     if not isinstance(phase, dict) or (phase.get("status"), phase.get("from"), phase.get("to")) != (
@@ -101,22 +104,50 @@ def checkpoint_payload(result, settings, axis):
     return payload
 
 
+def write_checkpoint(output, result, settings, axis, seed, proposal):
+    payload = checkpoint_payload(result, settings, axis)
+    payload["continuation"] = {"seed": seed, "next_seed": seed + 1, "proposal": proposal}
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="prop-checkpoint-", dir=output.parent) as scratch:
+        staged = Path(scratch) / output.name
+        save_json(staged, payload)
+        staged.replace(output)
+    verdict = payload["phase_one"]["verdict"]
+    print(json.dumps({"checkpoint": str(output), "proposal": proposal, "evaluation": payload["evaluation"],
+                      "verdict": verdict}, ensure_ascii=False), flush=True)
+    return verdict["accepted"]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", type=Path, default=Path("runtime"))
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--proposals", type=int, default=0, help="Propuestas para continuar tras reproducir la cartera")
+    parser.add_argument("--seed", type=int, help="Semilla opcional para reproducir las propuestas")
     args = parser.parse_args(argv)
     output = args.output.resolve()
     if output.parent == args.runtime.resolve() and output.name.lower().startswith("prop_experiment_"):
         parser.error("Usa un archivo independiente para el punto de continuación")
-    settings, allocations = read_checkpoint(load_json(args.checkpoint))
+    if args.proposals < 0:
+        parser.error("El número de propuestas debe ser mayor o igual que cero")
+    document = load_json(args.checkpoint)
+    settings, allocations = read_checkpoint(document)
+    continuation = document.get("continuation")
+    saved_seed = continuation.get("next_seed") if isinstance(continuation, dict) else None
+    seed = args.seed if args.seed is not None else saved_seed if type(saved_seed) is int else 1
     with eligible_pool(args.runtime, settings) as (pool, axis):
         result = replay(settings, allocations, pool, axis)
-        payload = checkpoint_payload(result, settings, axis)
-    save_json(args.output, payload)
-    print(json.dumps({"checkpoint": str(args.output), "evaluation": payload["evaluation"],
-                      "verdict": payload["phase_one"]["verdict"]}, ensure_ascii=False))
+
+        def persist(candidate, proposal):
+            return write_checkpoint(output, candidate, settings, axis, seed, proposal)
+
+        accepted = persist(result, 0)
+        if args.proposals and not accepted:
+            started = perf_counter()
+            best, compared = continue_v3_phase_one(result, pool, axis, settings, args.proposals, seed, persist)
+            print(json.dumps({"compared": compared, "passed": best.evaluation.passed,
+                              "seconds": round(perf_counter() - started, 2)}, ensure_ascii=False), flush=True)
 
 
 if __name__ == "__main__":
