@@ -402,7 +402,7 @@ class PropExperimentCoordinator:
         executable, full_axis, warnings, origins, rates, discarded = self._load_executable(settings, refresh=refresh)
         executable, axis, coverage_warnings = replay_window(
             [item for item in executable if item.lab.key not in excluded], full_axis,
-            PHASE_ONE_FIRST_DAY, PHASE_ONE_LAST_DAY, rates=rates, discards=discarded,
+            PHASE_ONE_FIRST_DAY, PHASE_ONE_LAST_DAY, rates=rates, discards=discarded, observe_trade_weekends=True,
         )
         check_during_campaign = settings['profile_id'] == 'the5ers-growth'
         eligible = []

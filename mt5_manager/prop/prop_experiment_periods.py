@@ -51,6 +51,13 @@ def _calendar_axis(days: tuple[str, ...], start: str, end: str) -> LabAxis:
     return LabAxis(tuple(included), tuple(months[day[:7]] for day in included), len(months))
 
 
+def _weekend_trade_days(strategies):
+    return tuple(sorted({
+        stamp.date().isoformat() for item in strategies for trade in item.closed_trades
+        for stamp in (trade.open_time, trade.close_time) if stamp and stamp.weekday() >= 5
+    }))
+
+
 def _peak_exposure_units(trades, scale: float, lot: float) -> float:
     """Mide cuántas unidades mínimas estuvieron abiertas a la vez en el OHLC."""
     events = []
@@ -101,10 +108,11 @@ def _replay_strategy(item: PropStrategy, positions: dict[str, int]) -> PropStrat
 
 def replay_window(
     strategies: Sequence[PropStrategy], axis: LabAxis, start: str, end: str, *,
-    rates: ObservedEuroRates | None = None, discards: Counter | None = None,
+    rates: ObservedEuroRates | None = None, discards: Counter | None = None, observe_trade_weekends=False,
 ) -> tuple[list[PropStrategy], LabAxis, list[str]]:
     """Exige las mismas fechas cubiertas antes de comparar composiciones."""
-    calendar = _calendar_axis(axis.days, start, end)
+    weekend_days = _weekend_trade_days(strategies) if observe_trade_weekends else ()
+    calendar = _calendar_axis((*axis.days, *weekend_days), start, end)
     positions = {day: index for index, day in enumerate(calendar.days)}
     replayable = []
     rejected = Counter()

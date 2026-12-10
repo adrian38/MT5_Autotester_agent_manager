@@ -54,6 +54,11 @@ mandan y se incorporan a este archivo.
   procesan según llegan. Excluir las operaciones que ya estaban abiertas
   antes de la activación. Una cuenta activa sin su primera apertura figura
   «En curso · aún sin operaciones».
+- En fase 1, reproducir aperturas, cierres y cotizaciones FX en el reloj
+  de campaña de ICTrading y AXI. Convertir las horas de los informes de
+  RoboForex desde su calendario europeo antes de agrupar por día o mes.
+  ICTrading y AXI cambian con Nueva York. RoboForex ajusta sus sesiones
+  cuando Europa y EE. UU. cambian en fechas distintas. [ICTrading](https://www.ictrading.com/en/more/education/blog/our-blogs/us-daylight-savings-and-server-time-changing-to-gmt-3-2026), [AXI](https://help.axi.com/en-US/axiv2--axicorp-prod/article/EZbfsC4u-what-are-the-trading-hours-for-forex-pairs-and-cfds), [RoboForex marzo de 2025](https://roboforex.com/about/company/news/show/8055-schedule-trade-changes-10032025/), [RoboForex marzo de 2026](https://roboforex.com/about/company/news/show/8074-schedule-trade-changes-09032026/).
 
 ## Lotes y margen
 
@@ -121,6 +126,13 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-10, diagnóstico e implementación.** El contraste de precios
+  XAUUSD de los informes muestra una hora de diferencia en RoboForex en
+  tres semanas de marzo de 2025, la semana del 27 de octubre de 2025 y tres
+  semanas de marzo de 2026. Convertir la apertura y el cierre de cada
+  operación antes de ordenar los eventos y usar el mismo reloj para valorar
+  en EUR. Repetir las simulaciones de las carteras guardadas con los
+  informes alineados.
 - **2026-12-10, usuario e implementación.** Guardar avances en commits
   utilizables para poder continuar la fase 1 si se interrumpe el trabajo.
   `python -m tools.prop_v3_checkpoint` relee el inventario elegible del

@@ -22,6 +22,7 @@ from ..experiment import experiment_lab as lab
 from ..experiment.experiment_seed_sets import accepted_seed_rows, load_seed_sets, single_report_strategy
 from ..portfolio.portfolio_coordinator_core import _relocated_member
 from ..portfolio.portfolio_identity import _allocation_source_rows
+from .prop_campaign_clock import phase_one_trade_times
 from .prop_experiment_engine import PropStrategy, executable_pool, set_path_is_grid
 from .prop_execution import destination_contract, source_volume_spec
 
@@ -212,7 +213,8 @@ def load_fx_reference(source_factory, settings, checkpoint, currencies, *, prece
         earlier_rows = [row for pair in earlier_pairs for row in selected[pair][:4] if row.get('is_report_path')]
         read.extend(_read_ohlc_sets(earlier_rows, 'is_report_path',
                                    f'{source.broker} · cotizaciones FX anteriores', [], checkpoint, parse))
-        references.extend(trade for item in read for trade in item.closed_trades_2020_2026)
+        trades = (trade for item in read for trade in item.closed_trades_2020_2026)
+        references.extend(trades if settings.get('historical') else phase_one_trade_times(trades, source.broker))
     return references
 
 

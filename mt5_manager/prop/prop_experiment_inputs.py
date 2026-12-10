@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import replace
 from datetime import datetime
 
+from .prop_campaign_clock import phase_one_trade_times
 from .prop_execution import ObservedEuroRates
 from .prop_experiment_engine import credible_pool, set_path_is_grid
 from .prop_experiment_periods import PHASE_ONE_FIRST_DAY
@@ -18,6 +20,9 @@ def load_executable(settings, source_factory, checkpoint, active_members, symbol
     )
     if not pool or not axis.size:
         raise ValueError("El pool no tiene días operables en la ventana elegida")
+    if not settings['historical']:
+        pool = [replace(item, closed_trades=phase_one_trade_times(item.closed_trades, item.lab.origin))
+                if item.lab.origin.strip().upper() == 'ROBOFOREX' else item for item in pool]
     executable, credibility_warnings = credible_pool(
         pool, bool(settings["include_grids"]), is_grid=cache.is_grid if cache else set_path_is_grid,
     )
