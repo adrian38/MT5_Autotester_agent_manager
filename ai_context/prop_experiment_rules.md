@@ -155,6 +155,11 @@ presentándolos como ejecuciones nuevas.
   los fallos y los recuentos mensuales. El punto de continuación más tarde
   reprodujo las mismas cifras con 148,06 € de margen libre mínimo y cero
   rechazos, usando el inventario elegible del manager.
+- **2026-12-10, implementación.** La reanudación dimensiona la caché de
+  posiciones por las estrategias de partida. En una cartera de 152
+  estrategias, 160 propuestas idénticas tardaron 55,78 y 58,09 segundos con
+  128 entradas, frente a 44,34 y 43,62 con 304. Las cuatro pasadas eligieron
+  la misma composición y reprodujeron el mismo resultado de fase 1.
 - **2026-12-10, verificación.** La variante V3 que reservó plazas para
   carteras destacadas de cada mes obtuvo 84 aprobaciones y 38 fallos en
   105.200 propuestas y 2.403,79 segundos. La criba V3 de referencia obtuvo

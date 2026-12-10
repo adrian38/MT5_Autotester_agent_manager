@@ -92,10 +92,11 @@ def _proposals(result, pool, axis, caps, rng):
 def continue_v3_phase_one(incumbent, pool, axis, settings, budget, seed, on_improvement):
     """Prueba cantidades fijas y guarda cada mejora tras volver a medir toda la campaña."""
     capital = settings["capital"]
+    cache_size = max(128, 2 * len(incumbent.allocations))
     measure = partial(
         evaluate, axis=axis, profile=profile(settings["profile_id"]), capital=capital, max_days=120,
         bankroll_eur=settings["bankroll_eur"], evaluation_fee_eur=settings["evaluation_fee_eur"],
-        build_growth_series=growth_builder(pool.values()), months=PHASE_ONE_MONTHS,
+        build_growth_series=growth_builder(pool.values(), cache_size=cache_size), months=PHASE_ONE_MONTHS,
         approval_target=settings["monthly_approval_target"], require_feasible_margin=True,
     )
     caps = {key: int((capital + 1e-9) / item.lab.margin_per_unit) for key, item in pool.items()}

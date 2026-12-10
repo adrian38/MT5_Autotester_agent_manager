@@ -219,10 +219,10 @@ class _PositionDays:
         return self.observations[index]
 
 
-def growth_builder(strategies):
+def growth_builder(strategies, *, cache_size=128):
     events = {item.lab.key: item.position_events for item in strategies}
 
-    @lru_cache(maxsize=128)
+    @lru_cache(maxsize=cache_size)
     def sized(key, units):
         return {day: tuple(_scale_events(rows, units)) for day, rows in events[key].items()}
 
