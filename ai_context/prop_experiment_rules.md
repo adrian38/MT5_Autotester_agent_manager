@@ -132,6 +132,17 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-11, verificación.** La criba independiente de V3 con el relevo
+  corregido comparó 120.448 composiciones. Obtuvo 84 aprobaciones, 46
+  stop-outs, mediana de 5 días, margen libre mínimo de 32,33 € y cero de
+  los 16 meses completos en meta. La reproducción exacta quedó en
+  `runtime/prop_bench/v3_completo_relevo_intradia.json`. Su punto de partida
+  fue el inventario de 3.003 estrategias, sin una cartera inicial.
+- **2026-12-11, verificación.** La búsqueda que protege el mínimo dejó una
+  cartera con 112 aprobaciones, 12 stop-outs y al menos seis aprobaciones
+  por mes completo. Los puntos de continuación actualizados se volvieron
+  a simular para acreditar el relevo intradía. Solo quedó pendiente el
+  objetivo mensual en el veredicto de ambas carteras.
 - **2026-12-11, verificación.** La reproducción con el inventario del
   manager confirmó 130 aprobaciones, 27 stop-outs y cero rechazos para la
   mejor cartera. La continuación comparó 420 composiciones en 66,09 segundos
