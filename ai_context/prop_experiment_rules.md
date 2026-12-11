@@ -132,6 +132,10 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-11, usuario.** Continuar la búsqueda de fase 1 con el inventario
+  de sets disponible. La generación de nuevos sets queda fuera de esta
+  búsqueda. Se conserva el objetivo de al menos 15 aprobaciones por mes
+  completo y el criterio de elegibilidad del inventario.
 - **2026-12-11, verificación.** La criba independiente de V3 con el relevo
   corregido comparó 120.448 composiciones. Obtuvo 84 aprobaciones, 46
   stop-outs, mediana de 5 días, margen libre mínimo de 32,33 € y cero de
