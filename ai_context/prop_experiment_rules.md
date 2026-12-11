@@ -130,6 +130,20 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-11, verificación.** La reproducción con el inventario del
+  manager confirmó 130 aprobaciones, 27 stop-outs y cero rechazos para la
+  mejor cartera. La continuación comparó 420 composiciones en 66,09 segundos
+  después de cargar las fuentes. Con el mínimo protegido, comparó 1.593
+  composiciones en 304,02 segundos y mantuvo 112 aprobaciones, 13 stop-outs
+  y seis aprobaciones en cada mes menos favorable. La criba del laboratorio
+  se considera pendiente hasta llegar al mínimo en los 16 meses completos.
+- **2026-12-11, diagnóstico.** Una cartera de V3 llegó a 14 en enero de 2026
+  con margen verificado en toda la campaña. Obtuvo 129 aprobaciones en total
+  y tres en diciembre de 2025. En enero tuvo stop-outs el día 16 y el día 30.
+  La última aprobación llegó el día 30 a las 19:44:20 del reloj de campaña.
+  La cuenta que se activó a continuación cayó en stop-out a las 20:41:40.
+  `runtime/prop_bench/target15_fast_candidate_743.json` conserva esta
+  composición para reproducir el diagnóstico.
 - **2026-12-11, implementación y verificación.** La preparación intradía
   usa una ordenación estable para reunir los eventos de cada día. En
   cuatro pasadas alternadas de 80 propuestas iguales conservó la misma
