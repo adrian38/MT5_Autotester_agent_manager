@@ -10,7 +10,7 @@ from mt5_manager.prop.prop_experiment_periods import PHASE_ONE_FROM, PHASE_ONE_T
 from mt5_manager.prop.prop_experiment_resume_v3 import continue_v3_phase_one
 from mt5_manager.prop.prop_phase_one_acceptance import PHASE_ONE_CAMPAIGN, PHASE_ONE_MONTHS
 from mt5_manager.prop.prop_position_book import CandidateMarginViolation
-from tools.prop_v3_checkpoint import eligible_pool, read_checkpoint, replay
+from tools.prop_v3_checkpoint import eligible_pool, main, read_checkpoint, replay
 
 
 def checkpoint(**settings):
@@ -95,3 +95,47 @@ class PropV3CheckpointTests(unittest.TestCase):
         self.assertEqual(found.allocations, {"incoming": 2})
         self.assertEqual(measure.call_count, 3)
         self.assertTrue(all(call.kwargs["require_feasible_margin"] for call in measure.call_args_list))
+
+    def test_continuation_can_protect_an_improved_monthly_minimum(self):
+        settings, allocations = read_checkpoint(checkpoint())
+        seed = SimpleNamespace(lab=SimpleNamespace(key="seed", margin_per_unit=100), position_events={})
+
+        def result(counts):
+            total = sum(counts)
+            return Evaluation(total, total, 100, 4, 100, {}, monthly_passes=counts)
+
+        incumbent = SearchResult(allocations, result((6,) * 16), (seed,))
+        measurements = (result((5,) + (8,) * 15), result((7,) * 16), result((6,) + (9,) * 15))
+        saved = []
+        with patch("mt5_manager.prop.prop_experiment_resume_v3._proposals",
+                   return_value=iter(({"seed": 3}, {"seed": 4}, {"seed": 5}))), patch(
+            "mt5_manager.prop.prop_experiment_resume_v3.evaluate", side_effect=measurements,
+        ):
+            found, compared = continue_v3_phase_one(
+                incumbent, {"seed": seed}, object(), settings, 3, 1,
+                lambda proposal, index: saved.append((proposal, index)), preserve_minimum=True,
+            )
+        self.assertEqual((compared, found.allocations), (3, {"seed": 4}))
+        self.assertEqual(saved, [(found, 2)])
+
+    def test_cli_retains_monthly_minimum_mode_from_a_checkpoint(self):
+        document = {**checkpoint(), "continuation": {"next_seed": 7, "preserve_minimum": True}}
+        with TemporaryDirectory() as directory:
+            start = Path(directory) / "start.json"
+            start.write_text(json.dumps(document), encoding="utf-8")
+            output = Path(directory) / "continue.json"
+            args = ["--checkpoint", str(start), "--output", str(output), "--proposals", "1"]
+            evaluation = SimpleNamespace(passed=1)
+            with patch("tools.prop_v3_checkpoint.eligible_pool") as eligible, patch(
+                "tools.prop_v3_checkpoint.replay", return_value=SimpleNamespace(evaluation=evaluation),
+            ), patch("tools.prop_v3_checkpoint.write_checkpoint", return_value=False) as save, patch(
+                "tools.prop_v3_checkpoint.continue_v3_phase_one",
+                return_value=(SimpleNamespace(evaluation=evaluation), 1),
+            ) as continue_search:
+                eligible.return_value.__enter__.return_value = {}, object()
+                main(args)
+                self.assertIs(save.call_args.kwargs["preserve_minimum"], True)
+                self.assertIs(continue_search.call_args.kwargs["preserve_minimum"], True)
+                self.assertEqual(continue_search.call_args.args[5], 7)
+                main([*args, "--no-preserve-monthly-minimum"])
+                self.assertIs(continue_search.call_args.kwargs["preserve_minimum"], False)

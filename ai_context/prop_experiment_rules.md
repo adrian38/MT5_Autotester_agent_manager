@@ -130,6 +130,11 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-11, implementación.** `--preserve-monthly-minimum` conserva el
+  menor recuento mensual del punto que se está continuando. Si una propuesta
+  eleva ese mínimo y mejora el criterio habitual de fase 1, el nuevo mínimo
+  queda protegido durante el resto de la búsqueda. El modo se guarda junto
+  con la semilla y se recupera al reanudar el punto de continuación.
 - **2026-12-11, implementación y verificación.** La simulación reutiliza
   la valoración del patrimonio y del margen al añadir posiciones a un grupo
   con las mismas cotizaciones. Recalcula la cuenta cuando un cierre cambia

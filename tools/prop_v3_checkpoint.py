@@ -119,9 +119,11 @@ def checkpoint_payload(result, settings, axis):
     return payload
 
 
-def write_checkpoint(output, result, settings, axis, seed, proposal):
+def write_checkpoint(output, result, settings, axis, seed, proposal, *, preserve_minimum=False):
     payload = checkpoint_payload(result, settings, axis)
-    payload["continuation"] = {"seed": seed, "next_seed": seed + 1, "proposal": proposal}
+    payload["continuation"] = {
+        "seed": seed, "next_seed": seed + 1, "proposal": proposal, "preserve_minimum": preserve_minimum,
+    }
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="prop-checkpoint-", dir=output.parent) as scratch:
         staged = Path(scratch) / output.name
@@ -140,6 +142,8 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--proposals", type=int, default=0, help="Propuestas para continuar tras reproducir la cartera")
     parser.add_argument("--seed", type=int, help="Semilla opcional para reproducir las propuestas")
+    parser.add_argument("--preserve-monthly-minimum", action=argparse.BooleanOptionalAction,
+                        help="Conserva el mínimo mensual de cada cartera guardada durante la continuación")
     args = parser.parse_args(argv)
     output = args.output.resolve()
     if output.parent == args.runtime.resolve() and output.name.lower().startswith("prop_experiment_"):
@@ -148,19 +152,25 @@ def main(argv=None):
         parser.error("El número de propuestas debe ser mayor o igual que cero")
     document = load_json(args.checkpoint)
     settings, allocations = read_checkpoint(document)
-    continuation = document.get("continuation")
-    saved_seed = continuation.get("next_seed") if isinstance(continuation, dict) else None
+    stored = document.get("continuation")
+    continuation = stored if isinstance(stored, dict) else {}
+    saved_seed = continuation.get("next_seed")
     seed = args.seed if args.seed is not None else saved_seed if type(saved_seed) is int else 1
+    preserve_minimum = args.preserve_monthly_minimum
+    if preserve_minimum is None:
+        preserve_minimum = continuation.get("preserve_minimum") is True
     with eligible_pool(args.runtime, settings) as (pool, axis):
         result = replay(settings, allocations, pool, axis)
 
         def persist(candidate, proposal):
-            return write_checkpoint(output, candidate, settings, axis, seed, proposal)
+            return write_checkpoint(output, candidate, settings, axis, seed, proposal,
+                                    preserve_minimum=preserve_minimum)
 
         accepted = persist(result, 0)
         if args.proposals and not accepted:
             started = perf_counter()
-            best, compared = continue_v3_phase_one(result, pool, axis, settings, args.proposals, seed, persist)
+            best, compared = continue_v3_phase_one(result, pool, axis, settings, args.proposals, seed, persist,
+                                                   preserve_minimum=preserve_minimum)
             print(json.dumps({"compared": compared, "passed": best.evaluation.passed,
                               "seconds": round(perf_counter() - started, 2)}, ensure_ascii=False), flush=True)
 
