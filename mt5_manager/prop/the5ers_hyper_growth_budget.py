@@ -80,6 +80,7 @@ def _next_month(month: str) -> str:
 
 def _next_activation(
     series: Sequence[float | GrowthDay], days: Sequence[str], result: GrowthAttempt,
+    accept_pending_openings: bool,
 ) -> tuple[str | None, int, int]:
     """Return the activation date and the first event the new account can see."""
     cursor, event = result.end_index, result.end_event
@@ -88,6 +89,10 @@ def _next_activation(
     cursor -= 1
     events = series[cursor].positions
     if result.reason != "stop_out":
+        if accept_pending_openings and result.pending_openings_at_pass:
+            when = events[event - 1].time
+            while event > 0 and events[event - 1].time == when:
+                event -= 1
         return days[cursor], cursor, event
     ready_at = events[event - 1].time + timedelta(hours=1)
     activated_on = ready_at.date().isoformat()
@@ -106,6 +111,7 @@ def simulate_monthly_campaign(
     series: Sequence[float | GrowthDay], days: Sequence[str], rules: HyperGrowthRules,
     bankroll_eur: float, fee_eur: float,
     *, margin_audit: MarginAudit | None = None, require_feasible_margin: bool = False,
+    accept_pending_openings: bool = False,
 ) -> MonthlyCampaign:
     """Compra pruebas consecutivas y espera una hora tras un stop-out intradía."""
     if len(series) != len(days):
@@ -129,5 +135,5 @@ def simulate_monthly_campaign(
         attempts.append(BudgetAttempt(result, month, fee_eur, activated_on, days[result.end_index - 1]))
         if not result.completed:
             break
-        activated_on, cursor, event = _next_activation(series, days, result)
+        activated_on, cursor, event = _next_activation(series, days, result, accept_pending_openings)
     return MonthlyCampaign(tuple(attempts), dict(spent), tuple(unfunded))

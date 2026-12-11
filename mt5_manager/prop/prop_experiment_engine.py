@@ -344,6 +344,7 @@ def evaluate(
             build_growth_series(strategies, allocations, axis), axis.days, rules_for_capital(capital),
             float(1000.0 if bankroll_eur is None else bankroll_eur),
             float(52.0 if evaluation_fee_eur is None else evaluation_fee_eur),
+            accept_pending_openings=bool(months),
             **screening,
         )
         approvals = [attempt for attempt in campaign.attempts if attempt.passed]

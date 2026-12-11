@@ -86,6 +86,7 @@ class PositionBook:
         self.peak_margin = 0.0
         self.minimum_free = capital
         self.has_opened = False
+        self.pending_openings_at_pass = False
         self.margin_audit = margin_audit
         self.require_feasible_margin = False
 
@@ -153,6 +154,7 @@ class PositionBook:
                 status = self._loss_event(when, equity, margin, pause, stop_out)
                 peak = max(peak, self.balance)
             if status != 'traded' or (may_pass and self.balance + 1e-9 >= target):
+                self.pending_openings_at_pass = status == 'traded' and bool(openings)
                 return status, peak, consumed
             if openings:
                 self._open(openings, equity, margin)

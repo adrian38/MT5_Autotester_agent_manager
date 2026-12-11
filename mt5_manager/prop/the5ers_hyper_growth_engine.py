@@ -46,6 +46,7 @@ class GrowthAttempt:
     minimum_free_margin: float | None = None
     end_event: int | None = None
     first_open_index: int | None = None
+    pending_openings_at_pass: bool = False
 
     @property
     def completed(self) -> bool:
@@ -175,7 +176,7 @@ def _simulate_positions(series, start, end, rules, start_event, margin_audit, re
     return GrowthAttempt(
         reason == 'passed', reason, start, cursor + 1, days, book.balance,
         peak, len(pauses), tuple(pauses), book.rejections, book.peak_margin, book.minimum_free,
-        offset + consumed, first_open,
+        offset + consumed, first_open, book.pending_openings_at_pass,
     )
 
 

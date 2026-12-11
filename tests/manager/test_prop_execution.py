@@ -221,6 +221,37 @@ class PropExecutionTests(unittest.TestCase):
         self.assertEqual(rows['2025-02-03']['attempts'][0]['days'], 3)
         self.assertEqual(measured.median_days, 1.0)
 
+    def test_phase_one_reuses_only_pending_openings_at_the_approval_timestamp(self):
+        opened = datetime(2025, 1, 2, 8)
+        handoff = opened.replace(hour=9)
+        later = opened.replace(hour=10)
+
+        def trade(symbol, start, end):
+            position = PropPosition(symbol, start, end, 100, 106, 1, 1, 100, 1, 25, 600)
+            return PositionEvent(start, position, True), PositionEvent(end, position, False)
+
+        events = tuple(sorted((
+            *trade('winner', opened, handoff), *trade('already_open', opened, later),
+            *trade('instant', handoff, handoff), *trade('abandoned', handoff, later),
+        ), key=lambda event: event.time))
+        days = ('2025-01-02',)
+        axis = LabAxis(days, (0,), 1)
+        strategy = executable_pool([_strategy('set', 10, (0,))], set(), set())[0]
+        strategy = replace(strategy, position_events={0: events})
+        allocation = {'set': 1}
+        program = profile('the5ers-growth')
+        settings = {'capital': 5000.0, 'bankroll_eur': 156.0, 'evaluation_fee_eur': 52.0}
+        series = growth_series([strategy], allocation, axis)
+        limited = simulate_monthly_campaign(series, days, HYPER_GROWTH_5K, 52, 52,
+                                            accept_pending_openings=True)
+        self.assertEqual((limited.passed, limited.spent_by_month), (1, {'2025-01': 52}))
+        measured = evaluate([strategy], allocation, axis, program, 5000, 120, 156, 52, months=('2025-01',))
+        result = SearchResult(allocation, measured, (strategy,), target_months=('2025-01',))
+        analysis = attempt_analysis(result, axis, program, settings)
+        self.assertEqual((measured.passed, measured.monthly_passes), (2, (2,)))
+        row = analysis['monthly'][0]
+        self.assertEqual((row['passed'], row['started'], row['spent_eur']), (2, 3, 156))
+
     def test_approval_charges_the_next_attempt_before_any_new_trade(self):
         days = ('2025-01-31', '2025-02-03', '2025-02-04', '2025-02-05')
         axis = LabAxis(days, (0,) * len(days), 2)

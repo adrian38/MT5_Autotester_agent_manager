@@ -108,6 +108,7 @@ def attempt_analysis(
     campaign = simulate_monthly_campaign(
         growth_series(result.strategies, result.allocations, axis), axis.days,
         rules_for_capital(float(settings["capital"])), bankroll, fee, margin_audit=audit,
+        accept_pending_openings=bool(result.target_months),
     )
     monthly = _monthly_rows(axis.days, campaign.attempts, campaign.spent_by_month, bankroll)
     return {

@@ -54,6 +54,10 @@ mandan y se incorporan a este archivo.
   procesan según llegan. Excluir las operaciones que ya estaban abiertas
   antes de la activación. Una cuenta activa sin su primera apertura figura
   «En curso · aún sin operaciones».
+- En OHLC de fase 1, dentro de un mismo instante, el cierre que aprueba
+  precede a las nuevas aperturas del grupo. Si hay presupuesto, la siguiente
+  evaluación recibe las aperturas que quedaron pendientes. Cada apertura se
+  ejecuta como máximo una vez. La criba y el informe usan esa misma secuencia.
 - En fase 1, reproducir aperturas, cierres y cotizaciones FX en el reloj
   de campaña de ICTrading y AXI. Convertir las horas de los informes de
   RoboForex desde su calendario europeo antes de agrupar por día o mes.
