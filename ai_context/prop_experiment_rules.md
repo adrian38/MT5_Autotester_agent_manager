@@ -130,6 +130,10 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-11, implementación y verificación.** La preparación intradía
+  usa una ordenación estable para reunir los eventos de cada día. En
+  cuatro pasadas alternadas de 80 propuestas iguales conservó la misma
+  cartera y puntuación, con una media de 17,03 segundos frente a 17,96.
 - **2026-12-11, implementación.** `--preserve-monthly-minimum` conserva el
   menor recuento mensual del punto que se está continuando. Si una propuesta
   eleva ese mínimo y mejora el criterio habitual de fase 1, el nuevo mínimo
@@ -142,6 +146,12 @@ presentándolos como ejecuciones nuevas.
   la misma composición, recuento mensual y valoración. El tiempo medio bajó
   de 17,33 a 15,31 segundos. El contraste con la simulación de diagnóstico
   coincidió en 412 composiciones, incluidas 211 excluidas por margen.
+- **2026-12-11, verificación.** La continuación halló una cartera con
+  130 aprobaciones, 27 fallos y mediana de 4 días. De ellas, 124 pertenecen a
+  los 16 meses completos y seis al mayo parcial de 2026. El peor mes sigue
+  siendo diciembre de 2025, con cuatro. La cartera equilibrada conserva
+  112 aprobaciones y un mínimo de seis. Son puntos experimentales separados
+  del resultado publicado del laboratorio.
 - **2026-12-11, verificación.** Con el relevo intradía corregido, el
   simulador verificó una cartera de V3 con 129 aprobaciones, 26 fallos y
   mediana de 4 días. La cartera que maximiza el mínimo de cada mes obtuvo
@@ -183,11 +193,12 @@ presentándolos como ejecuciones nuevas.
   Este comando retoma el punto verificado en el equipo con Docker.
 
   ```powershell
-  docker exec -e PYTHONPATH=/workspace/manager-repo --workdir /workspace/manager-repo mt5-autotester-manager python -u -m tools.prop_v3_checkpoint --runtime /app/runtime --checkpoint /app/runtime/prop_v3_reloj_alineado.json --output /app/runtime/prop_v3_reloj_alineado.json --proposals 360
+  docker exec -e PYTHONPATH=/workspace/manager-repo --workdir /workspace/manager-repo mt5-autotester-manager python -u -m tools.prop_v3_checkpoint --runtime /app/runtime --checkpoint /app/runtime/prop_v3_relevo_intradia.json --output /app/runtime/prop_v3_relevo_intradia.json --proposals 360
   ```
 
-  `runtime/prop_v3_piso_reloj_alineado.json` guarda la candidata equilibrada y
-  puede ocupar ambos argumentos de archivo para continuar desde ella.
+  `runtime/prop_v3_piso_relevo_intradia.json` guarda la candidata equilibrada.
+  Puede ocupar ambos argumentos de archivo y combinarse con
+  `--preserve-monthly-minimum` para continuar conservando su mínimo mensual.
 - **2026-12-10, verificación.** La mejor cartera experimental de V3
   reproducida con el inventario vigente obtuvo 130 aprobaciones, 24 fallos,
   mediana de cuatro días, cero rechazos y 139,90 € de margen libre mínimo.

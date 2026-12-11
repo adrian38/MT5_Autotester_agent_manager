@@ -9,6 +9,8 @@ from pathlib import Path
 from dataclasses import asdict, dataclass
 from math import isfinite
 from heapq import merge
+from itertools import chain
+from operator import attrgetter
 from typing import Any, Callable, Iterator, Sequence
 
 from portfolio_manager.grid_set import set_file_has_enabled_grid
@@ -239,14 +241,13 @@ def _strategy_key(item):
     return item.lab.key
 
 
+_event_time = attrgetter("time")
+
+
 def _merge_position_events(sources):
     if len(sources) == 1:
         return tuple(sources[0])
-    return tuple(merge(*sources, key=_event_time)) if sources else ()
-
-
-def _event_time(event):
-    return event.time
+    return tuple(sorted(chain.from_iterable(sources), key=_event_time)) if sources else ()
 
 
 def _scale_events(events, units):
