@@ -58,6 +58,8 @@ mandan y se incorporan a este archivo.
   precede a las nuevas aperturas del grupo. Si hay presupuesto, la siguiente
   evaluación recibe las aperturas que quedaron pendientes. Cada apertura se
   ejecuta como máximo una vez. La criba y el informe usan esa misma secuencia.
+  La aceptación exige evidencia de que se usó ese relevo. Una criba guardada
+  con un simulador anterior puede reanudarse tras reproducir su composición.
 - En fase 1, reproducir aperturas, cierres y cotizaciones FX en el reloj
   de campaña de ICTrading y AXI. Convertir las horas de los informes de
   RoboForex desde su calendario europeo antes de agrupar por día o mes.

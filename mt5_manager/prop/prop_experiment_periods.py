@@ -27,6 +27,7 @@ PHASE_ONE_FIRST_DAY = "2025-01-02"
 # incluido, 2026-05-20, es miércoles y es por tanto el último que exige el eje.
 PHASE_ONE_TO = "2026-05-21"
 PHASE_ONE_LAST_DAY = "2026-05-20"
+PHASE_ONE_HANDOFF = "pending-openings-at-approval"
 PHASE_TWO_FROM = "2025-11-20"
 PHASE_TWO_TO = "2026-11-20"
 PHASE_THREE_FROM = "2020-01-01"
@@ -34,7 +35,10 @@ PHASE_THREE_TO = "2024-12-31"
 
 
 def completed_phase_one():
-    return {"status": "completed", "from": PHASE_ONE_FROM, "to": PHASE_ONE_TO, "clock": PHASE_ONE_CAMPAIGN_CLOCK}
+    return {
+        "status": "completed", "from": PHASE_ONE_FROM, "to": PHASE_ONE_TO,
+        "clock": PHASE_ONE_CAMPAIGN_CLOCK, "handoff": PHASE_ONE_HANDOFF,
+    }
 
 
 def _covered(intervals: tuple[tuple[str, str], ...], days: tuple[str, ...]) -> bool:

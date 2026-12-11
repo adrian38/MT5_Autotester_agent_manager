@@ -15,6 +15,7 @@ from unittest import mock
 
 from mt5_manager.manager.manager import ManagerServer
 from mt5_manager.prop.prop_campaign_clock import PHASE_ONE_CAMPAIGN_CLOCK
+from mt5_manager.prop.prop_experiment_periods import completed_phase_one
 
 
 class PropExperimentRouteTests(unittest.TestCase):
@@ -294,7 +295,7 @@ class PropExperimentRouteTests(unittest.TestCase):
         result = self._one_member_result()
         result["settings"].update(profile_id="the5ers-growth", bankroll_eur=1000.0, evaluation_fee_eur=52.0)
         result["axis"] = {"from": "2025-01-02", "to": "2026-05-20", "days": 360}
-        result["phase_one"] = {"status": "completed", "from": "2025-01-01", "to": "2026-05-21"}
+        result["phase_one"] = completed_phase_one()
         result["allocations"][0].update(
             origin_node="ic", set_path="a.set", symbol="EURUSD", source_lot=0.1,
             prop_contract_size=100000, source_contract_size=100000, prop_leverage=30.0,
@@ -341,6 +342,7 @@ class PropExperimentRouteTests(unittest.TestCase):
     def test_roboforex_result_requires_proof_of_aligned_ohlc_times(self):
         result = self._phase_one_result_at_target()
         result["allocations"][0]["origin"] = "ROBOFOREX"
+        result["phase_one"].pop("clock")
         self.manager.prop_experiments.result = result
         _, state = self.request("/api/prop-experiment/state")
         verdict = state["result"]["phase_one"]["verdict"]
@@ -350,6 +352,20 @@ class PropExperimentRouteTests(unittest.TestCase):
         result["phase_one"]["clock"] = PHASE_ONE_CAMPAIGN_CLOCK
         _, state = self.request("/api/prop-experiment/state")
         self.assertTrue(state["result"]["phase_one"]["verdict"]["accepted"])
+
+    def test_phase_one_rejects_an_old_replay_even_when_every_month_reaches_the_target(self):
+        result = self._phase_one_result_at_target()
+        result["phase_one"].pop("handoff")
+        coordinator = self.manager.prop_experiments
+        coordinator.result = result
+        coordinator.node_request = mock.Mock()
+        _, state = self.request("/api/prop-experiment/state")
+        verdict = state["result"]["phase_one"]["verdict"]
+        self.assertEqual(verdict["months_at_target"], 16)
+        self.assertFalse(verdict["accepted"])
+        self.assertIn("aperturas pendientes", verdict["reasons"][0])
+        self.assertEqual(self.request("/api/prop-experiment/validate-mt5", {})[0], 400)
+        coordinator.node_request.assert_not_called()
 
     def test_saved_verdict_keeps_its_target_when_the_next_run_target_changes(self) -> None:
         coordinator = self.manager.prop_experiments
