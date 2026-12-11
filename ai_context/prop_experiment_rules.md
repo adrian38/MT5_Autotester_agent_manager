@@ -130,6 +130,21 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-11, implementación y verificación.** La simulación reutiliza
+  la valoración del patrimonio y del margen al añadir posiciones a un grupo
+  con las mismas cotizaciones. Recalcula la cuenta cuando un cierre cambia
+  el saldo. Cuatro pasadas alternadas de 80 propuestas iguales conservaron
+  la misma composición, recuento mensual y valoración. El tiempo medio bajó
+  de 17,33 a 15,31 segundos. El contraste con la simulación de diagnóstico
+  coincidió en 412 composiciones, incluidas 211 excluidas por margen.
+- **2026-12-11, verificación.** Con el relevo intradía corregido, el
+  simulador verificó una cartera de V3 con 129 aprobaciones, 26 fallos y
+  mediana de 4 días. La cartera que maximiza el mínimo de cada mes obtuvo
+  112 aprobaciones, 13 fallos, mediana de 4 días y un mínimo de seis.
+  Ambas tuvieron cero rechazos por margen y 0 de 16 meses completos en meta.
+  Los puntos de continuación actualizados se guardan en
+  `runtime/prop_v3_relevo_intradia.json` y
+  `runtime/prop_v3_piso_relevo_intradia.json`.
 - **2026-12-11, verificación.** La criba completa de V3 con relojes
   alineados obtuvo 84 aprobaciones, 46 fallos, mediana de 4,5 días y cero
   rechazos por margen en 118.166 propuestas y 3.455,26 segundos. En el

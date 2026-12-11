@@ -119,7 +119,7 @@ class PositionBook:
             units = self.open_positions.pop(event.position, 0)
             self.balance += event.position.closed_pnl * units
 
-    def _open(self, events: list[PositionEvent], equity: float, margin: float) -> None:
+    def _open(self, events: list[PositionEvent], equity: float, margin: float) -> tuple[float, float]:
         # With simultaneous entries, test the whole batch against the same equity.
         # A composition that needs to reject any order cannot win the search.
         added = sum(event.position.margin(*self.marks[event.position.symbol], event.units)
@@ -128,9 +128,18 @@ class PositionBook:
             self.rejections += len(events)
             if self.require_feasible_margin:
                 raise CandidateMarginViolation(self.rejections, self.minimum_free)
-        else:
-            self.open_positions.update((event.position, event.units) for event in events)
-            self.has_opened |= bool(events)
+            return equity, margin
+        # Marks stay fixed within the batch. Append valuations in book order.
+        replaced = False
+        for event in events:
+            position, units = event.position, event.units
+            replaced |= position in self.open_positions
+            self.open_positions[position] = units
+            price, rate = self.marks[position.symbol]
+            equity += position.floating(price, rate, units)
+            margin += position.margin(price, rate, units)
+        self.has_opened = True
+        return self.snapshot() if replaced else (equity, margin)
 
     def trade_day(self, events, rules, may_pass: bool) -> tuple[str, float, int]:
         equity, _margin = self.snapshot()
@@ -148,8 +157,9 @@ class PositionBook:
             status = self._loss_event(when, equity, margin, pause, stop_out)
             if status != 'traded':
                 return status, peak, consumed
-            if closings:
-                self._close([event for event in closings if event.position in self.open_positions])
+            held_closings = [event for event in closings if event.position in self.open_positions]
+            if held_closings:
+                self._close(held_closings)
                 equity, margin = self.snapshot()
                 status = self._loss_event(when, equity, margin, pause, stop_out)
                 peak = max(peak, self.balance)
@@ -157,13 +167,13 @@ class PositionBook:
                 self.pending_openings_at_pass = status == 'traded' and bool(openings)
                 return status, peak, consumed
             if openings:
-                self._open(openings, equity, margin)
+                equity, margin = self._open(openings, equity, margin)
             instant_closings = [event for event in closings if event.position.opened == event.time]
             if openings or instant_closings:
                 if instant_closings:
-                    self._observe_margin(when, *self.snapshot())
+                    self._observe_margin(when, equity, margin)
                     self._close(instant_closings)
-                equity, margin = self.snapshot()
+                    equity, margin = self.snapshot()
                 status = self._loss_event(when, equity, margin, pause, stop_out)
                 peak = max(peak, self.balance)
                 if status != 'traded' or (may_pass and self.balance + 1e-9 >= target):
