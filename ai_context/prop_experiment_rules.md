@@ -126,6 +126,14 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-11, verificación.** La criba completa de V3 con relojes
+  alineados obtuvo 84 aprobaciones, 46 fallos, mediana de 4,5 días y cero
+  rechazos por margen en 118.166 propuestas y 3.455,26 segundos. En el
+  mismo inventario de 3.003 estrategias, reproducir los lotes de la mejor
+  cartera experimental dio 126 aprobaciones, 24 fallos y mediana de 4
+  días. Su recuento bajó en marzo, abril y mayo de 2025. La cartera
+  equilibrada dio 110 y conservó al menos seis en cada mes completo.
+  Ambas quedaron en 0 de 16 meses con las 15 aprobaciones exigidas.
 - **2026-12-10, diagnóstico e implementación.** El contraste de precios
   XAUUSD de los informes muestra una hora de diferencia en RoboForex en
   tres semanas de marzo de 2025, la semana del 27 de octubre de 2025 y tres
@@ -151,10 +159,10 @@ presentándolos como ejecuciones nuevas.
   Este comando retoma el punto verificado en el equipo con Docker.
 
   ```powershell
-  docker exec --workdir /workspace/manager-repo mt5-autotester-manager python -u -m tools.prop_v3_checkpoint --runtime /app/runtime --checkpoint /app/runtime/prop_v3_continuidad.json --output /app/runtime/prop_v3_continuidad.json --proposals 360
+  docker exec -e PYTHONPATH=/workspace/manager-repo --workdir /workspace/manager-repo mt5-autotester-manager python -u -m tools.prop_v3_checkpoint --runtime /app/runtime --checkpoint /app/runtime/prop_v3_reloj_alineado.json --output /app/runtime/prop_v3_reloj_alineado.json --proposals 360
   ```
 
-  `runtime/prop_v3_piso_mensual.json` guarda la candidata equilibrada y
+  `runtime/prop_v3_piso_reloj_alineado.json` guarda la candidata equilibrada y
   puede ocupar ambos argumentos de archivo para continuar desde ella.
 - **2026-12-10, verificación.** La mejor cartera experimental de V3
   reproducida con el inventario vigente obtuvo 130 aprobaciones, 24 fallos,
