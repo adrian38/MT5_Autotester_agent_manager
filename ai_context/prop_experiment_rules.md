@@ -132,6 +132,15 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-12, verificación.** La continuación solicitada desde la cartera
+  de 104 combinó ajustes de lote por su efecto medido en los meses de la
+  campaña. Tras 96.917 propuestas, el simulador oficial reprodujo 111
+  aprobaciones, 18 stop-outs, mediana de cinco días y 203,57 € de margen
+  libre mínimo con cero rechazos. Cinco meses completos mejoraron. Marzo
+  de 2025 conservó nueve, marzo de 2026 subió a once y diciembre de 2025
+  quedó en cuatro. El déficit mensual cuadrático bajó de 1.282 a 1.150.
+  El punto reanudable es `runtime/prop_v3_desde_104_a_111.json`. El veredicto
+  sigue en cero de 16 meses completos con el mínimo de 15.
 - **2026-12-12, verificación.** Tras comparar 196.289 carteras que exploran
   recuentos de marzo, la mejor por déficit con nueve aprobaciones en marzo
   de 2025 obtuvo 104 totales, 18 stop-outs y 28,96 € de margen libre mínimo.
