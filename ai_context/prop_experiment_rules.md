@@ -132,6 +132,13 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-13, verificación.** La continuación solicitada desde la cartera
+  de 113 comparó 816 propuestas con el inventario del manager. Reprodujo
+  114 aprobaciones y 17 stop-outs, con mediana de cuatro días, 216,44 € de
+  margen libre mínimo y cero rechazos. La aprobación adicional corresponde
+  al mayo parcial de 2026. Los meses completos conservan 109 aprobaciones
+  y diciembre de 2025 queda en cuatro. El punto de la continuación exacta
+  es `runtime/prop_v3_desde_113_13dic_nativa.json`.
 - **2026-12-12, verificación.** La última ronda desde la cartera de 104
   verificó 113 aprobaciones totales, 109 en meses completos, tras otras
   59.105 propuestas desde la de 111. Conservó nueve en marzo de 2025 y
