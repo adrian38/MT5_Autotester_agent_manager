@@ -132,11 +132,20 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-13, diagnóstico.** Trasladar a la cartera de 113 ajustes de lote
+  asociados a los cierres de diciembre produjo una candidata con cinco
+  aprobaciones en ese mes. Proteger diciembre en otras 478 propuestas
+  dejó 109 aprobaciones totales, 104 en meses completos, 15 stop-outs,
+  47,02 € de margen libre mínimo y cero rechazos. Julio de 2025 dio tres
+  aprobaciones y el déficit mensual cuadrático fue 1.218. El punto para
+  reproducir ese diagnóstico es
+  `runtime/prop_v3_desde_113_13dic_diciembre_cinco_continua.json`. La cartera
+  de 115 aprobaciones conserva el mejor déficit de la continuación, 1.133.
 - **2026-12-13, verificación.** La búsqueda desde 113 encontró una cartera
   de 115 aprobaciones con el inventario de 3.003 estrategias confirmado en
   el manager. Las dos aprobaciones adicionales pertenecen al mayo parcial
   de 2026. La campaña completa reprodujo 18 stop-outs, mediana de cuatro
-  días y cero rechazos por margen. El punto reanudable queda en
+  días, 221,02 € de margen libre mínimo y cero rechazos por margen. El punto reanudable queda en
   `runtime/prop_v3_desde_113_13dic_verificada.json`. Conserva 109 aprobaciones
   en los meses completos, cuatro en diciembre de 2025 y cero de 16 meses
   con el mínimo de 15.
