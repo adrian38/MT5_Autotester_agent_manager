@@ -132,6 +132,19 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-12, verificación.** La continuación desde 111 obtuvo 112
+  aprobaciones, con 109 en los meses completos, y llevó septiembre de
+  2025 de seis a siete. El punto intermedio
+  `runtime/prop_v3_desde_104_ronda_mensual.json` reprodujo 17 stop-outs,
+  mediana de cinco días, 165,92 € de margen libre mínimo y cero rechazos.
+  Conservó nueve y once en los dos marzos. Diciembre quedó en cuatro, con
+  636 € de presupuesto mensual sin usar en la cartera de 111.
+- **2026-12-12, verificación.** En la continuación exacta desde 111, el
+  recorrido habitual comparó 717 propuestas con el inventario del manager.
+  El modo `--combine-observed` comparó 718 con la copia verificada del
+  inventario. Los dos conservaron el recuento de cada mes y llegaron a
+  207,59 € de margen libre mínimo. La opción queda disponible para
+  continuaciones de V3.
 - **2026-12-12, implementación.** `--combine-observed` permite que V3
   reserve parte de la continuación a pares de ajustes que ya elevaron
   algún recuento mensual en la simulación. La estimación mensual sólo ordena
