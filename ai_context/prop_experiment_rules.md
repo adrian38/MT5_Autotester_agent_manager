@@ -132,6 +132,15 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-12, diagnóstico.** La lectura del inventario del manager
+  confirmó las mismas 3.003 estrategias elegibles. Entre 107 carteras
+  viables archivadas se repitió la mejor observada de cada mes. Marzo de
+  2025 fue el mes con la menor cifra de esas mejores carteras, con seis.
+  En la candidata de 130 aprobaciones, las seis cuentas de marzo cerraron
+  aprobadas y quedaron 688 € sin usar. Dos evaluaciones tardaron más de
+  siete días. El déficit de ese mes está en la duración de las evaluaciones.
+  La búsqueda posterior conservó las 130 aprobaciones con 24 stop-outs y
+  los mismos recuentos en los meses completos.
 - **2026-12-12, verificación.** Combinar en una cartera fija varios ajustes
   de lote estimados a partir de sus efectos mensuales mantuvo las 130
   aprobaciones de la mejor candidata y redujo sus stop-outs de 27 a 25.
