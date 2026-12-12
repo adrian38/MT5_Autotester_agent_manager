@@ -118,8 +118,34 @@ class PropV3CheckpointTests(unittest.TestCase):
         self.assertEqual((compared, found.allocations), (3, {"seed": 4}))
         self.assertEqual(saved, [(found, 2)])
 
-    def test_cli_retains_monthly_minimum_mode_from_a_checkpoint(self):
-        document = {**checkpoint(), "continuation": {"next_seed": 7, "preserve_minimum": True}}
+    def test_continuation_can_protect_each_selected_month(self):
+        settings, allocations = read_checkpoint(checkpoint())
+        seed = SimpleNamespace(lab=SimpleNamespace(key="seed", margin_per_unit=100), position_events={})
+
+        def result(first, second, rest):
+            counts = (first, second) + (rest,) * 14
+            total = sum(counts)
+            return Evaluation(total, total, 100, 4, 100, {}, monthly_passes=counts)
+
+        incumbent = SearchResult(allocations, result(7, 8, 5), (seed,))
+        measurements = (result(6, 9, 8), result(8, 8, 6), result(7, 8, 9), result(9, 7, 9))
+        proposals = iter({"seed": lots} for lots in range(3, 7))
+        saved = []
+        with patch("mt5_manager.prop.prop_experiment_resume_v3._proposals", return_value=proposals), patch(
+            "mt5_manager.prop.prop_experiment_resume_v3.evaluate", side_effect=measurements,
+        ):
+            found, compared = continue_v3_phase_one(
+                incumbent, {"seed": seed}, object(), settings, 4, 1,
+                lambda proposal, index: saved.append((proposal, index)), preserve_months=PHASE_ONE_MONTHS[:2],
+            )
+        self.assertEqual((compared, found.allocations), (4, {"seed": 4}))
+        self.assertEqual(saved, [(found, 2)])
+
+    def test_cli_retains_monthly_protection_from_a_checkpoint(self):
+        month = PHASE_ONE_MONTHS[2]
+        document = {**checkpoint(), "continuation": {
+            "next_seed": 7, "preserve_minimum": True, "preserve_months": [month],
+        }}
         with TemporaryDirectory() as directory:
             start = Path(directory) / "start.json"
             start.write_text(json.dumps(document), encoding="utf-8")
@@ -136,6 +162,9 @@ class PropV3CheckpointTests(unittest.TestCase):
                 main(args)
                 self.assertIs(save.call_args.kwargs["preserve_minimum"], True)
                 self.assertIs(continue_search.call_args.kwargs["preserve_minimum"], True)
+                self.assertEqual(save.call_args.kwargs["preserve_months"], (month,))
+                self.assertEqual(continue_search.call_args.kwargs["preserve_months"], (month,))
                 self.assertEqual(continue_search.call_args.args[5], 7)
-                main([*args, "--no-preserve-monthly-minimum"])
+                main([*args, "--no-preserve-monthly-minimum", "--preserve-months"])
                 self.assertIs(continue_search.call_args.kwargs["preserve_minimum"], False)
+                self.assertEqual(continue_search.call_args.kwargs["preserve_months"], ())

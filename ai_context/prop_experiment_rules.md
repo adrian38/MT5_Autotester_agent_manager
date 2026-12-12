@@ -132,6 +132,12 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-12, implementación.** La continuación local de una cartera de V3
+  permite proteger el número de aprobaciones ya verificado en uno o varios
+  meses completos con `--preserve-months`. El punto de continuación conserva
+  esa selección. Con cada mejora guardada, la protección usa el nuevo
+  recuento de esos meses. Las propuestas se evalúan en la campaña completa
+  con los requisitos de fase 1 y el mismo criterio de puntuación.
 - **2026-12-12, verificación.** La búsqueda de aportes para marzo de 2025
   midió el margen libre durante los solapamientos de posiciones en toda la
   campaña. La cartera equilibrada conserva las 113 aprobaciones, 12 stop-outs,

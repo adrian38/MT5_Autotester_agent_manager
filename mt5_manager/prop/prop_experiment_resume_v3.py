@@ -89,7 +89,8 @@ def _proposals(result, pool, axis, caps, rng):
         yield _add_or_resize(allocations, shortlists, caps, rng)
 
 
-def continue_v3_phase_one(incumbent, pool, axis, settings, budget, seed, on_improvement, *, preserve_minimum=False):
+def continue_v3_phase_one(incumbent, pool, axis, settings, budget, seed, on_improvement, *,
+                          preserve_minimum=False, preserve_months=()):
     """Prueba cantidades fijas y guarda cada mejora tras volver a medir toda la campaña."""
     capital = settings["capital"]
     cache_size = max(128, 2 * len(incumbent.allocations))
@@ -103,6 +104,7 @@ def continue_v3_phase_one(incumbent, pool, axis, settings, budget, seed, on_impr
     rng = Random(seed)
     best = incumbent
     minimum = min(incumbent.evaluation.monthly_passes) if preserve_minimum else 0
+    protected = tuple(PHASE_ONE_MONTHS.index(month) for month in preserve_months)
     source = best
     proposals = _proposals(source, pool, axis, caps, rng)
     tried = {_signature(best.allocations)}
@@ -120,12 +122,15 @@ def continue_v3_phase_one(incumbent, pool, axis, settings, budget, seed, on_impr
             evaluation = measure(strategies, proposal)
         except CandidateMarginViolation:
             continue
-        if minimum and min(evaluation.monthly_passes) < minimum:
+        counts = evaluation.monthly_passes
+        if minimum and min(counts) < minimum:
+            continue
+        if any(counts[month] < best.evaluation.monthly_passes[month] for month in protected):
             continue
         if evaluation.score > best.evaluation.score:
             best = SearchResult(proposal, evaluation, strategies, target_months=PHASE_ONE_MONTHS)
             if preserve_minimum:
-                minimum = min(evaluation.monthly_passes)
+                minimum = min(counts)
             if on_improvement(best, index):
                 break
     return best, len(tried) - 1

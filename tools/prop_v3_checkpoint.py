@@ -119,10 +119,11 @@ def checkpoint_payload(result, settings, axis):
     return payload
 
 
-def write_checkpoint(output, result, settings, axis, seed, proposal, *, preserve_minimum=False):
+def write_checkpoint(output, result, settings, axis, seed, proposal, *, preserve_minimum=False, preserve_months=()):
     payload = checkpoint_payload(result, settings, axis)
     payload["continuation"] = {
         "seed": seed, "next_seed": seed + 1, "proposal": proposal, "preserve_minimum": preserve_minimum,
+        "preserve_months": list(preserve_months),
     }
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="prop-checkpoint-", dir=output.parent) as scratch:
@@ -144,6 +145,8 @@ def main(argv=None):
     parser.add_argument("--seed", type=int, help="Semilla opcional para reproducir las propuestas")
     parser.add_argument("--preserve-monthly-minimum", action=argparse.BooleanOptionalAction,
                         help="Conserva el mínimo mensual de cada cartera guardada durante la continuación")
+    parser.add_argument("--preserve-months", nargs="*", metavar="AAAA-MM",
+                        help="Conserva las aprobaciones de esos meses completos. Sin valores, quita la selección guardada")
     args = parser.parse_args(argv)
     output = args.output.resolve()
     if output.parent == args.runtime.resolve() and output.name.lower().startswith("prop_experiment_"):
@@ -159,18 +162,22 @@ def main(argv=None):
     preserve_minimum = args.preserve_monthly_minimum
     if preserve_minimum is None:
         preserve_minimum = continuation.get("preserve_minimum") is True
+    months = args.preserve_months if args.preserve_months is not None else continuation.get("preserve_months", [])
+    if not isinstance(months, list) or any(month not in PHASE_ONE_MONTHS for month in months):
+        parser.error("--preserve-months requiere meses completos de fase 1 en formato AAAA-MM")
+    preserve_months = tuple(dict.fromkeys(months))
     with eligible_pool(args.runtime, settings) as (pool, axis):
         result = replay(settings, allocations, pool, axis)
 
         def persist(candidate, proposal):
             return write_checkpoint(output, candidate, settings, axis, seed, proposal,
-                                    preserve_minimum=preserve_minimum)
+                                    preserve_minimum=preserve_minimum, preserve_months=preserve_months)
 
         accepted = persist(result, 0)
         if args.proposals and not accepted:
             started = perf_counter()
             best, compared = continue_v3_phase_one(result, pool, axis, settings, args.proposals, seed, persist,
-                                                   preserve_minimum=preserve_minimum)
+                                                   preserve_minimum=preserve_minimum, preserve_months=preserve_months)
             print(json.dumps({"compared": compared, "passed": best.evaluation.passed,
                               "seconds": round(perf_counter() - started, 2)}, ensure_ascii=False), flush=True)
 
