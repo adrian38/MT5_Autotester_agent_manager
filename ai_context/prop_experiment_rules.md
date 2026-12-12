@@ -132,10 +132,18 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-12, verificación.** Tras comparar 196.289 carteras que exploran
+  recuentos de marzo, la mejor por déficit con nueve aprobaciones en marzo
+  de 2025 obtuvo 104 totales, 18 stop-outs y 28,96 € de margen libre mínimo.
+  Su punto reanudable es `runtime/prop_v3_marzo_9_mejor_campana.json`. La
+  candidata con ocho en marzo de 2025 y once en marzo de 2026 obtuvo 107
+  totales, con 20 stop-outs y 44,78 € de margen libre mínimo. Queda en
+  `runtime/prop_v3_marzo_8_mejor_campana.json`. La reproducción de ambas
+  dio cero rechazos por margen y ningún mes en la meta de 15.
 - **2026-12-12, verificación.** La candidata que conserva nueve aprobaciones
   en marzo de 2025 y diez en marzo de 2026 subió a 102 en toda la campaña,
   con 18 stop-outs, mediana de cinco días y 63,29 € de margen libre mínimo.
-  El punto reanudable es `runtime/prop_v3_marzo_9_mejor_campana.json`. La
+  El punto reanudable es `runtime/prop_v3_marzo_9_margen_63.json`. La
   candidata que protege siete en marzo de 2025 alcanzó 110 en total y 12
   stop-outs. Ambas se volvieron a reproducir con cero rechazos por margen.
   El veredicto de fase 1 sigue en cero de 16 meses completos en meta.
