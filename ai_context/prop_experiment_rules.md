@@ -132,9 +132,17 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-13, verificación.** La búsqueda desde 113 encontró una cartera
+  de 115 aprobaciones con el inventario de 3.003 estrategias confirmado en
+  el manager. Las dos aprobaciones adicionales pertenecen al mayo parcial
+  de 2026. La campaña completa reprodujo 18 stop-outs, mediana de cuatro
+  días y cero rechazos por margen. El punto reanudable queda en
+  `runtime/prop_v3_desde_113_13dic_verificada.json`. Conserva 109 aprobaciones
+  en los meses completos, cuatro en diciembre de 2025 y cero de 16 meses
+  con el mínimo de 15.
 - **2026-12-13, verificación.** La continuación solicitada desde la cartera
   de 113 comparó 816 propuestas con el inventario del manager. Reprodujo
-  114 aprobaciones y 17 stop-outs, con mediana de cuatro días, 216,44 € de
+  114 aprobaciones y 17 stop-outs, con mediana de cuatro días, 217,30 € de
   margen libre mínimo y cero rechazos. La aprobación adicional corresponde
   al mayo parcial de 2026. Los meses completos conservan 109 aprobaciones
   y diciembre de 2025 queda en cuatro. El punto de la continuación exacta
