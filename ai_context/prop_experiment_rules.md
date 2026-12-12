@@ -132,6 +132,14 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-12, diagnóstico.** Una composición ajustada con la campaña
+  limitada a marzo de 2025 consiguió 11 aprobaciones y una mediana de 2 días.
+  Sus lotes causaron 525 rechazos de apertura por margen al reproducir la
+  campaña completa. Tras reducir exposiciones según los incumplimientos
+  observados, otra composición obtuvo ocho en marzo, 79 en total, 14
+  stop-outs y cero rechazos, con 180,58 € de margen libre mínimo. El punto
+  verificado queda en `runtime/prop_v3_diagnostico_marzo_8.json`. La cartera
+  de 130 conserva un resultado global mejor y seis en marzo.
 - **2026-12-12, diagnóstico.** La lectura del inventario del manager
   confirmó las mismas 3.003 estrategias elegibles. Entre 107 carteras
   viables archivadas se repitió la mejor observada de cada mes. Marzo de
