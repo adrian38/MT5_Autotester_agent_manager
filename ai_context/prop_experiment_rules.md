@@ -132,6 +132,17 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-12, verificación.** La última ronda desde la cartera de 104
+  verificó 113 aprobaciones totales, 109 en meses completos, tras otras
+  59.105 propuestas desde la de 111. Conservó nueve en marzo de 2025 y
+  once en marzo de 2026. La mediana bajó de cinco a cuatro días frente al
+  punto de 104 y el déficit mensual cuadrático bajó de 1.282 a 1.133. El
+  manager devolvió las mismas 3.003 estrategias, fechas y operaciones.
+  La reproducción con ese inventario dio 18 stop-outs, 215,66 € de margen
+  libre mínimo y cero rechazos. Diciembre terminó con cuatro aprobaciones,
+  tres stop-outs y 636 € disponibles. El veredicto sigue en cero de 16 meses
+  completos en meta. El punto reanudable con ambos marzos protegidos es
+  `runtime/prop_v3_desde_104_verificado_inventario_actual.json`.
 - **2026-12-12, verificación.** La continuación desde 111 obtuvo 112
   aprobaciones, con 109 en los meses completos, y llevó septiembre de
   2025 de seis a siete. El punto intermedio
