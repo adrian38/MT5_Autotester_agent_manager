@@ -132,6 +132,15 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-12, verificación.** Una cartera de V3 llegó a nueve aprobaciones
+  en marzo de 2025 y 96 en toda la campaña, con 18 stop-outs, mediana de seis
+  días, 8,13 € de margen libre mínimo y cero rechazos. Se reprodujo con el
+  inventario verificado y quedó en `runtime/prop_v3_diagnostico_marzo_9.json`.
+  La continuación local validada en el manager comparó 358 carteras y
+  conservó las siete aprobaciones del punto de partida de marzo de 2025.
+  La cartera equilibrada conserva las 113 aprobaciones con 112,32 € de
+  margen libre mínimo tras otras 444 comparaciones. Las tres ejecuciones
+  mantienen pendiente el objetivo de 15 en todos los meses completos.
 - **2026-12-12, implementación.** La continuación local de una cartera de V3
   permite proteger el número de aprobaciones ya verificado en uno o varios
   meses completos con `--preserve-months`. El punto de continuación conserva
