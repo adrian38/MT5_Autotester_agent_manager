@@ -132,6 +132,13 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-12, verificación.** La candidata que conserva nueve aprobaciones
+  en marzo de 2025 y diez en marzo de 2026 subió a 102 en toda la campaña,
+  con 18 stop-outs, mediana de cinco días y 63,29 € de margen libre mínimo.
+  El punto reanudable es `runtime/prop_v3_marzo_9_mejor_campana.json`. La
+  candidata que protege siete en marzo de 2025 alcanzó 110 en total y 12
+  stop-outs. Ambas se volvieron a reproducir con cero rechazos por margen.
+  El veredicto de fase 1 sigue en cero de 16 meses completos en meta.
 - **2026-12-12, verificación.** Una cartera de V3 llegó a nueve aprobaciones
   en marzo de 2025 y 96 en toda la campaña, con 18 stop-outs, mediana de seis
   días, 8,13 € de margen libre mínimo y cero rechazos. Se reprodujo con el
