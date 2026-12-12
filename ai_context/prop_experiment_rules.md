@@ -132,6 +132,20 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-12, verificación.** La búsqueda de aportes para marzo de 2025
+  midió el margen libre durante los solapamientos de posiciones en toda la
+  campaña. La cartera equilibrada conserva las 113 aprobaciones, 12 stop-outs,
+  un mínimo de seis aprobaciones por mes completo y cero rechazos. Su margen
+  libre mínimo subió de 76,38 € a 111,08 € en `runtime/prop_v3_piso_relevo_intradia.json`.
+  La cartera de menor déficit conserva 130 aprobaciones, 23 stop-outs y cero
+  rechazos en `runtime/prop_v3_relevo_intradia.json`. Ambas se reprodujeron
+  con el inventario verificado y tienen cero meses en la meta de 15.
+- **2026-12-12, diagnóstico.** En la cartera de 130 faltaban 51,49 € de saldo
+  realizado el 19 de marzo de 2025 para aprobar unos dos días y medio antes.
+  Activar una cuenta de forma hipotética en ese instante produjo un stop-out
+  antes de las mismas dos aprobaciones de fin de mes. La búsqueda de ajustes
+  de lote basados en el saldo observado y el orden de los cierres mantuvo seis
+  aprobaciones en marzo en ambas carteras.
 - **2026-12-12, verificación.** Trasladar ajustes de lote de las candidatas
   de marzo dio 113 aprobaciones y 12 stop-outs a la cartera equilibrada.
   Enero de 2025 subió de seis a siete, el mínimo mensual quedó en seis y
