@@ -132,6 +132,14 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-12, verificación.** Combinar en una cartera fija varios ajustes
+  de lote estimados a partir de sus efectos mensuales mantuvo las 130
+  aprobaciones de la mejor candidata y redujo sus stop-outs de 27 a 25.
+  La reproducción exacta obtuvo los mismos recuentos en los meses completos,
+  con un mínimo de cuatro y cero rechazos por margen. El punto equilibrado
+  mantuvo 112 aprobaciones, 12 stop-outs y un mínimo de seis, con 134,59 €
+  de margen libre mínimo. Ambos puntos se pueden reanudar y mantienen
+  pendiente el veredicto de fase 1.
 - **2026-12-11, usuario.** Continuar la búsqueda de fase 1 con el inventario
   de sets disponible. La generación de nuevos sets queda fuera de esta
   búsqueda. Se conserva el objetivo de al menos 15 aprobaciones por mes
