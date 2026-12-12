@@ -132,6 +132,13 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-12, verificación.** Trasladar ajustes de lote de las candidatas
+  de marzo dio 113 aprobaciones y 12 stop-outs a la cartera equilibrada.
+  Enero de 2025 subió de seis a siete, el mínimo mensual quedó en seis y
+  la mediana en cuatro días. La mejor cartera por déficit conserva 130
+  aprobaciones, con 23 stop-outs y cero rechazos por margen. El punto de
+  diagnóstico `runtime/prop_v3_diagnostico_marzo_7.json` obtuvo siete en
+  marzo y 103 totales, también con margen verificado en toda la campaña.
 - **2026-12-12, diagnóstico.** Una composición ajustada con la campaña
   limitada a marzo de 2025 consiguió 11 aprobaciones y una mediana de 2 días.
   Sus lotes causaron 525 rechazos de apertura por margen al reproducir la
