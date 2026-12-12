@@ -135,7 +135,9 @@ presentándolos como ejecuciones nuevas.
 - **2026-12-12, verificación.** Tras comparar 196.289 carteras que exploran
   recuentos de marzo, la mejor por déficit con nueve aprobaciones en marzo
   de 2025 obtuvo 104 totales, 18 stop-outs y 28,96 € de margen libre mínimo.
-  Su punto reanudable es `runtime/prop_v3_marzo_9_mejor_campana.json`. La
+  Otras 319 propuestas de la continuación oficial conservaron esos recuentos
+  y elevaron el margen libre mínimo a 97,28 €. El punto reanudable es
+  `runtime/prop_v3_marzo_9_reanudado.json`. La
   candidata con ocho en marzo de 2025 y once en marzo de 2026 obtuvo 107
   totales, con 20 stop-outs y 44,78 € de margen libre mínimo. Queda en
   `runtime/prop_v3_marzo_8_mejor_campana.json`. La reproducción de ambas
