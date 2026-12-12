@@ -2,12 +2,13 @@
 
 from collections import Counter, defaultdict
 from functools import partial
-from itertools import chain, zip_longest
+from itertools import chain, combinations, zip_longest
 from random import Random
 from statistics import median
 
 from .prop_experiment_engine import SearchResult, evaluate, growth_builder
 from .prop_experiment_engine_v3 import _shortlists, _signature
+from .prop_monthly_target import monthly_approval_rank
 from .prop_phase_one_acceptance import PHASE_ONE_MONTHS
 from .prop_position_book import CandidateMarginViolation
 from .prop_profiles import profile
@@ -89,8 +90,46 @@ def _proposals(result, pool, axis, caps, rng):
         yield _add_or_resize(allocations, shortlists, caps, rng)
 
 
+class _ObservedChanges:
+    def __init__(self, source, target):
+        self.source = source.allocations
+        self.counts = source.evaluation.monthly_passes
+        self.target = target
+        self.by_month = {}
+
+    def record(self, proposal, evaluation):
+        counts = evaluation.monthly_passes
+        gained = [index for index, (old, new) in enumerate(zip(self.counts, counts)) if new > old]
+        if not gained:
+            return
+        changes = tuple((key, proposal.get(key, 0)) for key in sorted(self.source.keys() | proposal.keys())
+                        if proposal.get(key, 0) != self.source.get(key, 0))
+        score = evaluation.score
+        for month in gained:
+            rank = counts[month], score
+            previous = self.by_month.get(month)
+            if previous is None or rank > previous[0]:
+                self.by_month[month] = rank, changes, counts
+
+    def proposal(self, tried):
+        records = dict((changes, counts) for _, changes, counts in self.by_month.values())
+        best, best_rank = None, None
+        for (left, first), (right, second) in combinations(records.items(), 2):
+            changes = dict(left + right)
+            if len(changes) < len(left) + len(right):
+                continue
+            predicted = tuple(max(0, one + two - base) for base, one, two in zip(self.counts, first, second))
+            rank = monthly_approval_rank(predicted, self.target)
+            if best_rank is not None and rank <= best_rank:
+                continue
+            proposal = {key: units for key, units in {**self.source, **changes}.items() if units}
+            if proposal and _signature(proposal) not in tried:
+                best, best_rank = proposal, rank
+        return best
+
+
 def continue_v3_phase_one(incumbent, pool, axis, settings, budget, seed, on_improvement, *,
-                          preserve_minimum=False, preserve_months=()):
+                          preserve_minimum=False, preserve_months=(), combine_observed=False):
     """Prueba cantidades fijas y guarda cada mejora tras volver a medir toda la campaña."""
     capital = settings["capital"]
     cache_size = max(128, 2 * len(incumbent.allocations))
@@ -107,12 +146,16 @@ def continue_v3_phase_one(incumbent, pool, axis, settings, budget, seed, on_impr
     protected = tuple(PHASE_ONE_MONTHS.index(month) for month in preserve_months)
     source = best
     proposals = _proposals(source, pool, axis, caps, rng)
+    observed = _ObservedChanges(source, settings["monthly_approval_target"]) if combine_observed else None
     tried = {_signature(best.allocations)}
     for index in range(1, budget + 1):
         if index % 120 == 1 and best is not source:
             source = best
             proposals = _proposals(source, pool, axis, caps, rng)
-        proposal = next(proposals)
+            if observed is not None:
+                observed = _ObservedChanges(source, observed.target)
+        combined = observed.proposal(tried) if observed is not None and index % 4 == 0 else None
+        proposal = combined or next(proposals)
         signature = _signature(proposal)
         if signature in tried:
             continue
@@ -122,6 +165,8 @@ def continue_v3_phase_one(incumbent, pool, axis, settings, budget, seed, on_impr
             evaluation = measure(strategies, proposal)
         except CandidateMarginViolation:
             continue
+        if observed is not None:
+            observed.record(proposal, evaluation)
         counts = evaluation.monthly_passes
         if minimum and min(counts) < minimum:
             continue

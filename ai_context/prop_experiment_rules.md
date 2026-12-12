@@ -132,11 +132,17 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-12, implementación.** `--combine-observed` permite que V3
+  reserve parte de la continuación a pares de ajustes que ya elevaron
+  algún recuento mensual en la simulación. La estimación mensual sólo ordena
+  qué pares probar. Cada combinación se vuelve a simular en la campaña
+  completa con margen intradía y el mismo criterio de fase 1. El modo queda
+  guardado en el punto de continuación.
 - **2026-12-12, verificación.** La continuación solicitada desde la cartera
   de 104 combinó ajustes de lote por su efecto medido en los meses de la
   campaña. Tras 96.917 propuestas, el simulador oficial reprodujo 111
   aprobaciones, 18 stop-outs, mediana de cinco días y 203,57 € de margen
-  libre mínimo con cero rechazos. Cinco meses completos mejoraron. Marzo
+  libre mínimo con cero rechazos. Seis meses completos mejoraron. Marzo
   de 2025 conservó nueve, marzo de 2026 subió a once y diciembre de 2025
   quedó en cuatro. El déficit mensual cuadrático bajó de 1.282 a 1.150.
   El punto reanudable es `runtime/prop_v3_desde_104_a_111.json`. El veredicto

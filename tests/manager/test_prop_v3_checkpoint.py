@@ -141,10 +141,37 @@ class PropV3CheckpointTests(unittest.TestCase):
         self.assertEqual((compared, found.allocations), (4, {"seed": 4}))
         self.assertEqual(saved, [(found, 2)])
 
+    def test_continuation_can_combine_independent_monthly_gains(self):
+        settings, allocations = read_checkpoint(checkpoint())
+        pool = {key: SimpleNamespace(lab=SimpleNamespace(key=key, margin_per_unit=100), position_events={})
+                for key in ("seed", "first", "second")}
+
+        def result(first, second, third):
+            counts = (first, second, third) + (6,) * 13
+            total = sum(counts)
+            return Evaluation(total, total, 100, 4, 100, {}, monthly_passes=counts)
+
+        incumbent = SearchResult(allocations, result(6, 6, 6), (pool["seed"],))
+        drafts = [{**allocations, "first": 1}, {**allocations, "second": 1}, {"seed": 3}]
+        combined = {**allocations, "first": 1, "second": 1}
+        measurements = (result(7, 6, 5), result(6, 7, 5), result(6, 6, 5), result(7, 7, 6))
+        saved = []
+        with patch("mt5_manager.prop.prop_experiment_resume_v3._proposals", return_value=iter(drafts)), patch(
+            "mt5_manager.prop.prop_experiment_resume_v3.evaluate", side_effect=measurements,
+        ) as measure:
+            found, compared = continue_v3_phase_one(
+                incumbent, pool, object(), settings, 4, 1,
+                lambda proposal, index: saved.append((proposal, index)), combine_observed=True,
+            )
+        self.assertEqual((compared, found.allocations), (4, combined))
+        self.assertEqual(measure.call_args.args[1], combined)
+        self.assertIs(measure.call_args.kwargs["require_feasible_margin"], True)
+        self.assertEqual(saved, [(found, 4)])
+
     def test_cli_retains_monthly_protection_from_a_checkpoint(self):
         month = PHASE_ONE_MONTHS[2]
         document = {**checkpoint(), "continuation": {
-            "next_seed": 7, "preserve_minimum": True, "preserve_months": [month],
+            "next_seed": 7, "preserve_minimum": True, "preserve_months": [month], "combine_observed": True,
         }}
         with TemporaryDirectory() as directory:
             start = Path(directory) / "start.json"
@@ -164,7 +191,10 @@ class PropV3CheckpointTests(unittest.TestCase):
                 self.assertIs(continue_search.call_args.kwargs["preserve_minimum"], True)
                 self.assertEqual(save.call_args.kwargs["preserve_months"], (month,))
                 self.assertEqual(continue_search.call_args.kwargs["preserve_months"], (month,))
+                self.assertIs(save.call_args.kwargs["combine_observed"], True)
+                self.assertIs(continue_search.call_args.kwargs["combine_observed"], True)
                 self.assertEqual(continue_search.call_args.args[5], 7)
-                main([*args, "--no-preserve-monthly-minimum", "--preserve-months"])
+                main([*args, "--no-preserve-monthly-minimum", "--preserve-months", "--no-combine-observed"])
                 self.assertIs(continue_search.call_args.kwargs["preserve_minimum"], False)
                 self.assertEqual(continue_search.call_args.kwargs["preserve_months"], ())
+                self.assertIs(continue_search.call_args.kwargs["combine_observed"], False)
