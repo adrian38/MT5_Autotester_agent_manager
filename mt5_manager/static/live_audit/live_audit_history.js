@@ -162,6 +162,7 @@
         escapeHtml(portfolios.map(id => `#${id}`).join(' · '))}</small></td>
       <td><strong>${escapeHtml(money(numbers.demo, currency))}</strong></td>
       <td><strong>${escapeHtml(money(numbers.real, currency))}</strong></td>
+      ${portfolioValleyCell(group, currency)}
       <td><strong>${escapeHtml(`${sign}${money(numbers.real - numbers.demo, currency)}`)}</strong></td>
       <td><strong>${escapeHtml(numbers.pairs)} emparejadas</strong><small>${
         escapeHtml(numbers.testerTrades)} del tester</small></td>
@@ -182,7 +183,7 @@
     ).ranked;
     body.innerHTML = ranked.length
       ? ranked.map(group => row(group, currency)).join('')
-      : '<tr><td colspan="8" class="audit-analysis-empty">Todavía no hay auditorías archivadas. '
+      : '<tr><td colspan="9" class="audit-analysis-empty">Todavía no hay auditorías archivadas. '
         + 'Cada una que termine se guardará aquí, también las lanzadas a mano.</td></tr>';
     const broken = ranked.filter(group => group.verdict === 'NO REPRODUCE').length;
     const warnings = ranked.filter(group => group.verdict === 'AVISO').length;
@@ -212,7 +213,7 @@
     } catch (error) {
       const body = document.querySelector('#history-body');
       if (body) {
-        body.innerHTML = '<tr><td colspan="8" class="audit-analysis-empty">'
+        body.innerHTML = '<tr><td colspan="9" class="audit-analysis-empty">'
           + `No se pudo leer la serie histórica: ${escapeHtml(error.message)}</td></tr>`;
       }
     }

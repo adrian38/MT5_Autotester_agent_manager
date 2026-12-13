@@ -9,6 +9,7 @@ const degradationReviewsUrl = `/api/nodes/${encodeURIComponent(nodeId)}/live-aud
 let strategyRows = [];
 let strategySummaries = {};
 let chartContext = {currency: 'EUR', window: []};
+let portfolioValleys = null;
 let lotOverrides = {};
 let reviews = {};
 let unpairedReviews = {};
@@ -777,6 +778,33 @@ function attributedNote(counts) {
     + 'fila propia en el detalle de operaciones</small>';
 }
 
+function valleyTone(loss, depths) {
+  if (!depths?.length) return '';
+  if (loss > depths[0]) return 'bad';
+  if (depths.slice(1).some(depth => loss > depth)) return 'warn';
+  if (depths.length === 3 && loss < depths[2]) return 'good';
+  return '';
+}
+
+function portfolioValleyCell(group, currency) {
+  const valley = portfolioValleys?.[`${group.strategy}|${group.label}`];
+  const real = [...group.real, ...(group.attributed || [])];
+  const net = real.reduce((sum, trade) => sum + Number(trade.profit || 0), 0);
+  const loss = Math.round(Math.max(0, -net) * 100) / 100;
+  const tone = real.length ? valleyTone(loss, valley?.depths) : '';
+  const labels = {bad: 'Supera el peor valle', warn: 'Supera un valle menor', good: 'Pérdida inferior a los tres valles'};
+  const amount = real.length ? escapeHtml(money(net, currency)) : '—';
+  const netMarkup = tone
+    ? `<span class="degradation-status ${tone}" title="${labels[tone]}">${amount}</span>`
+    : `<strong>${amount}</strong>`;
+  const lot = valley?.lot ? `Lote inicial ${number(valley.lot, 8)}` : 'Lote inicial no disponible';
+  const depths = valley?.depths?.map(depth => money(-depth, currency)).join(' · ');
+  const note = depths || (portfolioValleys === null ? 'Cargando valles…'
+    : valley?.missing_rate ? `Sin cambio de ${valley.missing_rate} a ${currency}`
+      : valley?.depths ? 'Sin valles en el backtest' : 'Histórico no disponible');
+  return `<td class="audit-analysis-valleys">${netMarkup}<small>${escapeHtml(lot)}</small><small>${escapeHtml(note)}</small></td>`;
+}
+
 function reproductionRow(group, currency) {
   const numbers = reproductionShortfall(group);
   const [label, tone, help] = reproductionVerdict(numbers);
@@ -790,6 +818,7 @@ function reproductionRow(group, currency) {
     <th><strong>${escapeHtml(group.symbol)}</strong><small>${escapeHtml(name)}</small></th>
     <td><strong>${escapeHtml(money(numbers.demo, currency))}</strong></td>
     <td><strong>${escapeHtml(money(numbers.real, currency))}</strong></td>
+    ${portfolioValleyCell(group, currency)}
     <td><strong>${escapeHtml(`${sign}${money(numbers.real - numbers.demo, currency)}`)}</strong><small>${escapeHtml(differenceNote(numbers))}</small></td>
     <td><strong>${escapeHtml(group.real.length)} emparejadas</strong>${attributedNote(counts)}${counts.deviations ? `<small class="degradation-off">${escapeHtml(counts.deviations)} con desviación</small>` : ''}${partial}</td>
     <td><span class="degradation-status ${tone}">${escapeHtml(label)}</span>${fewPairsChip(counts)}${qualityChip(group)}<small>${escapeHtml(help)}</small>${fewPairsNote(counts)}${qualityNote(group)}</td>
@@ -833,7 +862,7 @@ function renderReproduction() {
   ));
   document.querySelector('#reproduction-body').innerHTML = ranked.length
     ? ranked.map(group => reproductionRow(group, currency)).join('')
-    : '<tr><td colspan="7" class="audit-analysis-empty">No hay estrategias en este resultado.</td></tr>';
+    : '<tr><td colspan="8" class="audit-analysis-empty">No hay estrategias en este resultado.</td></tr>';
   // Grave y aviso no se suman en un único «a revisar»: si lo hicieran, dos
   // estrategias que no reproducen quedarían escondidas entre seis que sólo
   // rinden menos, y el badge dejaría de decir con qué urgencia mirarlo.
@@ -1480,10 +1509,15 @@ function degradationUnavailable(message) {
 async function loadDegradation() {
   const url = `/api/nodes/${encodeURIComponent(nodeId)}/live-audits/${encodeURIComponent(auditId)}/strategy-history`;
   try {
-    renderDegradation(await jsonResponse(await fetch(url, {cache: 'no-store'})));
+    const report = await jsonResponse(await fetch(url, {cache: 'no-store'}));
+    portfolioValleys = report.portfolio_valleys || {};
+    renderDegradation(report);
   } catch (error) {
+    portfolioValleys = {};
     degradationUnavailable(error.message);
   }
+  renderReproduction();
+  renderHistoryTable();
 }
 
 async function loadAnalysis() {

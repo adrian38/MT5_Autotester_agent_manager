@@ -22,6 +22,7 @@ from ..live_audit import live_audit_degradation_evidence
 from ..live_audit import live_audit_degradation_reviews
 from ..live_audit import live_audit_executions
 from ..live_audit import live_audit_history, live_audit_lineage
+from ..live_audit.live_audit_valleys import portfolio_valleys
 from . import manager_http
 from ..live_audit.live_audit_schedule import parse_timestamp
 from ..portfolio.portfolio_service import PortfolioSource
@@ -46,7 +47,12 @@ def strategy_history(handler, node_id: str, audit_id: str) -> dict[str, Any]:
     result = (state or {}).get("last_result")
     if not isinstance(result, dict):
         return {"strategies": [], "reference_lot": live_audit_degradation.REFERENCE_LOT}
-    return accumulated_degradation(handler.server, node, node_id, audit_id, result)
+    report = accumulated_degradation(handler.server, node, node_id, audit_id, result)
+    report["portfolio_valleys"] = portfolio_valleys(
+        PortfolioSource(node), result,
+        getattr(handler.server, "live_account_scheduler_settings", {}),
+    )
+    return report
 
 
 def accumulated_degradation(
