@@ -18,17 +18,19 @@ quedan a cero con un aviso explícito de histórico pendiente.
 ## Asesor por set
 
 Al crear una cartera o subir sets a una existente se puede elegir el bot
-configurado o un asesor instalado en `MQL5/Experts/Market` de una terminal del
-nodo. `manual-defaults` devuelve los nombres .ex5. Los sets antiguos usan el
-bot configurado del perfil. El modo Market conserva los inputs del set y
+predeterminado o un asesor instalado en `MQL5/Experts/Market` de la terminal
+principal del nodo. `manual-defaults` devuelve los nombres .ex5 de esa terminal.
+Los sets sin elección, incluidos los antiguos, usan `Ultimate_Breakout_EA_WSC_V6.0.ex5`.
+El modo Market conserva los inputs del set y
 requiere símbolo, temporalidad y el lote fijo declarado por el usuario.
 
 El runtime guarda la elección en un comentario del set persistido, que
 acompaña sus copias de histórico y auditoría. `metrics.inputs.manual_experts`
 proyecta el nombre en el inventario. El runner dirige los dos tipos de trabajo
-al EA correspondiente por set. Para una composición con asesores de Market,
-entran en el pool las terminales con todos esos asesores instalados. En modo
-de terminal única se comprueba la principal.
+al EA correspondiente por set. Si una composición tiene algún asesor de Market,
+todo el lote de histórico o auditoría se ejecuta en la primera terminal
+habilitada del nodo. Si falta un asesor en esa terminal, el nodo devuelve un
+error. Las carteras con Ultimate Breakout conservan el modo multiterminal.
 
 El nombre del histórico de Market incluye una huella del nombre del asesor.
 El resumen y la auditoría buscan ese informe de forma exacta para evitar que

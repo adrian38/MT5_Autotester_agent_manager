@@ -38,7 +38,7 @@ function renderMembers(portfolio) {
   document.querySelector('#manual-members').innerHTML=(portfolio.members||[]).map(member=>{
     const report=reports.get(String(member.set_id))||{};
     const period=report.period_start?`${esc(report.period_start)} – ${esc(report.period_end)}`:'Histórico pendiente';
-    const expert=member.market_expert?.replace(/\.ex5$/i, '') || 'Bot configurado';
+    const expert=member.market_expert?.replace(/\.ex5$/i, '') || ManualSetDrafts.defaultExpert;
     return `<tr><td><strong>${esc(member.set_name)}</strong></td><td>${esc(expert)}</td><td>${esc(report.symbol||member.symbol)}</td><td>${esc(report.timeframe||member.timeframe)}</td><td>${number(member.lot)}</td><td>${period}</td><td>${report.trades??'—'}</td><td>${report.net_profit==null?'—':number(report.net_profit)}</td><td>${report.max_drawdown==null?'—':number(report.max_drawdown)}</td><td>${report.win_rate==null?'—':`${number(report.win_rate)}%`}</td><td>${report.profit_factor==null?'—':number(report.profit_factor)}</td><td>${esc(report.history_quality||'—')}</td><td><button type="button" class="danger manual-remove-set" data-set-path="${esc(member.set_path)}" data-set-name="${esc(member.set_name)}">Eliminar set</button></td></tr>`;
   }).join('');
 }
@@ -113,6 +113,7 @@ function historyNote(history) {
 
 function renderDetail(portfolio) {
   selectedPortfolio=portfolio;
+  ManualSetDrafts.setHistoryMode(Boolean(portfolio.members?.some(member => member.market_expert)));
   const history=portfolio.history||{};
   document.querySelector('#manual-empty').hidden=true; document.querySelector('#manual-detail').hidden=false;
   document.querySelector('#manual-detail-title').textContent=`#${portfolio.id} · ${portfolio.alias||portfolio.name}`;
@@ -309,7 +310,7 @@ async function startHistory() {
   const button=document.querySelector('#manual-history-start'); historyJobId=''; historyQueueId=''; historyRequestedAt=Date.now();
   button.disabled=true; paintProgress('starting');
   try {
-    const response=await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/portfolio-manager/manual-history`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:'full_history',portfolio_id:selectedId,from_date:document.querySelector('#manual-from-date').value.trim(),to_date:document.querySelector('#manual-to-date').value.trim(),use_multiterminal:document.querySelector('#manual-use-multiterminal').checked})});
+    const response=await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/portfolio-manager/manual-history`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:'full_history',portfolio_id:selectedId,from_date:document.querySelector('#manual-from-date').value.trim(),to_date:document.querySelector('#manual-to-date').value.trim(),use_multiterminal:ManualSetDrafts.useMultiterminal()})});
     const data=await response.json(); if(!response.ok) throw new Error(data.error||response.statusText);
     if(data.queued) historyQueueId=String((data.queue_item||{}).id||'');
     else historyJobId=String(data.job_id||'');

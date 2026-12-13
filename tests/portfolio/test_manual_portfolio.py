@@ -74,6 +74,7 @@ class ManualPortfolioScreenTests(unittest.TestCase):
         self.assertIn("field('symbol')", drafts)
         self.assertIn("field('timeframe')", drafts)
         self.assertIn("field('expert')", drafts)
+        self.assertIn("Ultimate_Breakout_EA_WSC_V6.0.ex5", drafts)
         self.assertIn("updateSetField(text, 'TimeFrame'", drafts)
         self.assertIn("Lote origen:", drafts)
         self.assertIn("histórico OHLC: 0,01", drafts)
@@ -81,7 +82,8 @@ class ManualPortfolioScreenTests(unittest.TestCase):
         self.assertIn('id="manual-history-status"', page)
         self.assertIn("function monitorHistory", script)
         self.assertIn('id="manual-use-multiterminal"', page)
-        self.assertIn("use_multiterminal: document.querySelector('#manual-use-multiterminal').checked", script)
+        self.assertIn("use_multiterminal: ManualSetDrafts.useMultiterminal()", script)
+        self.assertIn("setHistoryMode(Boolean(data.uses_market_experts))", script)
 
     def test_manual_inventory_history_can_choose_multiterminal(self) -> None:
         page = static_source("manual_portfolios.html")
@@ -89,7 +91,9 @@ class ManualPortfolioScreenTests(unittest.TestCase):
         self.assertIn('id="manual-use-multiterminal"', page)
         self.assertLess(page.index('id="manual-use-multiterminal"'), page.index('id="manual-history-controls"'))
         self.assertIn('class="check manual-history-mode"', page)
-        self.assertIn("use_multiterminal:document.querySelector('#manual-use-multiterminal').checked", script)
+        self.assertIn("use_multiterminal:ManualSetDrafts.useMultiterminal()", script)
+        self.assertIn("some(member => member.market_expert)", script)
+        self.assertIn('id="manual-principal-only"', page)
 
     def test_manual_inventory_history_shows_immediate_real_progress(self) -> None:
         page = static_source("manual_portfolios.html")

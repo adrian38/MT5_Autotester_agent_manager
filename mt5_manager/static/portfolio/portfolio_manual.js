@@ -116,6 +116,7 @@ form.addEventListener('submit', async event => {
 
 function showCreated(data) {
   createdPortfolioId = data.portfolio_id;
+  ManualSetDrafts.setHistoryMode(Boolean(data.uses_market_experts));
   const section = document.querySelector('#manual-created');
   document.querySelector('#manual-created-title').textContent = `#${data.portfolio_id} · ${data.name}`;
   document.querySelector('#manual-created-count').textContent = `${data.strategies} estrategias`;
@@ -186,7 +187,7 @@ document.querySelector('#manual-history-button').addEventListener('click', async
   try {
     const response = await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/portfolio-manager/manual-history`, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({scope: 'full_history', portfolio_id: createdPortfolioId, from_date: document.querySelector('#manual-from-date').value.trim(), to_date: document.querySelector('#manual-to-date').value.trim(), use_multiterminal: document.querySelector('#manual-use-multiterminal').checked}),
+      body: JSON.stringify({scope: 'full_history', portfolio_id: createdPortfolioId, from_date: document.querySelector('#manual-from-date').value.trim(), to_date: document.querySelector('#manual-to-date').value.trim(), use_multiterminal: ManualSetDrafts.useMultiterminal()}),
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || response.statusText);

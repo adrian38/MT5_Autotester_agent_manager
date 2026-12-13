@@ -1,4 +1,5 @@
 const ManualSetDrafts = (() => {
+  const defaultExpert = 'Ultimate_Breakout_EA_WSC_V6.0.ex5';
   const timeframes = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M10', 'M12', 'M15', 'M20', 'M30', 'H1', 'H2', 'H3', 'H4', 'H6', 'H8', 'H12', 'D1', 'W1', 'MN1'];
   const escape = value => String(value ?? '').replace(/[&<>'"]/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;',
@@ -53,7 +54,7 @@ const ManualSetDrafts = (() => {
     const targetRequired = market || requireTarget;
     return `<article class="manual-set-card">
       <strong title="${escape(draft.name)}">${escape(draft.file.name)}</strong>
-      <label>Bot<select ${field('expert')}><option value="">Bot configurado</option>${options(experts, draft.expert)}</select></label>
+      <label>Bot<select ${field('expert')}><option value="">${defaultExpert}</option>${options(experts, draft.expert)}</select></label>
       <label>Símbolo<input ${field('symbol')} value="${escape(draft.symbol)}" placeholder="Ej.: XAUUSD" ${targetRequired ? 'required' : ''}></label>
       <label>Temporalidad<select ${field('timeframe')} ${targetRequired ? 'required' : ''}><option value="">Selecciona…</option>${options(timeframes, draft.timeframe)}</select></label>
       ${market ? `<label>Lote fijo del set<input ${field('lot')} type="number" step="any" min="0" required value="${escape(draft.lot)}"></label>`
@@ -104,5 +105,17 @@ const ManualSetDrafts = (() => {
     return {name, content: base64(utf16(text))};
   }
 
-  return {readDraft, loadDefaults, fieldsMarkup, updateDraft, uploadedSet};
+  function setHistoryMode(principalOnly) {
+    const multiterminal = document.querySelector('#manual-use-multiterminal');
+    multiterminal.disabled = principalOnly;
+    multiterminal.closest('label').hidden = principalOnly;
+    document.querySelector('#manual-principal-only').hidden = !principalOnly;
+  }
+
+  function useMultiterminal() {
+    const input = document.querySelector('#manual-use-multiterminal');
+    return !input.disabled && input.checked;
+  }
+
+  return {defaultExpert, readDraft, loadDefaults, fieldsMarkup, updateDraft, uploadedSet, setHistoryMode, useMultiterminal};
 })();
