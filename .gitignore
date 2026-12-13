@@ -9,3 +9,4 @@ runtime/
 *.log
 .env
 .codebase-memory/
+.claude/settings.local.json

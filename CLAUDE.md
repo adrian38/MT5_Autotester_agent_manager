@@ -62,7 +62,8 @@ El acceso del asistente a `C:\Users\13199\Adrian\TRADING`, `F:\TRADING` y
 `G:\TRADING` está concedido en `~/.claude/settings.json` (falta
 `G:\TRADING_AXI`, donde vive AXI desde que `F:` desapareció)
 (`permissions.additionalDirectories`), no en el `settings.local.json` del
-repositorio: ése está trackeado y arrastraría estas rutas a los demás equipos.
+repositorio: ése es propio de cada equipo y está en `.gitignore` desde el
+2026-12-13; hasta entonces estaba trackeado y arrastraba rutas a los demás.
 
 ## Nombres del índice en este equipo
 
