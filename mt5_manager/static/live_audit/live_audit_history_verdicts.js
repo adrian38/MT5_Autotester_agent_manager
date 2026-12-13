@@ -217,11 +217,12 @@
         if (retained?.size && !retained.has(identity(group))) return;
         const current = merged.get(group.strategy) || {
           strategy: group.strategy, label: group.label, symbol: group.symbol,
-          demo: [], real: [], attributed: [], audits: 0, portfolios: new Set(),
+          demo: [], real: [], attributed: [], openReal: [], audits: 0, portfolios: new Set(),
         };
         current.demo.push(...group.demo);
         current.real.push(...group.real);
         current.attributed.push(...group.attributed);
+        current.openReal.push(...group.openReal);
         current.audits += 1;
         if (execution.portfolio_id) current.portfolios.add(Number(execution.portfolio_id));
         if (current.symbol === '—' && group.symbol) current.symbol = group.symbol;

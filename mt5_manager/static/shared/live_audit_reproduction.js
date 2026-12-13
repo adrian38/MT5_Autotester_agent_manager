@@ -138,6 +138,19 @@
     return Number.isFinite(time) ? time : null;
   }
 
+  function latestRealLot(group) {
+    let latest = -Infinity;
+    let lot = null;
+    for (const trade of [...group.real, ...group.attributed, ...group.openReal]) {
+      const time = openingTime(trade);
+      const volume = Number(trade.volume);
+      if (time === null || time <= latest || !Number.isFinite(volume) || volume <= 0) continue;
+      latest = time;
+      lot = volume;
+    }
+    return lot;
+  }
+
   // Lotes reales observados, ordenados por estrategia y apertura. Una demo sin
   // pareja copia el más próximo de su propia estrategia: el lote vigente en
   // ese momento se deduce de un hecho cercano, no de una regla teórica.
@@ -412,7 +425,7 @@
     EXPECTED_SHORTFALL_PCT, BROKEN_SHORTFALL_PCT, MEANINGFUL_AMOUNT, FEW_PAIRS,
     SAME_VERDICT_MARGIN_PCT,
     attributedOwner, autolotMode, compare, comparisonRows, discardedRows,
-    fewTrades, numbers, overrideFor,
+    fewTrades, latestRealLot, numbers, overrideFor,
     pairedReal, realLotTimeline, reviewDegradation, reviewed, strategyGroups,
     unaccountedRows, unmatchedRows,
     scaleTarget, scaledProfit, scaledSide, sideSeries, storedHistoryReviews,

@@ -805,6 +805,12 @@ function portfolioValleyCell(group, currency) {
   return `<td class="audit-analysis-valleys">${netMarkup}<small>${escapeHtml(lot)}</small><small>${escapeHtml(note)}</small></td>`;
 }
 
+function reproductionRealCell(group, real, currency) {
+  const lot = LiveAuditReproduction.latestRealLot(group);
+  const note = lot === null ? 'Último lote —' : `Último lote ${number(lot, 8)}`;
+  return `<td><strong>${escapeHtml(money(real, currency))}</strong><small>${escapeHtml(note)}</small></td>`;
+}
+
 function reproductionRow(group, currency) {
   const numbers = reproductionShortfall(group);
   const [label, tone, help] = reproductionVerdict(numbers);
@@ -817,7 +823,7 @@ function reproductionRow(group, currency) {
   return `<tr>
     <th><strong>${escapeHtml(group.symbol)}</strong><small>${escapeHtml(name)}</small></th>
     <td><strong>${escapeHtml(money(numbers.demo, currency))}</strong></td>
-    <td><strong>${escapeHtml(money(numbers.real, currency))}</strong></td>
+    ${reproductionRealCell(group, numbers.real, currency)}
     ${portfolioValleyCell(group, currency)}
     <td><strong>${escapeHtml(`${sign}${money(numbers.real - numbers.demo, currency)}`)}</strong><small>${escapeHtml(differenceNote(numbers))}</small></td>
     <td><strong>${escapeHtml(group.real.length)} emparejadas</strong>${attributedNote(counts)}${counts.deviations ? `<small class="degradation-off">${escapeHtml(counts.deviations)} con desviación</small>` : ''}${partial}</td>
