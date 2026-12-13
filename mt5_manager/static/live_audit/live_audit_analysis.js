@@ -789,20 +789,27 @@ function valleyTone(loss, depths) {
 function portfolioValleyCell(group, currency) {
   const valley = portfolioValleys?.[`${group.strategy}|${group.label}`];
   const real = [...group.real, ...(group.attributed || [])];
-  const net = real.reduce((sum, trade) => sum + Number(trade.profit || 0), 0);
-  const loss = Math.round(Math.max(0, -net) * 100) / 100;
-  const tone = real.length ? valleyTone(loss, valley?.depths) : '';
+  const missingVolume = real.some(trade => {
+    const volume = Number(trade.volume);
+    return !Number.isFinite(volume) || volume <= 0;
+  });
+  const net = valley?.lot > 0 && real.length && !missingVolume
+    ? real.reduce((sum, trade) => sum + scaledProfit(trade, valley.lot), 0)
+    : null;
+  const loss = net === null ? null : Math.round(Math.max(0, -net) * 100) / 100;
+  const tone = loss === null ? '' : valleyTone(loss, valley?.depths);
   const labels = {bad: 'Supera el peor valle', warn: 'Supera un valle menor', good: 'Pérdida inferior a los tres valles'};
-  const amount = real.length ? escapeHtml(money(net, currency)) : '—';
+  const amount = net === null ? '—' : escapeHtml(money(net, currency));
   const netMarkup = tone
     ? `<span class="degradation-status ${tone}" title="${labels[tone]}">${amount}</span>`
     : `<strong>${amount}</strong>`;
+  const volumeNote = missingVolume ? '<small>Falta el lote ejecutado de algún cierre</small>' : '';
   const lot = valley?.lot ? `Lote inicial ${number(valley.lot, 8)}` : 'Lote inicial no disponible';
   const depths = valley?.depths?.map(depth => money(-depth, currency)).join(' · ');
   const note = depths || (portfolioValleys === null ? 'Cargando valles…'
     : valley?.missing_rate ? `Sin cambio de ${valley.missing_rate} a ${currency}`
       : valley?.depths ? 'Sin valles en el backtest' : 'Histórico no disponible');
-  return `<td class="audit-analysis-valleys">${netMarkup}<small>${escapeHtml(lot)}</small><small>${escapeHtml(note)}</small></td>`;
+  return `<td class="audit-analysis-valleys">${netMarkup}${volumeNote}<small>${escapeHtml(lot)}</small><small>${escapeHtml(note)}</small></td>`;
 }
 
 function reproductionRealCell(group, real, currency) {
