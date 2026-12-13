@@ -46,6 +46,7 @@ def _single_pass_report(
         return ""
     found = report_for_set(
         project, member.get("set_path") or member.get("set_id"), portfolio_id,
+        market_expert=member.get("market_expert") or "",
     )
     return str(found) if found else ""
 

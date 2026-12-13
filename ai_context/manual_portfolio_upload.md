@@ -15,6 +15,25 @@ original del usuario. Cada set debe conservar un `StartLots` positivo. La compos
 con una unidad por fichero y el lote exacto de `StartLots`; beneficio y DD
 quedan a cero con un aviso explícito de histórico pendiente.
 
+## Asesor por set
+
+Al crear una cartera o subir sets a una existente se puede elegir el bot
+configurado o un asesor instalado en `MQL5/Experts/Market` de una terminal del
+nodo. `manual-defaults` devuelve los nombres .ex5. Los sets antiguos usan el
+bot configurado del perfil. El modo Market conserva los inputs del set y
+requiere símbolo, temporalidad y el lote fijo declarado por el usuario.
+
+El runtime guarda la elección en un comentario del set persistido, que
+acompaña sus copias de histórico y auditoría. `metrics.inputs.manual_experts`
+proyecta el nombre en el inventario. El runner dirige los dos tipos de trabajo
+al EA correspondiente por set. Para una composición con asesores de Market,
+entran en el pool las terminales con todos esos asesores instalados. En modo
+de terminal única se comprueba la principal.
+
+El nombre del histórico de Market incluye una huella del nombre del asesor.
+El resumen y la auditoría buscan ese informe de forma exacta para evitar que
+un reporte de otro bot aparezca como historial de un set homónimo.
+
 ## Quién persiste
 
 El manager reenvía el lote a `POST /api/v1/portfolios/manual`. El runtime real

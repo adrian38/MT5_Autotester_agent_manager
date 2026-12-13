@@ -82,7 +82,7 @@ class ReadHistoriesTests(unittest.TestCase):
     def _read(self, candidate_ids, set_names, found=None, portfolio_id=None):
         self.asked = []
 
-        def fake(_project, name, pid=None):
+        def fake(_project, name, pid=None, *, market_expert=""):
             self.asked.append((name, pid))
             return Path(f"F:/reports/{name}.htm") if name else None
 

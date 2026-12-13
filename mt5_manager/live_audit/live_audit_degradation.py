@@ -311,7 +311,7 @@ def split_candidate_id(candidate_id: str) -> tuple[str, int] | None:
 
 def read_histories(
     source: Any, candidate_ids: list[str], set_names: dict[str, str] | None = None,
-    portfolio_id: Any = None,
+    portfolio_id: Any = None, *, market_experts: dict[str, str] | None = None,
 ) -> dict[str, StrategyHistory]:
     """Histórico de cada candidato, leído de la memoria UBS del agente.
 
@@ -334,7 +334,7 @@ def read_histories(
             continue
         histories.update(_read_memory(source, memory, rows))
     histories.update(
-        _manual_histories(source, candidate_ids, set_names, histories, portfolio_id)
+        _manual_histories(source, candidate_ids, set_names, histories, portfolio_id, market_experts)
     )
     return histories
 
@@ -342,6 +342,7 @@ def read_histories(
 def _manual_histories(
     source: Any, candidate_ids: list[str], set_names: dict[str, str] | None,
     found: dict[str, StrategyHistory], portfolio_id: Any = None,
+    market_experts: dict[str, str] | None = None,
 ) -> dict[str, StrategyHistory]:
     """El histórico de lo que la memoria no conoce, leído de su informe OHLC.
 
@@ -364,7 +365,9 @@ def _manual_histories(
         name = set_names.get(candidate_id)
         if candidate_id in found or not name:
             continue
-        path = portfolio_manual_reports.report_for_set(project, name, portfolio_id)
+        path = portfolio_manual_reports.report_for_set(
+            project, name, portfolio_id, market_expert=(market_experts or {}).get(candidate_id, ""),
+        )
         if path is None:
             continue
         try:

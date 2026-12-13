@@ -19,7 +19,10 @@ from .live_audit_degradation import read_histories
 
 def _reports(source, member, portfolio_id, manual, histories):
     if manual:
-        path = report_for_set(source.project, _member_set_name(member), portfolio_id)
+        path = report_for_set(
+            source.project, _member_set_name(member), portfolio_id,
+            market_expert=member.get("market_expert") or "",
+        )
         return [path] if path else []
     stages = [_report_path(source, member.get(key)) for key, _label in HISTORY_STAGES]
     if all(stages):

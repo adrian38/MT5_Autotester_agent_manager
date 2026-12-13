@@ -27,7 +27,7 @@ from .portfolio_manual_files import (
     discard_manual_portfolio_folders,
     manual_portfolio_folders_only_for,
 )
-from .portfolio_manual_reports import manual_history_summary
+from .portfolio_manual_reports import manual_history_summary, market_fields_for_set
 from .portfolio_saved import (
     SAVED_INPUT_FALLBACKS,
     _allocation_source_rows,
@@ -208,6 +208,7 @@ class PortfolioSourceSavedMixin:
             "variant_key": str(raw.get("variant_key") or ""), "variant_label": str(raw.get("variant_label") or ""),
             "set_id": str(raw.get("set_id") or ""), "set_name": Path(str(raw.get("set_path") or raw.get("set_id") or "").replace("\\", "/")).name,
             "set_path": str(raw.get("set_path") or raw.get("set_id") or ""),
+            **market_fields_for_set(metrics, raw.get("set_path") or raw.get("set_id")),
             "candidate_id": str(raw.get("candidate_id") or ""), "symbol": str(raw.get("symbol") or ""), "timeframe": str(raw.get("timeframe") or ""),
             "units": int(raw.get("units") or 0), "lot": float(raw.get("lot") or 0), "lot_size_step": float(raw.get("lot_size_step") or 0),
             "net_profit_contribution": float(raw.get("net_profit_contribution") or 0), "standalone_valley_dd": float(raw.get("standalone_valley_dd") or 0),

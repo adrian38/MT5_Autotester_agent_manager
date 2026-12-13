@@ -216,12 +216,17 @@ def degradation_report(
     if days is None:
         days = _period_days(result)
     labels = _labels(result, grouped)
-    # El nombre del `.set` es lo único que ata un miembro manual con su
-    # histórico: su `manual:N` no está en ninguna memoria del pool.
+    market_experts = {
+        str(row["strategy"]): str(row["market_expert"])
+        for row in result.get("strategy_artifacts") or [] if row.get("market_expert") and row.get("strategy")
+    }
+    # El `manual:N` no está en la memoria del pool. El histórico usa
+    # el nombre del set y el del asesor si pertenece a Market.
     histories = live_audit_degradation.read_histories(
         source, list(grouped),
         {strategy: name for strategy, (name, _symbol) in labels.items() if name},
         result.get("portfolio_id"),
+        **({"market_experts": market_experts} if market_experts else {}),
     )
     backtest_of = _backtest_of(source, histories)
     strategies = _measured(grouped, histories, labels, days, backtest_of, rate=True)

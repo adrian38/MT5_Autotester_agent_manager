@@ -24,11 +24,11 @@
           <p class="eyebrow">2 · CARPETA DE SETS</p>
           <input id="manual-files" type="file" accept=".set" multiple webkitdirectory directory required>
           <strong id="manual-file-count">Ninguna carpeta seleccionada</strong>
-          <small>Se aceptan únicamente archivos .set. Al cargarlos podrás revisar y corregir símbolo y timeframe antes de crear el portafolio.</small>
+          <small>Elige el bot, el símbolo y la temporalidad de cada archivo .set.</small>
           <div class="builder-actions"><button id="manual-timeframes-button" class="secondary" type="button">Importar temporalidades</button><input id="manual-timeframes-file" type="file" accept=".docx" hidden><small id="manual-timeframes-status">Admite un DOCX con las columnas Nombre del archivo y Temporalidad.</small></div>
         </div>
         <div id="manual-file-list" class="manual-file-list"></div>
-        <p class="portfolio-note">Este flujo no inventa beneficios ni drawdown. El nodo normaliza Risk, lote fijo 0,01, autolote, NFP y UseEveryTick; después puedes generar su histórico OHLC.</p>
+        <p class="portfolio-note">El bot configurado usa las reglas habituales del nodo y el histórico a 0,01 lotes. Para un asesor de Market, usa un set preparado para ese bot e indica el lote fijo que ya tiene configurado.</p>
         <div class="builder-actions"><button id="manual-submit" type="submit">Crear portafolio</button></div>
       </form>
     </section>
@@ -43,6 +43,7 @@
   </main>
   <div id="save-overlay" class="save-overlay" hidden><div class="save-overlay-card"><span class="save-spinner"></span><div><strong>Guardando sets en el nodo</strong><p>Validando la carpeta y registrando el portafolio…</p></div></div></div>
   <div id="toast"></div>
+  <script src="/manual_set_drafts.js"></script>
   <script src="/portfolio_manual.js"></script>
 <script src="/manager_restart.js"></script><script src="/main_nav.js"></script><script src="/live_audit_schedule.js"></script></body>
 </html>

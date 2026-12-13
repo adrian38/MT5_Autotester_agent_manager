@@ -8,7 +8,10 @@ let historyQueueId = '';
 let historyRequestedAt = 0;
 let detailView = 'strategy';
 let selectedPortfolio = null;
+let pendingUpload = null;
 const inventory = document.querySelector('#manual-inventory');
+const uploadForm = document.querySelector('#manual-upload-form');
+const uploadList = document.querySelector('#manual-upload-list');
 const esc = value => String(value ?? '').replace(/[&<>'"]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'})[char]);
 const number = value => Number(value || 0).toLocaleString('es-ES', {minimumFractionDigits:2, maximumFractionDigits:2});
 
@@ -35,7 +38,8 @@ function renderMembers(portfolio) {
   document.querySelector('#manual-members').innerHTML=(portfolio.members||[]).map(member=>{
     const report=reports.get(String(member.set_id))||{};
     const period=report.period_start?`${esc(report.period_start)} – ${esc(report.period_end)}`:'Histórico pendiente';
-    return `<tr><td><strong>${esc(member.set_name)}</strong></td><td>${esc(report.symbol||member.symbol)}</td><td>${esc(report.timeframe||member.timeframe)}</td><td>${number(member.lot)}</td><td>${period}</td><td>${report.trades??'—'}</td><td>${report.net_profit==null?'—':number(report.net_profit)}</td><td>${report.max_drawdown==null?'—':number(report.max_drawdown)}</td><td>${report.win_rate==null?'—':`${number(report.win_rate)}%`}</td><td>${report.profit_factor==null?'—':number(report.profit_factor)}</td><td>${esc(report.history_quality||'—')}</td><td><button type="button" class="danger manual-remove-set" data-set-path="${esc(member.set_path)}" data-set-name="${esc(member.set_name)}">Eliminar set</button></td></tr>`;
+    const expert=member.market_expert?.replace(/\.ex5$/i, '') || 'Bot configurado';
+    return `<tr><td><strong>${esc(member.set_name)}</strong></td><td>${esc(expert)}</td><td>${esc(report.symbol||member.symbol)}</td><td>${esc(report.timeframe||member.timeframe)}</td><td>${number(member.lot)}</td><td>${period}</td><td>${report.trades??'—'}</td><td>${report.net_profit==null?'—':number(report.net_profit)}</td><td>${report.max_drawdown==null?'—':number(report.max_drawdown)}</td><td>${report.win_rate==null?'—':`${number(report.win_rate)}%`}</td><td>${report.profit_factor==null?'—':number(report.profit_factor)}</td><td>${esc(report.history_quality||'—')}</td><td><button type="button" class="danger manual-remove-set" data-set-path="${esc(member.set_path)}" data-set-name="${esc(member.set_name)}">Eliminar set</button></td></tr>`;
   }).join('');
 }
 
@@ -121,6 +125,7 @@ function renderDetail(portfolio) {
 }
 
 async function selectPortfolio(id) {
+  if (Number(id) !== selectedId) closeUpload();
   selectedId=Number(id); renderList();
   showDetailStatus('Cargando detalle y tablas del portafolio…',true);
   try {
@@ -139,10 +144,40 @@ async function refreshPortfolioResults() {
   renderDetail(data.portfolio);
 }
 
-function bytesToBase64(buffer) {
-  const bytes=new Uint8Array(buffer); let binary=''; const size=0x8000;
-  for(let offset=0;offset<bytes.length;offset+=size) binary+=String.fromCharCode(...bytes.subarray(offset,offset+size));
-  return btoa(binary);
+function closeUpload() {
+  pendingUpload = null;
+  uploadForm.hidden = true;
+  document.querySelector('#manual-set-files').value = '';
+  uploadList.replaceChildren();
+}
+
+function renderUpload() {
+  const {drafts, experts} = pendingUpload;
+  uploadList.innerHTML = drafts.map((draft, index) => ManualSetDrafts.fieldsMarkup(draft, index, experts, false)).join('');
+  uploadForm.hidden = false;
+}
+
+async function prepareUpload(files) {
+  const chosen = Array.from(files || []).filter(file => /\.set$/i.test(file.name));
+  if (!selectedId || !chosen.length) return;
+  const request = {portfolioId: selectedId};
+  pendingUpload = request;
+  uploadForm.hidden = true;
+  try {
+    const [drafts, defaults] = await Promise.all([
+      Promise.all(chosen.map(ManualSetDrafts.readDraft)),
+      ManualSetDrafts.loadDefaults(nodeId).catch(error => {
+        toast(`No se pudo consultar Market: ${error.message}`, true);
+        return {};
+      }),
+    ]);
+    if (pendingUpload !== request) return;
+    Object.assign(request, {drafts, experts: defaults.market_experts || []});
+    renderUpload();
+  } catch (error) {
+    if (pendingUpload === request) closeUpload();
+    toast(error.message, true);
+  }
 }
 
 async function postMembers(payload) {
@@ -164,21 +199,25 @@ async function changeMembers(request,question) {
   return data;
 }
 
-async function uploadSets(files) {
-  const chosen=Array.from(files||[]).filter(file=>file.name.toLowerCase().endsWith('.set'));
-  if(!selectedId||!chosen.length) return;
-  const button=document.querySelector('#manual-add-sets'); button.disabled=true; button.textContent='Subiendo sets…';
+async function uploadSets(event) {
+  event.preventDefault();
+  const request = pendingUpload;
+  if (!request?.drafts) return;
+  const {portfolioId, drafts} = request;
+  const button=document.querySelector('#manual-upload-save'); button.disabled=true;
   try {
-    const uploaded=await Promise.all(chosen.map(async file=>({name:file.name,content:bytesToBase64(await file.arrayBuffer())})));
+    if (drafts.reduce((sum, draft) => sum + draft.file.size, 0) > 35_000_000) throw new Error('Los sets superan el límite de 35 MB.');
+    const uploaded=drafts.map(draft => ManualSetDrafts.uploadedSet(draft, false));
     const data=await changeMembers(
-      {operation:'add',portfolio_id:selectedId,files:uploaded},
-      `¿Añadir ${chosen.length} set${chosen.length===1?'':'s'} de todas formas?`,
+      {operation:'add',portfolio_id:portfolioId,files:uploaded},
+      `¿Añadir ${drafts.length} set${drafts.length===1?'':'s'} de todas formas?`,
     );
     if(!data) return;
+    if (pendingUpload === request) closeUpload();
     await loadInventory();
     toast(`${data.added} set${data.added===1?'':'s'} añadido${data.added===1?'':'s'}. Genera el histórico OHLC antes de volver a marcar el portafolio como operando en real.`);
   } catch(error) { toast(error.message,true); }
-  finally { button.disabled=false; button.textContent='Subir sets'; document.querySelector('#manual-set-files').value=''; }
+  finally { button.disabled=false; }
 }
 
 async function removeSet(path,name) {
@@ -323,7 +362,16 @@ async function deletePortfolio() {
 inventory.addEventListener('click',event=>{const item=event.target.closest('[data-id]');if(item)selectPortfolio(item.dataset.id);});
 document.querySelector('#manual-delete').addEventListener('click',deletePortfolio);
 document.querySelector('#manual-add-sets').addEventListener('click',()=>document.querySelector('#manual-set-files').click());
-document.querySelector('#manual-set-files').addEventListener('change',event=>uploadSets(event.target.files));
+document.querySelector('#manual-set-files').addEventListener('change',event=>prepareUpload(event.target.files));
+document.querySelector('#manual-upload-cancel').addEventListener('click',closeUpload);
+uploadForm.addEventListener('submit',uploadSets);
+uploadList.addEventListener('input',event=>{
+  if (pendingUpload?.drafts && ManualSetDrafts.updateDraft(pendingUpload.drafts, event.target)) {
+    const index = event.target.dataset.setIndex;
+    renderUpload();
+    uploadList.querySelector(`[data-set-index="${index}"][data-set-field="expert"]`)?.focus();
+  }
+});
 document.querySelector('#manual-members').addEventListener('click',event=>{const button=event.target.closest('.manual-remove-set');if(button)removeSet(button.dataset.setPath,button.dataset.setName);});
 document.querySelector('#manual-history-button').addEventListener('click',()=>showHistoryControls().catch(error=>toast(error.message,true)));
 document.querySelector('#manual-history-start').addEventListener('click',startHistory);

@@ -2,55 +2,17 @@ const params = new URLSearchParams(location.search);
 const nodeId = params.get('node') || '';
 const form = document.querySelector('#manual-portfolio-form');
 const input = document.querySelector('#manual-files');
-const timeframes = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M10', 'M12', 'M15', 'M20', 'M30', 'H1', 'H2', 'H3', 'H4', 'H6', 'H8', 'H12', 'D1', 'W1', 'MN1'];
 let setDrafts = [];
+let marketExperts = [];
 let importedTimeframes = {};
 let createdPortfolioId = null;
 let historyPoll = null;
-
-function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>'"]/g, character => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;',
-  })[character]);
-}
 
 function toast(message, error = false) {
   const element = document.querySelector('#toast');
   element.textContent = message;
   element.className = error ? 'show error' : 'show';
   setTimeout(() => { element.className = ''; }, 4500);
-}
-
-function decodeSet(buffer) {
-  const bytes = new Uint8Array(buffer);
-  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes.subarray(2));
-  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes.subarray(2));
-  return new TextDecoder('utf-8').decode(bytes).replace(/^\uFEFF/, '');
-}
-
-function setValue(text, names) {
-  for (const line of text.split(/\r?\n/)) {
-    const match = line.match(/^\s*([^;#][^=]*)=(.*)$/);
-    if (match && names.includes(match[1].trim().toLowerCase())) return match[2].split('||', 1)[0].trim();
-  }
-  return '';
-}
-
-function inferTimeframe(name) {
-  const match = name.toUpperCase().match(/(MN1|M(?:1|2|3|4|5|6|10|12|15|20|30)|H(?:1|2|3|4|6|8|12)|D1|W1)/);
-  return match ? match[1] : '';
-}
-
-async function readDraft(file) {
-  const text = decodeSet(await file.arrayBuffer());
-  const declaredTimeframe = setValue(text, ['timeframe', 'period']);
-  return {
-    file, text, name: file.webkitRelativePath || file.name,
-    symbol: setValue(text, ['forcesymbol', 'symbol']),
-    timeframe: declaredTimeframe || inferTimeframe(file.name),
-    lot: setValue(text, ['startlots']) || '0.01',
-    inferredTimeframe: !declaredTimeframe,
-  };
 }
 
 function setKey(name) {
@@ -63,7 +25,6 @@ function applyImportedTimeframes() {
     const timeframe = importedTimeframes[setKey(draft.file.name)];
     if (!timeframe) return;
     draft.timeframe = timeframe;
-    draft.inferredTimeframe = false;
     draft.importedTimeframe = true;
     matched += 1;
   });
@@ -78,21 +39,15 @@ function renderFiles() {
   document.querySelector('#manual-file-count').textContent = setDrafts.length
     ? `${setDrafts.length} set(s) · ${(total / 1024).toLocaleString('es-ES', {maximumFractionDigits: 1})} KB`
     : 'La carpeta no contiene archivos .set';
-  document.querySelector('#manual-file-list').innerHTML = setDrafts.map((draft, index) => `
-    <article class="manual-set-card">
-      <strong title="${escapeHtml(draft.name)}">${escapeHtml(draft.file.name)}</strong>
-      <label>Símbolo<input data-set-index="${index}" data-set-field="symbol" value="${escapeHtml(draft.symbol)}" placeholder="Ej.: XAUUSD"></label>
-      <label>Timeframe<select data-set-index="${index}" data-set-field="timeframe">
-        <option value="">Selecciona…</option>${timeframes.map(value => `<option value="${value}"${value === draft.timeframe ? ' selected' : ''}>${value}</option>`).join('')}
-      </select></label>
-      <span class="manual-set-lot">Lote origen: ${escapeHtml(draft.lot)} · histórico OHLC: 0,01${draft.importedTimeframe ? ' · temporalidad importada' : draft.inferredTimeframe && draft.timeframe ? ' · timeframe inferido del nombre' : ''}</span>
-    </article>`).join('');
+  document.querySelector('#manual-file-list').innerHTML = setDrafts.map(
+    (draft, index) => ManualSetDrafts.fieldsMarkup(draft, index, marketExperts, true),
+  ).join('');
 }
 
 input.addEventListener('change', async () => {
   const files = [...(input.files || [])].filter(file => file.name.toLowerCase().endsWith('.set'));
   try {
-    setDrafts = await Promise.all(files.map(readDraft));
+    setDrafts = await Promise.all(files.map(ManualSetDrafts.readDraft));
     applyImportedTimeframes();
     renderFiles();
   } catch (error) {
@@ -131,43 +86,12 @@ document.querySelector('#manual-timeframes-file').addEventListener('change', asy
 });
 
 document.querySelector('#manual-file-list').addEventListener('input', event => {
-  const target = event.target;
-  const index = Number(target.dataset.setIndex);
-  const field = target.dataset.setField;
-  if (setDrafts[index] && ['symbol', 'timeframe'].includes(field)) {
-    setDrafts[index][field] = target.value.trim().toUpperCase();
+  if (ManualSetDrafts.updateDraft(setDrafts, event.target)) {
+    const index = event.target.dataset.setIndex;
+    renderFiles();
+    document.querySelector(`[data-set-index="${index}"][data-set-field="expert"]`)?.focus();
   }
 });
-
-function updateSetField(text, key, value) {
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
-  const pattern = new RegExp(`^(\\s*${key}\\s*=)([^|]*)(.*)$`, 'i');
-  const index = lines.findIndex(line => pattern.test(line));
-  if (index >= 0) lines[index] = lines[index].replace(pattern, `$1${value}$3`);
-  else lines.push(`${key}=${value}`);
-  return lines.join('\r\n');
-}
-
-function utf16Base64(text) {
-  const bytes = new Uint8Array(2 + text.length * 2);
-  bytes[0] = 0xff; bytes[1] = 0xfe;
-  for (let index = 0; index < text.length; index += 1) {
-    const code = text.charCodeAt(index);
-    bytes[2 + index * 2] = code & 0xff;
-    bytes[3 + index * 2] = code >> 8;
-  }
-  let binary = '';
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-  }
-  return btoa(binary);
-}
-
-function uploadedSet(draft) {
-  let text = updateSetField(draft.text, 'ForceSymbol', draft.symbol);
-  text = updateSetField(text, 'TimeFrame', draft.timeframe);
-  return {name: draft.name, content: utf16Base64(text)};
-}
 
 form.addEventListener('submit', async event => {
   event.preventDefault();
@@ -181,7 +105,7 @@ form.addEventListener('submit', async event => {
   try {
     const response = await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/portfolio-manager/manual-create`, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({scope: 'full_history', name: document.querySelector('#manual-name').value.trim(), portfolio_type: document.querySelector('#manual-mode').value, files: setDrafts.map(uploadedSet)}),
+      body: JSON.stringify({scope: 'full_history', name: document.querySelector('#manual-name').value.trim(), portfolio_type: document.querySelector('#manual-mode').value, files: setDrafts.map(draft => ManualSetDrafts.uploadedSet(draft, true))}),
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || response.statusText);
@@ -247,11 +171,9 @@ function monitorHistory(initialState) {
 async function loadHistoryDefaults() {
   if (!nodeId) return;
   try {
-    const response = await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/portfolio-manager/manual-defaults`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({scope: 'full_history'}),
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || response.statusText);
+    const data = await ManualSetDrafts.loadDefaults(nodeId);
+    marketExperts = data.market_experts || [];
+    if (setDrafts.length) renderFiles();
     document.querySelector('#manual-from-date').value = data.from_date || '';
     document.querySelector('#manual-to-date').value = data.to_date || '';
   } catch (error) { toast(error.message, true); }

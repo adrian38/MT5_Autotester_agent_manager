@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,13 @@ from .portfolio_report_cache import cached_report
 def _portable_set_name(value: Any) -> str:
     """Nombre final tanto si la memoria guarda barras Windows como POSIX."""
     return Path(str(value or "").replace("\\", "/")).name
+
+
+def market_fields_for_set(metrics: dict[str, Any], set_reference: Any) -> dict[str, str]:
+    inputs = metrics.get("inputs")
+    experts = inputs.get("manual_experts") if isinstance(inputs, dict) else None
+    expert = experts.get(_portable_set_name(set_reference)) if isinstance(experts, dict) else None
+    return {"market_expert": expert} if isinstance(expert, str) and expert else {}
 
 
 def _maximum_drawdown(report: StrategyReport) -> float:
@@ -69,7 +77,7 @@ def _report_summary(report: StrategyReport, member: dict[str, Any]) -> dict[str,
     }
 
 
-def manual_report_stem(portfolio_id: Any, set_reference: Any) -> str:
+def manual_report_stem(portfolio_id: Any, set_reference: Any, market_expert: str = "") -> str:
     """El nombre del informe que el nodo escribe para un set manual.
 
     Copia exacta de `manager_node_runtime/manual_portfolio_history`, que es
@@ -77,11 +85,15 @@ def manual_report_stem(portfolio_id: Any, set_reference: Any) -> str:
     para no sustituir el informe del candidato homónimo del pool.
     """
     stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", Path(_portable_set_name(set_reference)).stem)
+    if market_expert:
+        advisor = sha256(market_expert.casefold().encode()).hexdigest()[:10]
+        return f"manual_market_{int(portfolio_id):06d}_{advisor}_{stem}"
     return f"manual_{int(portfolio_id):06d}_{stem}"
 
 
 def report_for_set(
     project: Path, set_reference: Any, portfolio_id: Any = None,
+    *, market_expert: str = "",
 ) -> Path | None:
     """El informe OHLC de un set manual, en `<proyecto>/reports/`.
 
@@ -94,16 +106,18 @@ def report_for_set(
     Se mira primero `manual_<portafolio>_<set>`, que es lo que escribe el nodo
     desde que el histórico corre sobre una copia renombrada, y después el
     nombre pelado del set, que es como quedaron los históricos anteriores. Sin
-    el número de portafolio sólo queda la segunda forma: no se busca con un
-    `glob`, porque `reports/` pasa de 850.000 ficheros y esto se consulta por
-    estrategia.
+    el número de portafolio sólo queda la segunda forma. Los asesores de
+    Market usan exclusivamente su nombre específico dentro de la cartera.
     """
     name = _portable_set_name(set_reference)
     reports = project / "reports"
     if not name or not reports.is_dir():
         return None
-    stems = [Path(name).stem]
-    if portfolio_id is not None:
+    if market_expert:
+        stems = [manual_report_stem(portfolio_id, name, market_expert)] if portfolio_id is not None else []
+    else:
+        stems = [Path(name).stem]
+    if portfolio_id is not None and not market_expert:
         stems.insert(0, manual_report_stem(portfolio_id, name))
     for stem in stems:
         matches = [
@@ -120,6 +134,7 @@ def _matching_report(
 ) -> Path | None:
     return report_for_set(
         project, member.get("set_path") or member.get("set_id"), portfolio_id,
+        market_expert=member.get("market_expert") or "",
     )
 
 

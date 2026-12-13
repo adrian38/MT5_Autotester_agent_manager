@@ -66,15 +66,18 @@ class ManualPortfolioScreenTests(unittest.TestCase):
         self.assertIn('id="manual-from-date"', page)
         self.assertIn('id="manual-to-date"', page)
         self.assertIn("Generar histórico OHLC", page)
-        self.assertIn("portfolio-manager/manual-defaults", script)
         self.assertIn("portfolio-manager/manual-history", script)
-        self.assertIn("decodeSet", script)
-        self.assertIn('data-set-field="symbol"', script)
-        self.assertIn('data-set-field="timeframe"', script)
-        self.assertIn("updateSetField(text, 'TimeFrame'", script)
-        self.assertIn("Lote origen:", script)
-        self.assertIn("histórico OHLC: 0,01", script)
-        self.assertIn("Risk, lote fijo 0,01, autolote, NFP y UseEveryTick", page)
+        drafts = static_source("manual_set_drafts.js")
+        self.assertIn("portfolio-manager/manual-defaults", drafts)
+        self.assertIn("/manual_set_drafts.js", page)
+        self.assertIn("decodeSet", drafts)
+        self.assertIn("field('symbol')", drafts)
+        self.assertIn("field('timeframe')", drafts)
+        self.assertIn("field('expert')", drafts)
+        self.assertIn("updateSetField(text, 'TimeFrame'", drafts)
+        self.assertIn("Lote origen:", drafts)
+        self.assertIn("histórico OHLC: 0,01", drafts)
+        self.assertIn("lote fijo que ya tiene configurado", page)
         self.assertIn('id="manual-history-status"', page)
         self.assertIn("function monitorHistory", script)
         self.assertIn('id="manual-use-multiterminal"', page)
@@ -172,7 +175,7 @@ class ManualPortfolioScreenTests(unittest.TestCase):
         self.assertIn('accept=".docx"', page)
         self.assertIn("portfolio-manager/manual-timeframes", script)
         self.assertIn("applyImportedTimeframes()", script)
-        self.assertIn("temporalidad importada", script)
+        self.assertIn("temporalidad importada", static_source("manual_set_drafts.js"))
 
     def test_docx_table_maps_report_names_to_set_names(self) -> None:
         xml = '''<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl>
@@ -252,6 +255,19 @@ class ManualPortfolioScreenTests(unittest.TestCase):
             self.assertEqual(report_for_set(project, member, 110), viejo)
             # Sin número sólo queda la forma antigua.
             self.assertEqual(report_for_set(project, member), viejo)
+
+    def test_market_history_cannot_use_the_report_of_a_different_bot(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            project = Path(temp_dir)
+            reports = project / "reports"
+            reports.mkdir()
+            (reports / "gold_H1.htm").touch()
+            (reports / "manual_000112_gold_H1.htm").touch()
+            expert = "The Gold Reaper MT5.ex5"
+            self.assertIsNone(report_for_set(project, "gold_H1.set", 112, market_expert=expert))
+            matching = reports / "manual_market_000112_2f15e873a6_gold_H1.htm"
+            matching.touch()
+            self.assertEqual(report_for_set(project, "gold_H1.set", 112, market_expert=expert), matching)
 
     def test_manual_detail_does_not_require_ubs_capital_or_dd_inputs(self) -> None:
         source = SimpleNamespace(
