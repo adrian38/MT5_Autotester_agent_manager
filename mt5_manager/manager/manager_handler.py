@@ -29,6 +29,7 @@ from .. import guided_batches
 from . import manager_http
 from . import manager_account_routes
 from . import manager_live_audit_routes
+from . import manager_login_routes
 from . import manager_portfolio_routes
 from . import manager_pulse
 from . import manager_push_routes
@@ -401,6 +402,9 @@ class ManagerHandler(BaseHTTPRequestHandler):
     def _route_get(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         parts = parsed.path.strip("/").split("/")
+        # La sesión, antes que ninguna ruta: una nueva nace cerrada.
+        if manager_login_routes.guard(self, parsed):
+            return
         # Comparador de correlación: GET de solo lectura, aislado de las rutas
         # operativas y capaz de usar los mounts especiales de dev.
         if correlation_routes.handle_get(self, parsed):
@@ -520,6 +524,8 @@ class ManagerHandler(BaseHTTPRequestHandler):
     def _route_post(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         parts = parsed.path.strip("/").split("/")
+        if manager_login_routes.guard(self, parsed):
+            return
         if experiment_routes.handle_post(self, parsed):
             return
         if seed_experiment_routes.handle_post(self, parsed):

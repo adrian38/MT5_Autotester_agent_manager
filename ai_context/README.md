@@ -323,6 +323,9 @@ peor que ninguno: quien lo lea creerá que ya ha visto lo que hay.
   incluye el nombre DDNS y las apps de Android ignoran las CA instaladas a
   mano—, y el proxy Caddy con certificado de Let's Encrypt que los cierra sin
   tocar el puerto 80, que en Windows tiene cogido el IP Helper.
+- `login_del_manager.md`: la contraseña única del manager, cómo se pone, por qué
+  publicado y sin contraseña está cerrado, qué rutas se ven sin sesión, por qué
+  no está en Caddy y qué recibe ahora un `curl` al 8750.
 - `experiment_million_lab.md`: laboratorio «Experimenta» —pool cruzado de los
   tres brokers en una cuenta, simulación a doce meses con recomposición de
   lotes, drawdown relativo a la equity y por qué vive en ficheros aparte.

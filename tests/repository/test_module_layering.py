@@ -60,6 +60,8 @@ PORTFOLIO_STACK = [
 
 MANAGER_STACK = [
     "manager_config",
+    "manager_auth",
+    "manager_login_routes",
     "manager_http",
     "manager_pulse",
     "manager_live_audit_reports",

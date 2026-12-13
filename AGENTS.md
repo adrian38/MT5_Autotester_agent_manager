@@ -252,7 +252,7 @@ cinco módulos.
 | --- | --- | --- |
 | `mt5_manager/portfolio/` | 51 | portafolios: generación, mejora, importación y persistencia |
 | `mt5_manager/live_audit/` | 42 | auditoría de cuentas reales: emparejado, degradación y lotes |
-| `mt5_manager/manager/` | 17 | proceso manager: configuración, rutas HTTP, servidor y arranque |
+| `mt5_manager/manager/` | 19 | proceso manager: configuración, rutas HTTP, servidor y arranque |
 | `mt5_manager/live_account/` | 17 | cuentas reales: ingesta, inventario, series, patrimonio y presentación |
 | `mt5_manager/node/` | 11 | el nodo de **este** repositorio, que ningún agente ejecuta |
 | `mt5_manager/monthly_summary/` | 8 | resumen mensual: construcción, cobertura y evidencia |
@@ -406,7 +406,8 @@ ejecutando la función real**.
 El servidor HTTP eran 1.585 líneas en `manager.py`. Ahora son ocho módulos, en
 orden de dependencia:
 
-`manager_config` → `manager_http` → `manager_pulse` →
+`manager_config` → `manager_auth` → `manager_login_routes` →
+`manager_http` → `manager_pulse` →
 `manager_live_audit_reports` → `manager_live_audit_routes` →
 `manager_manual_portfolio` → `manager_portfolio_routes` →
 `manager_schedule_routes` → `manager_account_routes` →
@@ -414,7 +415,7 @@ orden de dependencia:
 `manager_server` → `manager`
 
 - `manager.py` sólo arranca y **reexporta**, y vive en `mt5_manager/manager/`
-  con los otros dieciséis: los llamantes importan
+  con los otros dieciocho: los llamantes importan
   `from mt5_manager.manager.manager import ManagerServer, ManagerHandler,
   PULSE_JOB_KEYS, ...`. El comando no cambió —`python -m mt5_manager.manager`
   lo sirve `manager/__main__.py`—, pero el import sí, porque el `__init__.py`

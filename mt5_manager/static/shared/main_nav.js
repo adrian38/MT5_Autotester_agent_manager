@@ -23,6 +23,19 @@
 // «Actualizar» sigue abriendo la fila porque lo recoloca
 // `live_audit_schedule.js`, que corre después.
 (() => {
+  // Con la sesión del manager caducada, cada pantalla enseñaría su propio
+  // error sin decir cómo salir de él. Va aquí porque es lo único que cargan
+  // todas. La cabecera distingue este 401 del que reenvíe un agente.
+  const plainFetch = window.fetch.bind(window);
+  window.fetch = async (...request) => {
+    const response = await plainFetch(...request);
+    if (response.status === 401 && response.headers.get('X-Manager-Login')) {
+      const here = window.location.pathname + window.location.search;
+      window.location.assign(`/login?next=${encodeURIComponent(here)}`);
+    }
+    return response;
+  };
+
   const actions = document.querySelector('.header-actions');
   if (!actions) return;
 

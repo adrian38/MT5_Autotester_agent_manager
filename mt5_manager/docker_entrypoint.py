@@ -50,6 +50,9 @@ def docker_config(source: dict[str, Any]) -> dict[str, Any]:
     # `runtime/tls/` y lo genera `python -m tools.make_local_cert`. Sin el, el
     # manager sigue sirviendo http.
     config["tls_dir"] = "/app/runtime/tls"
+    # La contraseña de acceso (su hash) va al mismo volumen: en la imagen se
+    # perderia en cada reconstruccion. Ver `manager/manager_auth.py`.
+    config["login_file"] = "/app/runtime/manager_login.json"
     proxy_brokers = {
         item.strip().upper()
         for item in os.environ.get(PROXY_BROKERS_ENV, "").split(",")

@@ -20,7 +20,7 @@ from ..live_account import (
     live_account_wealth_watch,
 )
 from ..live_audit import live_audit_schedule, live_audit_watch
-from . import manager_http, manager_tls
+from . import manager_auth, manager_http, manager_tls
 from ..web_push import web_push
 from ..manual_check import manual_check_watch
 from ..monthly_summary import monthly_summary_runtime
@@ -36,8 +36,7 @@ from ..live_audit.live_audit_notifications import LiveAuditNotificationStore
 from ..live_audit.live_audit_settings import LiveAuditSettingsStore
 from ..live_audit.live_audit_watch import LiveAuditRunState
 from .manager_config import (
-    BOOL_PREFERENCE_KEYS,
-    LAUNCH_PREFERENCE_KEYS,
+    BOOL_PREFERENCE_KEYS, LAUNCH_PREFERENCE_KEYS,
     _LIVE_AUDIT_INTERNAL_CHECK_INTERVAL_SECONDS,
     _LIVE_AUDIT_INTERNAL_STARTUP_DELAY_SECONDS,
     _truthy,
@@ -443,6 +442,7 @@ class ManagerServer(ThreadingHTTPServer):
         self._configure_coordinators(config)
         self._configure_restart(config)
         self._configure_tls(config)
+        self.login = manager_auth.from_config(config)
         super().__init__(address, ManagerHandler)
         self._start_live_audit_scheduler()
         self._start_live_account_scheduler()

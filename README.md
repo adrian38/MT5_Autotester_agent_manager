@@ -233,6 +233,10 @@ A partir de ahí hay **una sola URL, dentro y fuera**: `https://casa.ddns.net`,
 sin puerto. También desde casa, porque el certificado público no puede decir ser
 una IP privada. Y ningún dispositivo vuelve a instalar nada.
 
+- **Con `MANAGER_DOMAIN` puesto, el manager exige contraseña**, y sin ella no deja
+  entrar a nadie. Ponerla o cambiarla, con el manager en marcha:
+  `docker exec -it mt5-autotester-manager python -m mt5_manager.manager.manager_auth`.
+  Detalle en `ai_context/login_del_manager.md`.
 - Las renovaciones van solas, dos meses antes de caducar, sin reiniciar nada.
 - El certificado y la cuenta viven en el volumen `proxy-data`. Borrarlo obliga a
   emitir de nuevo, y la emisión tiene límite semanal por dominio.
@@ -334,7 +338,8 @@ ya no los pierde. Para quitar uno, borra su línea.
   es cosa de schannel con cualquier CA propia, no del certificado. Añade
   `--ssl-revoke-best-effort`. Los navegadores no hacen esa comprobación con una
   CA instalada a mano.
-- **Un vigilante externo que sondee `/api/pulse` por `http` dejará de
+- **Un vigilante externo que sondee `/api/pulse`** necesita la sesión del
+  manager si hay contraseña, y por `http` **dejará de
   responder** al cambiar de esquema: apunta ese sondeo a `https` y dale el
   `ca.crt`, o deja el manager en `http`.
 - Rutas propias: `tls_cert_file` y `tls_key_file` en `manager.json`, o
@@ -385,8 +390,8 @@ equipo que está usando el panel. En ejecución Windows local se mantiene el
 selector nativo de carpetas.
 
 Para limitar el panel a la red privada, crear una regla de firewall solo para
-la subred local. No se debe publicar el puerto 8750 en Internet: el panel del
-manager no tiene autenticación de usuario y permite iniciar o detener tareas.
+la subred local. No se debe publicar el puerto 8750 en Internet: por ahí la
+contraseña del manager viaja en `http`, sin cifrar.
 
 ```powershell
 New-NetFirewallRule -DisplayName "MT5 Manager web 8750" `
