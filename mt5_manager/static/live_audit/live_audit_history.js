@@ -162,7 +162,7 @@
         escapeHtml(portfolios.map(id => `#${id}`).join(' · '))}</small></td>
       <td><strong>${escapeHtml(money(numbers.demo, currency))}</strong></td>
       ${reproductionRealCell(group, numbers.real, currency)}
-      ${portfolioValleyCell(group, currency)}
+      ${portfolioValleyCell(group, currency, series?.covered_since)}
       <td><strong>${escapeHtml(`${sign}${money(numbers.real - numbers.demo, currency)}`)}</strong></td>
       <td><strong>${escapeHtml(numbers.pairs)} emparejadas</strong><small>${
         escapeHtml(numbers.testerTrades)} del tester</small></td>

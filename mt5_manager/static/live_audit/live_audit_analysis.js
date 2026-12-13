@@ -425,13 +425,21 @@ function periodWindow(result) {
 // caída de pico a valle. Se recalcula sobre la curva dibujada en lugar de leer
 // el del veredicto, porque al simular otro lote el del veredicto ya no vale.
 function curveDrawdown(series) {
-  let peak = 0;
-  let maximum = 0;
-  series.forEach(point => {
-    peak = Math.max(peak, point.value);
-    maximum = Math.max(maximum, peak - point.value);
-  });
-  return maximum;
+  return worstCurveValley(series)?.depth ?? 0;
+}
+
+function worstCurveValley(series) {
+  let peak = {time: null, value: 0};
+  let worst = null;
+  for (const point of series) {
+    if (point.value >= peak.value) {
+      peak = point;
+      continue;
+    }
+    const depth = peak.value - point.value;
+    if (depth > (worst?.depth ?? 0)) worst = {depth, peak, trough: point};
+  }
+  return worst;
 }
 
 // El periodo es el mismo para las dos cuentas y vive en el subtítulo: aquí sólo
@@ -786,30 +794,49 @@ function valleyTone(loss, depths) {
   return '';
 }
 
-function portfolioValleyCell(group, currency) {
+function valleyEndpoints(worst, currency, periodStart) {
+  if (!worst) return '';
+  const {peak, trough} = worst;
+  const peakDate = peak.time ?? periodStart;
+  const peakLabel = peakDate ? dateLabel(peakDate) : 'inicio del periodo';
+  const maximum = `${peak.value > 0 ? '+' : ''}${money(peak.value, currency)}`;
+  return `<small>Máximo ${escapeHtml(maximum)} · ${escapeHtml(peakLabel)}</small>`
+    + `<small>Fondo ${escapeHtml(money(trough.value, currency))} · ${escapeHtml(dateLabel(trough.time))}</small>`;
+}
+
+function portfolioValleyCell(group, currency, periodStart) {
   const valley = portfolioValleys?.[`${group.strategy}|${group.label}`];
   const real = [...group.real, ...(group.attributed || [])];
   const missingVolume = real.some(trade => {
     const volume = Number(trade.volume);
     return !Number.isFinite(volume) || volume <= 0;
   });
-  const net = valley?.lot > 0 && real.length && !missingVolume
-    ? real.reduce((sum, trade) => sum + scaledProfit(trade, valley.lot), 0)
-    : null;
-  const loss = net === null ? null : Math.round(Math.max(0, -net) * 100) / 100;
-  const tone = loss === null ? '' : valleyTone(loss, valley?.depths);
-  const labels = {bad: 'Supera el peor valle', warn: 'Supera un valle menor', good: 'Pérdida inferior a los tres valles'};
-  const amount = net === null ? '—' : escapeHtml(money(net, currency));
-  const netMarkup = tone
+  const missingClose = real.some(trade => !Number.isFinite(Date.parse(trade.close_time)));
+  const curve = valley?.lot > 0 && !missingVolume && !missingClose
+    ? cumulativeSeries(real.map(trade => ({
+      close_time: trade.close_time, profit: scaledProfit(trade, valley.lot),
+    })))
+    : [];
+  const worst = worstCurveValley(curve);
+  const depth = Math.round((worst?.depth ?? 0) * 100) / 100;
+  const tone = curve.length ? valleyTone(depth, valley?.depths) : '';
+  const labels = {bad: 'Supera el peor valle histórico', warn: 'Supera un valle histórico menor', good: 'Caída inferior a los tres valles históricos'};
+  const amount = curve.length ? escapeHtml(money(depth ? -depth : 0, currency)) : '—';
+  const valleyMarkup = tone
     ? `<span class="degradation-status ${tone}" title="${labels[tone]}">${amount}</span>`
     : `<strong>${amount}</strong>`;
-  const volumeNote = missingVolume ? '<small>Falta el lote ejecutado de algún cierre</small>' : '';
+  const missing = missingVolume ? 'Falta el lote ejecutado de algún cierre'
+    : missingClose ? 'Falta la fecha de algún cierre' : '';
   const lot = valley?.lot ? `Lote inicial ${number(valley.lot, 8)}` : 'Lote inicial no disponible';
+  const net = curve.length ? ` · Net Total ${money(curve.at(-1).value, currency)}` : '';
   const depths = valley?.depths?.map(depth => money(-depth, currency)).join(' · ');
-  const note = depths || (portfolioValleys === null ? 'Cargando valles…'
+  const note = depths ? `Backtest ${depths}` : (portfolioValleys === null ? 'Cargando valles…'
     : valley?.missing_rate ? `Sin cambio de ${valley.missing_rate} a ${currency}`
       : valley?.depths ? 'Sin valles en el backtest' : 'Histórico no disponible');
-  return `<td class="audit-analysis-valleys">${netMarkup}${volumeNote}<small>${escapeHtml(lot)}</small><small>${escapeHtml(note)}</small></td>`;
+  const endpoints = valleyEndpoints(worst, currency, periodStart);
+  return `<td class="audit-analysis-valleys">${valleyMarkup}${endpoints}`
+    + (missing ? `<small>${escapeHtml(missing)}</small>` : '')
+    + `<small>${escapeHtml(lot + net)}</small><small>${escapeHtml(note)}</small></td>`;
 }
 
 function reproductionRealCell(group, real, currency) {
@@ -831,7 +858,7 @@ function reproductionRow(group, currency) {
     <th><strong>${escapeHtml(group.symbol)}</strong><small>${escapeHtml(name)}</small></th>
     <td><strong>${escapeHtml(money(numbers.demo, currency))}</strong></td>
     ${reproductionRealCell(group, numbers.real, currency)}
-    ${portfolioValleyCell(group, currency)}
+    ${portfolioValleyCell(group, currency, currentResult?.period_start)}
     <td><strong>${escapeHtml(`${sign}${money(numbers.real - numbers.demo, currency)}`)}</strong><small>${escapeHtml(differenceNote(numbers))}</small></td>
     <td><strong>${escapeHtml(group.real.length)} emparejadas</strong>${attributedNote(counts)}${counts.deviations ? `<small class="degradation-off">${escapeHtml(counts.deviations)} con desviación</small>` : ''}${partial}</td>
     <td><span class="degradation-status ${tone}">${escapeHtml(label)}</span>${fewPairsChip(counts)}${qualityChip(group)}<small>${escapeHtml(help)}</small>${fewPairsNote(counts)}${qualityNote(group)}</td>
