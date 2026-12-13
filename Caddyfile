@@ -29,6 +29,34 @@
 		}
 	}
 
+	# La API de Ring (proyecto ring-intercom-api, contenedor `ring-api`)
+	# comparte dominio y puerto con el manager porque el certificado cubre
+	# este nombre y ninguno mas: no hay subdominio que darle. Se reparten
+	# por ruta en vez de por prefijo anadido, asi la API conserva sus URLs
+	# de siempre -/ring/open-door, /auth/login- y no hay que tocar ni el
+	# cliente REST ni la app del reloj.
+	#
+	# Comprobado el 2026-10-26: el manager devuelve 404 en todas ellas, asi
+	# que hoy no se pisan. Si algun dia el manager estrena una ruta con uno
+	# de estos nombres, se la quedaria la API y el choque seria mudo: mirar
+	# aqui antes de dar por perdida una ruta nueva del manager.
+	@ring_api path /auth /auth/* /ring /ring/* /device /device/* /pair /pair/* /health
+	handle @ring_api {
+		reverse_proxy ring-api:3000
+	}
+
+	# El panel de Bilbao Reserva (proyecto Scraping, contenedor con alias
+	# `bilbao-panel`). Este si va con prefijo, y `handle_path` se lo quita
+	# antes de pasarlo: el panel usa `/`, `/api/*` y `/sw.js`, que son tambien
+	# del manager, y repartirlas por nombre como las de Ring no es posible.
+	# El panel pide todo en relativo, asi que no necesita saber su prefijo;
+	# a cambio la barra final es obligatoria, y de ahi la redireccion.
+	# Comprobado el 2026-12-12: el manager devuelve 404 en /padel.
+	redir /padel /padel/ 308
+	handle_path /padel/* {
+		reverse_proxy bilbao-panel:3000
+	}
+
 	reverse_proxy manager:8750 {
 		# El manager tarda lo suyo en algunas respuestas -lotes guiados,
 		# auditorías- y un proxy impaciente las cortaría a mitad.
