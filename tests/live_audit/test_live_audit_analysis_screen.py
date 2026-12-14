@@ -335,9 +335,17 @@ class LiveAuditAnalysisScreenTests(unittest.TestCase):
             static_source("live_audit_history.js"),
         )
 
+    def test_reconciliation_tables_follow_the_strategy_chart(self) -> None:
+        sections = self.analysis_page.xpath(
+            '//section[.//*[@id="strategy-chart"]]/following-sibling::section'
+        )
+        self.assertTrue(sections[0].xpath('.//tbody[@id="unaccounted-body"]'))
+        self.assertTrue(sections[1].xpath('.//tbody[@id="unlinked-tester-body"]'))
+        self.assertTrue(sections[2].xpath('.//tbody[@id="reproduction-body"]'))
+
     def test_every_closed_real_ends_up_accounted_or_said(self) -> None:
         # El objetivo es que cuadre: cada real cerrada acaba emparejada,
-        # atribuida a una estrategia, o en la tabla del final con su motivo.
+        # atribuida a una estrategia, o en la tabla de cuadre con su motivo.
         self.assertTrue(self.analysis_page.xpath('//tbody[@id="unaccounted-body"]'))
         self.assertIn("Reales que no cuentan en ninguna estrategia", self.analysis_page_text)
         self.assertIn("function attributionOf(row)", self.analysis_script)
@@ -487,8 +495,8 @@ class LiveAuditAnalysisScreenTests(unittest.TestCase):
         self.assertIn("Las dos pruebas lo confirman", self.analysis_script)
         self.assertIn("menos del 0,1 %", self.analysis_script)
         # Y la pantalla explica el criterio, no solo el caso.
-        self.assertIn("Cruzar −2 σ abre el expediente, no lo cierra.", self.analysis_page_text)
-        self.assertIn("raro entre los tramos consecutivos del propio backtest", self.analysis_page_text)
+        self.assertIn("Cómo se llega a la conclusión", self.analysis_page_text)
+        self.assertIn("La evidencia de deterioro exige el contraste del beneficio por operación.", self.analysis_page_text)
 
     def test_the_row_shows_the_recent_window_next_to_the_accumulated_one(self) -> None:
         # La serie acumulada diluye: un año bueno tapa un mes roto, y cada
@@ -497,7 +505,7 @@ class LiveAuditAnalysisScreenTests(unittest.TestCase):
         self.assertIn("function recentNote(row)", self.analysis_script)
         self.assertIn("últimos 6 meses", self.analysis_script)
         self.assertIn("row.decided === 'recent'", self.analysis_script)
-        self.assertIn("la serie entera lo diluye", self.analysis_script)
+        self.assertIn("El deterioro se detectó en los últimos seis meses.", self.analysis_script)
 
     def test_a_strategy_that_stopped_trading_is_a_finding_of_its_own(self) -> None:
         # Distinguir +0,77 € de 0 por operación pide ~600 operaciones; que el
@@ -508,7 +516,7 @@ class LiveAuditAnalysisScreenTests(unittest.TestCase):
         self.assertIn("Opera mucho menos de lo que solía", self.analysis_script)
         self.assertIn("esperadas por su", self.analysis_script)
         self.assertIn("tramos de esa duración del propio backtest", self.analysis_script)
-        self.assertIn("row.rate?.flagged", self.analysis_script)
+        self.assertIn("slow: ['OPERA MENOS DE LO HABITUAL'", self.analysis_script)
 
 
 if __name__ == "__main__":
