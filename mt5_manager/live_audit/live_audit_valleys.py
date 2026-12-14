@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import math
 import sqlite3
+from itertools import accumulate
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 from ..common import safe_float, safe_int
@@ -14,8 +16,53 @@ from ..portfolio.portfolio_manual_reports import report_for_set
 from ..portfolio.portfolio_report_cache import cached_report
 from .live_audit_archive import composite
 from .live_audit_core import _member_set_name, _member_strategy_id
-from .live_audit_degradation import read_histories
+from .live_audit_degradation import MINIMUM_TRADES, read_histories
+from .live_audit_degradation_evidence import MINIMUM_WINDOWS
 from .live_audit_schedule import parse_timestamp
+
+
+def _join_curves(left: tuple, right: tuple) -> tuple:
+    """Une dos tramos de saldo conservando el máximo, mínimo y peor caída."""
+    high_left, low_left, depth_left = left
+    high_right, low_right, depth_right = right
+    return max(high_left, high_right), min(low_left, low_right), max(
+        depth_left, depth_right, high_left - low_right,
+    )
+
+
+def _window_depths(balances: list[float], width: int):
+    """Caída de cada ventana, incluida la base antes de su primera operación.
+
+    Cada ventana abarca como máximo dos bloques de su ancho. Sus prefijos y
+    sufijos permiten calcular todas las caídas en tiempo lineal.
+    """
+    prefixes, suffixes = [], []
+    for start in range(0, len(balances), width):
+        points = [(value, value, 0.0) for value in balances[start:start + width]]
+        prefixes.extend(accumulate(points, _join_curves))
+        tails = accumulate(reversed(points), lambda tail, head: _join_curves(head, tail))
+        suffixes.extend(reversed(list(tails)))
+    for end in range(width - 1, len(balances)):
+        start = end - width + 1
+        summary = suffixes[start]
+        if start % width:
+            summary = _join_curves(summary, prefixes[end])
+        yield round(summary[2], 2)
+
+
+def _comparable_windows(
+    series: list[float], count: int, net: float, depth: float,
+) -> dict[str, Any] | None:
+    windows = len(series) - count + 1
+    if count < MINIMUM_TRADES or windows < MINIMUM_WINDOWS:
+        return None
+    balances = [0.0, *accumulate(series)]
+    nets = [round(balances[end] - balances[end - count], 2) for end in range(count, len(balances))]
+    return {
+        "count": windows, "trades": count, "median_net": round(median(nets), 2),
+        "net_at_least_as_low": sum(value <= net for value in nets),
+        "depth_at_least_as_high": sum(value >= depth for value in _window_depths(balances, count + 1)),
+    }
 
 
 def tester_valley(trades: list[dict[str, Any]], historical: dict[str, Any]) -> dict[str, Any]:
@@ -24,7 +71,8 @@ def tester_valley(trades: list[dict[str, Any]], historical: dict[str, Any]) -> d
     depths = historical.get("depths")
     result = {
         "lot": lot, "historical_depths": depths, "depth": None, "net": None,
-        "trough_at": None, "exceeded": False,
+        "started_at": None, "trough_at": None, "recovered_at": None,
+        "exceeded": False, "comparable": None,
     }
     if not lot or not trades:
         return result
@@ -40,10 +88,13 @@ def tester_valley(trades: list[dict[str, Any]], historical: dict[str, Any]) -> d
     valleys = deepest_valleys(scaled, [], limit=1)
     worst = valleys[0] if valleys else {}
     depth = worst.get("depth", 0.0)
+    net = round(math.fsum(profit for _, profit in scaled), 2)
     return {
-        **result, "depth": depth, "net": round(math.fsum(profit for _, profit in scaled), 2),
-        "trough_at": worst.get("trough_at"),
+        **result, "depth": depth, "net": net,
+        "started_at": worst.get("started_at"), "trough_at": worst.get("trough_at"),
+        "recovered_at": worst.get("recovered_at"),
         "exceeded": depths is not None and depth > max(depths, default=0.0),
+        "comparable": _comparable_windows(historical.get("series") or [], len(scaled), net, depth),
     }
 
 
@@ -75,7 +126,10 @@ def _currency_factor(source: str, target: str, settings: dict[str, Any]) -> floa
     return source_rate / target_rate if source_rate and target_rate else None
 
 
-def _measure(paths: list[Path], lot: float, currency: str, settings: dict[str, Any]) -> dict:
+def _measure(
+    paths: list[Path], lot: float, currency: str, settings: dict[str, Any], *,
+    include_series: bool = False,
+) -> dict:
     row: dict[str, Any] = {"lot": lot or None, "depths": None}
     if not lot or not paths:
         return row
@@ -85,17 +139,23 @@ def _measure(paths: list[Path], lot: float, currency: str, settings: dict[str, A
         factor = _currency_factor(report.currency, currency, settings)
         if factor is None:
             return {**row, "missing_rate": report.currency}
-        trades.extend(
-            (trade.close_time, trade.profit_loss / trade.size * lot * factor)
-            for trade in report.trades if trade.close_time is not None and trade.size > 0
-        )
+        for trade in report.trades:
+            if trade.close_time is None or not math.isfinite(trade.size) or trade.size <= 0:
+                continue
+            profit = trade.profit_loss / trade.size * lot * factor
+            if math.isfinite(profit):
+                trades.append((trade.close_time, profit))
     if trades:
         trades.sort(key=lambda trade: trade[0])
         row["depths"] = [valley["depth"] for valley in deepest_valleys(trades, [], limit=3)]
+        if include_series:
+            row["series"] = [profit for _, profit in trades]
     return row
 
 
-def portfolio_valleys(source, result: dict[str, Any], settings: dict[str, Any]) -> dict:
+def portfolio_valleys(
+    source, result: dict[str, Any], settings: dict[str, Any], *, include_series: bool = False,
+) -> dict:
     """Umbrales por candidato y .set de la variante auditada."""
     portfolio_id = safe_int(result.get("portfolio_id"), 0, minimum=0)
     if not portfolio_id:
@@ -125,7 +185,7 @@ def portfolio_valleys(source, result: dict[str, Any], settings: dict[str, Any]) 
             lot = 0.0
         try:
             paths = _reports(source, member, portfolio_id, manual, histories)
-            rows[key] = _measure(paths, lot, currency, settings)
+            rows[key] = _measure(paths, lot, currency, settings, include_series=include_series)
         except (OSError, SyntaxError, TypeError, ValueError):
             rows[key] = {"lot": lot or None, "depths": None}
     return rows

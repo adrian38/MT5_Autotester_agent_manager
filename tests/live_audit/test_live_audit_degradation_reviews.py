@@ -382,7 +382,7 @@ class DegradationReviewPlumbingTests(unittest.TestCase):
 
     def test_the_degradation_table_carries_its_own_checkbox(self) -> None:
         self.assertIn(
-            "<th>Media y ritmo</th><th>Validada</th>", self.analysis_page,
+            "<th>Evidencia</th><th>Validada</th>", self.analysis_page,
         )
         self.assertIn("${degradationReviewCell(row)}", self.analysis)
         self.assertIn("data-degradation-review=", self.analysis)

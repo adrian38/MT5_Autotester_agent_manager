@@ -83,6 +83,25 @@ td.audit-analysis-empty { display: table-cell; min-height: 0; padding: 26px 16px
 .audit-analysis-table small { display: block; margin-top: 4px; color: var(--muted); font-weight: 400; font-size: 11px; line-height: 1.45; }
 .audit-analysis-table tbody tr:last-child th, .audit-analysis-table tbody tr:last-child td { border-bottom: 0; }
 .audit-analysis-valleys { min-width: 154px; font-variant-numeric: tabular-nums; }
+.audit-history-decisions tbody th { max-width: 230px; overflow-wrap: anywhere; }
+.audit-history-decision { min-width: 216px; max-width: 300px; }
+.audit-history-decision > div { margin-top: 6px; font-size: 13px; line-height: 1.45; }
+.audit-history-evidence { min-width: 104px; }
+.audit-history-evidence[open] { min-width: 218px; }
+.audit-history-evidence summary, .audit-history-method summary { cursor: pointer; color: var(--text); font-weight: 700; }
+.audit-history-method p:last-child { margin-bottom: 0; }
+@media (max-width: 720px) {
+  .audit-history-heading { flex-direction: column; align-items: flex-start; }
+  .audit-history-decisions { display: block; min-width: 0; }
+  .audit-history-decisions thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .audit-history-decisions tbody { display: block; }
+  .audit-history-decisions tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px; border-bottom: 1px solid var(--line); }
+  .audit-history-decisions tbody th, .audit-history-decision, .audit-history-decisions .audit-analysis-empty { grid-column: 1 / -1; max-width: none; }
+  .audit-history-decisions tbody th, .audit-history-decisions td { border-bottom: 0; min-width: 0; padding: 8px; }
+  .audit-history-decisions td[data-caption]::before { content: attr(data-caption); display: block; margin-bottom: 4px; color: var(--muted); font-size: 11px; }
+  .audit-history-evidence[open] { min-width: 0; }
+  .audit-history-decisions .audit-history-no-review { display: none; }
+}
 .degradation-status { display: inline-block; padding: 5px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: .04em; }
 .degradation-status.good { color: #78f0d0; background: #2d8c7730; }
 .degradation-status.warn { color: #ffd47c; background: #8f681f36; }

@@ -113,7 +113,7 @@ class HistoryScreenTests(unittest.TestCase):
 
     def test_the_degradation_table_announces_that_it_accumulates(self) -> None:
         self.assertIn("renderAccumulatedNote", self.analysis)
-        self.assertIn("acumulado ${escapeHtml(atHistoryLot", self.analysis)
+        self.assertIn("Tester acumulado ${escapeHtml(atHistoryLot", self.analysis)
         self.assertIn("todas las auditorías archivadas", self.page)
         # El desglose por estrategia sigue siendo el de la auditoría actual.
         self.assertIn("Análisis por estrategia", self.page)

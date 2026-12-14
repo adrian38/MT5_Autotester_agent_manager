@@ -294,6 +294,36 @@ def compare(
     return {**base, "verdict": _verdict_for(deviations)}
 
 
+def historical_decision(row: dict[str, Any]) -> str:
+    """Conclusión de Análisis a partir de las señales de su propia fila."""
+    verdict = row.get("verdict")
+    if verdict == "degraded":
+        return "degraded"
+    valley = row.get("tester_valley") or {}
+    if valley.get("exceeded"):
+        return "record_drawdown"
+    comparable = valley.get("comparable")
+    if comparable:
+        count = comparable["count"]
+        # Es una frecuencia descriptiva de tramos solapados. El 5 % identifica
+        # episodios poco frecuentes y no sustituye al contraste de degradación.
+        rare_loss = valley["net"] < 0 and comparable["net_at_least_as_low"] / count <= 0.05
+        rare_drawdown = valley["depth"] > 0 and comparable["depth_at_least_as_high"] / count <= 0.05
+        if rare_loss and rare_drawdown:
+            return "unusual_loss_and_drawdown"
+        if rare_drawdown:
+            return "unusual_drawdown"
+        if rare_loss:
+            return "unusual_loss"
+    if (row.get("rate") or {}).get("flagged"):
+        return "slow"
+    if verdict == "warning" or (row.get("recent") or {}).get("verdict") == "warning":
+        return "watch_profit"
+    if verdict in {"normal", "better"} and comparable:
+        return "within_history"
+    return "insufficient"
+
+
 def split_candidate_id(candidate_id: str) -> tuple[str, int] | None:
     """`AXI/STANDARD:3813` -> (`AXI/STANDARD`, 3813); `None` si no es del pool.
 

@@ -113,18 +113,21 @@
       <p id="unlinked-tester-note" class="audit-analysis-note-text"></p>
     </section>
     <section class="panel-card audit-analysis-section">
-      <div class="panel-title"><div><p class="eyebrow">CONTRA EL HISTÓRICO</p><h2>¿La estrategia sigue haciendo lo de siempre?</h2><p class="subtitle">Compara los cierres del <strong>Strategy Tester de las auditorías acumuladas</strong> con el backtest histórico. Las operaciones de periodos solapados se cuentan una vez y las estrategias heredadas conservan su serie. Para comparar la media por operación se usa el mismo lote base del histórico, <strong><span id="history-reference-lot">0,01</span> lotes</strong>, con independencia de la simulación de lotes.</p></div><span id="degradation-count" class="badge idle">—</span></div>
+      <div class="panel-title audit-history-heading"><div><p class="eyebrow">CONTRA EL HISTÓRICO</p><h2>¿La estrategia sigue haciendo lo de siempre?</h2><p class="subtitle">Compara el beneficio, la mayor caída y la actividad del tester auditado con el backtest de cada estrategia.</p></div><span id="degradation-count" class="badge idle">—</span></div>
       <div id="degradation-warning" class="audit-analysis-note" hidden></div>
       <p id="degradation-accumulated" class="audit-analysis-note-text"></p>
       <div class="audit-analysis-table-wrap">
-        <table class="audit-analysis-table">
-          <thead><tr><th>Estrategia</th><th>Operaciones</th><th>PnL medio al lote histórico</th><th>Desvío</th><th>Histórico</th><th>Valle del tester y valles del backtest</th><th>Media y ritmo</th><th>Validada</th></tr></thead>
-          <tbody id="degradation-body"><tr><td colspan="8" class="audit-analysis-empty">Cargando el histórico de cada estrategia…</td></tr></tbody>
+        <table class="audit-analysis-table audit-history-decisions">
+          <thead><tr><th>Estrategia</th><th>Conclusión y siguiente paso</th><th>Neto del tester</th><th>Peor caída del tester</th><th>Operaciones</th><th>Evidencia</th><th>Validada</th></tr></thead>
+          <tbody id="degradation-body"><tr><td colspan="7" class="audit-analysis-empty">Cargando el histórico de cada estrategia…</td></tr></tbody>
         </table>
       </div>
-      <p class="audit-analysis-note-text">El valle del tester mide la mayor caída desde un máximo en los cierres auditados. Los valles y el neto se calculan al lote inicial del portafolio. Superar el peor valle histórico cuenta como señal para revisar la estrategia, incluso cuando la media por operación sigue dentro de lo habitual. Marca <strong>Validada</strong> para retirar un aviso de media o ritmo de <em>Portafolios activos</em> y del resumen del mes hasta que empeore.</p>
-      <p class="audit-analysis-note-text">El desvío son errores estándar sobre la media histórica por operación, con la dispersión despejada del SQN. Una estrategia muy ruidosa puede caer mucho en porcentaje y seguir dentro de lo normal; una muy estable avisa con mucho menos. Por debajo de <span id="minimum-trades">8</span> operaciones no hay base para cambiar la estrategia: se enseña lo observado, pero la conclusión es esperar más datos.</p>
-      <p class="audit-analysis-note-text"><strong>Cruzar −2 σ abre el expediente, no lo cierra.</strong> Ese contraste supone operaciones normales, independientes y una sola mirada, y aquí no se cumple ninguna de las tres: el backtest tiene cola izquierda y rachas, se comparan todas las estrategias del portafolio a la vez, y la serie se vuelve a mirar en cada auditoría. Para decir <strong>DEGRADA</strong> el desvío tiene que ser además <strong>raro entre los tramos consecutivos del propio backtest</strong> —misma longitud que lo observado, en su orden original— y superar una frontera que aguanta mirar cada semana, con el nivel repartido entre las estrategias comparadas. Lo que cruza y no lo supera se queda en <strong>AVISO FUERTE</strong>, con sus números en la fila: es para vigilar y confirmar en la auditoría siguiente, no para retirarla hoy.</p>
+      <details class="audit-analysis-note-text audit-history-method">
+        <summary>Cómo se llega a la conclusión</summary>
+        <p>La caída mide cuánto bajó el saldo de operaciones cerradas desde su máximo. Tanto la caída como el neto se miden al lote inicial del portafolio. Cada tramo de referencia tiene el mismo número de operaciones que el tester auditado. El neto habitual es el valor central de esos tramos.</p>
+        <p>Una pérdida o caída es poco habitual si aparece en el 5 % o menos de los tramos comparables, con al menos <span id="minimum-trades">8</span> operaciones auditadas y 30 tramos históricos. Los tramos pueden solaparse y su proporción describe lo que pasó en el backtest. Una caída sin precedente supera el peor valor de todo el histórico disponible. La evidencia de deterioro exige el contraste del beneficio por operación.</p>
+        <p>Validar retira los avisos de beneficio medio o actividad de <em>Portafolios activos</em> y del resumen del mes hasta que empeoren.</p>
+      </details>
     </section>
   </main>
 

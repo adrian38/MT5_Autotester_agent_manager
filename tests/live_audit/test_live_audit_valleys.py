@@ -8,6 +8,14 @@ from mt5_manager.live_audit import live_audit_valleys
 
 
 class PortfolioValleyTests(unittest.TestCase):
+    def test_equal_trade_windows_keep_order_and_count_net_and_drawdown_separately(self):
+        windows = live_audit_valleys._comparable_windows([3, -4] * 20, 9, -6, 8)
+        self.assertEqual(windows, {
+            "count": 32, "trades": 9, "median_net": -4.5,
+            "net_at_least_as_low": 16, "depth_at_least_as_high": 16,
+        })
+        self.assertIsNone(live_audit_valleys._comparable_windows([3, -4] * 18, 9, -6, 8))
+
     def test_tester_can_exceed_the_historical_valley_with_positive_net_profit(self):
         trades = [
             {"close_time": f"2026-12-0{day}", "volume": volume, "profit": profit}

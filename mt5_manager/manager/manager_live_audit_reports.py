@@ -51,11 +51,15 @@ def strategy_history(handler, node_id: str, audit_id: str) -> dict[str, Any]:
     valleys = portfolio_valleys(
         PortfolioSource(node), result,
         getattr(handler.server, "live_account_scheduler_settings", {}),
+        include_series=True,
     )
     report = accumulated_degradation(
         handler.server, node, node_id, audit_id, result, valleys=valleys,
     )
-    report["portfolio_valleys"] = valleys
+    report["portfolio_valleys"] = {
+        identity: {key: value for key, value in valley.items() if key != "series"}
+        for identity, valley in valleys.items()
+    }
     return report
 
 
@@ -194,6 +198,19 @@ def _merge_recent(rows: list[dict[str, Any]], recent: list[dict[str, Any]]) -> N
             row["decided"] = "recent"
 
 
+def _include_untraded(result: dict[str, Any], grouped: dict[str, list]) -> dict[str, list]:
+    """Conserva las estrategias auditadas que no cerraron operaciones."""
+    summaries = (result.get("comparison_detail") or {}).get("strategy_summary") or []
+    return {**{str(row["strategy"]): [] for row in summaries if row.get("strategy")}, **grouped}
+
+
+def _add_tester_decisions(strategies: list[dict], grouped: dict, valleys: dict) -> None:
+    for row in strategies:
+        identity = composite(row["strategy"], row["strategy_set"])
+        row["tester_valley"] = tester_valley(grouped[row["strategy"]], valleys.get(identity, {}))
+        row["decision"] = live_audit_degradation.historical_decision(row)
+
+
 def degradation_report(
     source: Any, result: dict[str, Any],
     grouped: dict[str, list[dict[str, Any]]] | None = None, days: float | None = None,
@@ -220,6 +237,8 @@ def degradation_report(
         )
     if days is None:
         days = _period_days(result)
+    if valleys is not None:
+        grouped = _include_untraded(result, grouped)
     labels = _labels(result, grouped)
     market_experts = {
         str(row["strategy"]): str(row["market_expert"])
@@ -240,11 +259,7 @@ def degradation_report(
         recent, histories, labels, RECENT_DAYS, backtest_of, rate=False,
     ))
     if valleys is not None:
-        for row in strategies:
-            identity = composite(row["strategy"], row["strategy_set"])
-            row["tester_valley"] = tester_valley(
-                grouped[row["strategy"]], valleys.get(identity, {}),
-            )
+        _add_tester_decisions(strategies, grouped, valleys)
     strategies.sort(key=lambda row: (row["symbol"], row["strategy_set"], row["strategy"]))
     return {
         "strategies": strategies, "period_days": days,
@@ -258,14 +273,18 @@ def _labels(
     result: dict[str, Any], grouped: dict[str, list[dict[str, Any]]],
 ) -> dict[str, tuple[str, str]]:
     """Fichero y simbolo de cada estrategia, que no dependen de la ventana."""
-    sets = {
-        str(row.get("strategy") or ""): str(row.get("strategy_set") or "")
+    summaries = {
+        str(row.get("strategy") or ""): row
         for row in (result.get("comparison_detail") or {}).get("strategy_summary") or []
     }
-    return {
-        strategy: (sets.get(strategy, ""), str((trades[0] or {}).get("symbol") or ""))
-        for strategy, trades in grouped.items()
-    }
+    labels = {}
+    for strategy, trades in grouped.items():
+        summary = summaries.get(strategy, {})
+        trade_symbol = trades[0].get("symbol") if trades else ""
+        labels[strategy] = (
+            str(summary.get("strategy_set") or ""), str(trade_symbol or summary.get("symbol") or ""),
+        )
+    return labels
 
 
 def _measured(

@@ -359,8 +359,10 @@ class LiveAuditConfigurationScreenTests(unittest.TestCase):
             self.assertIn(verdict, self.analysis_script, verdict)
         # Cada operacion del tester se presenta al lote historico de 0,01 para
         # que la tabla conteste tambien en que escala esta comparando.
-        self.assertIn("mismo lote base del histórico", self.analysis_page_text)
-        self.assertIn("PnL medio al lote histórico", self.analysis_page_text)
+        self.assertIn("lote inicial del portafolio", self.analysis_page_text)
+        self.assertIn("PnL medio al lote histórico", self.analysis_script)
+        self.assertIn("Conclusión y siguiente paso", self.analysis_page_text)
+        self.assertIn("Ver evidencia", self.analysis_script)
         self.assertIn("No cambiar aún", self.analysis_script)
         self.assertIn("SIN CONCLUSIÓN", self.analysis_script)
         self.assertIn("/strategy-history", self.analysis_script)

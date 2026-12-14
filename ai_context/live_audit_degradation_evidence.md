@@ -205,11 +205,15 @@ exigido). Hasta ahora eso era un texto gris en Análisis.
   ocho operaciones—, así que el listón de una estrategia depende de cuántas
   **otras** tengan datos. Es raro aunque no sea grave; fijarlo al número de
   miembros del portafolio sería más estable.
-- **Análisis mide también el valle del tester auditado.** Reutiliza sus
-  operaciones cerradas acumuladas y compara su máxima caída pico-fondo con
-  los valles del histórico del portafolio, ambos al lote inicial. El rebose
-  cuenta como «a revisar» en esa tabla. El contraste de la media conserva su
-  propia evidencia y sigue siendo el que determina `DEGRADA` y el push.
+- **Análisis da una conclusión por estrategia.** Compara el neto y el
+  drawdown del tester auditado con tramos de igual número de operaciones
+  consecutivas del histórico del portafolio, todo al lote inicial. Muestra
+  cuántos tramos fueron igual o peor, el neto central de esos tramos y si la
+  curva recuperó el pico de su mayor caída. El 5 % es un criterio descriptivo
+  de vigilancia desde ocho operaciones y treinta tramos solapados. Romper
+  el récord del histórico es un hecho distinto, que merece verificar la
+  ejecución aunque la muestra sea pequeña. La evidencia de deterioro de
+  la media conserva el criterio de `DEGRADA` y el push.
 - **La prueba de ventanas usa el backtest IS**, que es de donde sale el
   `metrics_json` contra el que se contrasta. Los informes de robustez y de
   Final Tick no se mezclan: serían otra medición y otra media.

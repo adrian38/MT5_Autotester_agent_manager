@@ -7,7 +7,7 @@ import unittest
 
 from mt5_manager.live_audit.live_audit_degradation import (
     MINIMUM_TRADES, REFERENCE_LOT, StrategyHistory, compare, expected_trades,
-    history_from_metrics, observed_per_lot, read_histories, split_candidate_id,
+    historical_decision, history_from_metrics, observed_per_lot, read_histories, split_candidate_id,
 )
 
 
@@ -251,6 +251,30 @@ class DegradationReportTests(unittest.TestCase):
         valley = report["strategies"][0]["tester_valley"]
         self.assertEqual((valley["depth"], valley["net"]), (40, 5))
         self.assertTrue(valley["exceeded"])
+        self.assertEqual(report["strategies"][0]["decision"], "record_drawdown")
+
+    def test_keeps_audited_strategy_with_no_tester_closes_in_the_table(self):
+        from mt5_manager.manager.manager_live_audit_reports import degradation_report
+
+        report = degradation_report(FakeSource({}), self.result([]), valleys={})
+        row, = report["strategies"]
+        self.assertEqual(row["strategy"], "AXI/STANDARD:3813")
+        self.assertEqual(row["trades"], 0)
+        self.assertEqual(row["decision"], "insufficient")
+
+    def test_decision_distinguishes_rare_loss_and_drawdown_from_confirmed_degradation(self):
+        valley = {
+            "depth": 72.21, "net": -58.52, "exceeded": False,
+            "comparable": {"count": 546, "depth_at_least_as_high": 24, "net_at_least_as_low": 24},
+        }
+        row = {"verdict": "normal", "tester_valley": valley}
+        self.assertEqual(historical_decision(row), "unusual_loss_and_drawdown")
+        self.assertEqual(historical_decision(
+            {**row, "verdict": "degraded"},
+        ), "degraded")
+        self.assertEqual(historical_decision(
+            {**row, "tester_valley": {**valley, "net": 12}},
+        ), "unusual_drawdown")
 
     def result(self, rows: list[dict]) -> dict:
         return {

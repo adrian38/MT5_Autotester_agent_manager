@@ -1421,7 +1421,7 @@ function degradationReviewNote(row) {
 function degradationReviewCell(row) {
   const marked = Boolean(row.review && row.review.at);
   if (!row.review_level && !row.review_slow && !marked) {
-    return '<td class="audit-analysis-review"><small>—</small></td>';
+    return '<td class="audit-analysis-review audit-history-no-review"><small>—</small></td>';
   }
   return `<td class="audit-analysis-review"><label><input type="checkbox"
     data-degradation-review="${escapeHtml(row.strategy)}"${
@@ -1461,70 +1461,120 @@ async function toggleDegradationReview(row, checked) {
 }
 
 function testerValleyCell(valley, currency) {
-  if (valley?.depth == null) return '<td><small>Valle del tester sin datos comparables</small></td>';
+  const cell = '<td class="audit-analysis-valleys" data-caption="Peor caída del tester">';
+  if (valley?.depth == null) return `${cell}<small>Sin caída medible</small></td>`;
   const depths = valley.historical_depths;
   const history = depths == null ? 'Valles históricos no disponibles'
-    : depths.length ? `Backtest ${depths.map(depth => money(-depth, currency)).join(' · ')}`
-      : 'Backtest sin valles';
-  const amount = escapeHtml(money(valley.depth ? -valley.depth : 0, currency));
-  const alert = valley.exceeded
-    ? ' <span class="degradation-status bad">SUPERA EL PEOR VALLE HISTÓRICO</span>' : '';
-  const trough = valley.trough_at ? ` · fondo ${dateLabel(valley.trough_at)}` : '';
-  const net = `Neto ${money(valley.net, currency)} · lote inicial ${number(valley.lot, 8)}`;
-  return `<td class="audit-analysis-valleys"><strong>${amount}</strong>${alert}`
-    + `<small>${escapeHtml(net + trough)}</small><small>${escapeHtml(history)}</small></td>`;
+    : `Peor caída del histórico: ${money(depths[0] ?? 0, currency)}`;
+  const comparable = valley.comparable;
+  const frequency = comparable && valley.depth > 0
+    ? `<small>${number(comparable.depth_at_least_as_high, 0)} de ${number(comparable.count, 0)} tramos cayeron tanto o más.</small>` : '';
+  const dates = valley.started_at && valley.depth > 0
+    ? `<small>${escapeHtml(spanLabel(valley.started_at, valley.trough_at))} hasta el fondo.</small>` : '';
+  const recovery = valley.trough_at && valley.depth > 0
+    ? `<small>${valley.recovered_at ? `Recuperó el máximo el ${escapeHtml(dateLabel(valley.recovered_at))}`
+      : 'Seguía por debajo de ese máximo al cierre del periodo auditado.'}</small>` : '';
+  return `${cell}<strong>${escapeHtml(money(valley.depth, currency))}</strong>`
+    + `<small>${escapeHtml(history)}</small>${frequency}${dates}${recovery}</td>`;
+}
+
+function testerNetCell(valley, currency) {
+  const cell = '<td class="audit-analysis-valleys" data-caption="Neto del tester">';
+  if (valley?.net == null) return `${cell}<small>Sin neto comparable</small></td>`;
+  const comparable = valley.comparable;
+  const reference = comparable
+    ? `<small>Neto habitual: ${escapeHtml(money(comparable.median_net, currency))}</small>`
+      + `<small>${number(comparable.net_at_least_as_low, 0)} de ${number(comparable.count, 0)} tramos rindieron igual o peor.</small>`
+    : '<small>Sin suficientes tramos de referencia.</small>';
+  return `${cell}<strong>${escapeHtml(money(valley.net, currency))}</strong>`
+    + `<small>A ${number(valley.lot, 8)} ${valley.lot === 1 ? 'lote' : 'lotes'}</small>${reference}</td>`;
+}
+
+const HISTORICAL_DECISIONS = {
+  degraded: ['EVIDENCIA DE DETERIORO', 'bad', 'Reevalúa su continuidad. El beneficio por operación ha empeorado con evidencia suficiente.'],
+  record_drawdown: ['CAÍDA SIN PRECEDENTE', 'bad', 'Repite el test del tramo y comprueba su configuración. Si se confirma la caída, reevalúa la estrategia.'],
+  unusual_loss_and_drawdown: ['PÉRDIDA Y CAÍDA POCO HABITUALES', 'warn', 'Revisa el tramo con pérdidas y comprueba en la próxima auditoría si persisten.'],
+  unusual_drawdown: ['CAÍDA POCO HABITUAL', 'warn', 'Vigila si recupera su máximo y si la caída se repite en la próxima auditoría.'],
+  unusual_loss: ['PÉRDIDA POCO HABITUAL', 'warn', 'Repite la comparación en la próxima auditoría para ver si el mal resultado persiste.'],
+  slow: ['OPERA MENOS DE LO HABITUAL', 'warn', 'Comprueba que el tester cubre todo el periodo y que el horario y los datos sean correctos.'],
+  watch_profit: ['BENEFICIO POR OPERACIÓN BAJO', 'warn', 'Sigue su evolución en la próxima auditoría para ver si el deterioro persiste.'],
+  insufficient: ['FALTAN DATOS PARA DECIDIR', 'info', ''],
+  within_history: ['SIN DETERIORO DETECTADO', 'good', 'Continúa el seguimiento habitual.'],
+};
+
+function historicalDecision(row) {
+  return HISTORICAL_DECISIONS[row.decision] || HISTORICAL_DECISIONS.insufficient;
+}
+
+function missingEvidenceAction(row) {
+  if (!row.trades || row.verdict === 'insufficient') return 'Espera más operaciones del tester.';
+  if (!row.history || row.tester_valley?.historical_depths == null) {
+    return 'Comprueba que esté disponible el backtest histórico.';
+  }
+  if (!row.tester_valley?.comparable) {
+    return 'Hace falta un histórico más largo o una muestra con cierres y lotes comparables.';
+  }
+  return 'Comprueba que el histórico incluya los datos necesarios para comparar el rendimiento.';
+}
+
+function historicalDecisionCell(row) {
+  const [label, tone, action] = historicalDecision(row);
+  return `<td class="audit-history-decision"><span class="degradation-status ${tone}">${label}</span>`
+    + `<div>${escapeHtml(action || missingEvidenceAction(row))}</div></td>`;
 }
 
 function degradationRow(row, currency) {
   const crossed = row.verdict === 'warning' && row.evidence?.crossed;
   const tone = verdictTone[row.verdict] || '';
   const label = crossed ? 'AVISO FUERTE' : (verdictLabels[row.verdict] || row.verdict);
+  const evidence = row.decided === 'recent' ? row.recent : row;
   const help = (crossed ? verdictHelp.crossed : (verdictHelp[row.verdict] || ''))
-    + (row.decided === 'recent' ? ' Lo decide la ventana de los últimos seis meses: la serie entera lo diluye.' : '');
+    + (row.decided === 'recent' ? ' El deterioro se detectó en los últimos seis meses.'
+      : row.recent?.verdict === 'warning' ? ' Los últimos seis meses muestran una señal de rendimiento bajo.' : '');
   const name = row.strategy_set && row.strategy_set !== row.strategy
     ? `${row.strategy_set} · ${row.strategy}` : row.strategy;
   return `<tr>
-    <th><strong>${escapeHtml(row.symbol || '—')}</strong><small>${escapeHtml(name)}</small></th>
-    <td>${tradesCell(row)}</td>
-    <td><strong>acumulado ${escapeHtml(atHistoryLot(row.observed_at_reference_lot, currency))}</strong><small>histórico ${escapeHtml(atHistoryLot(row.history_at_reference_lot, currency))}</small><small>por operación a ${escapeHtml(number(row.reference_lot, 8))} lotes</small></td>
-    <td>${deviationCell(row)}</td>
-    <td>${historyCell(row, currency)}</td>
+    <th scope="row"><strong>${escapeHtml(row.symbol || '—')}</strong><small>${escapeHtml(name)}</small></th>
+    ${historicalDecisionCell(row)}
+    ${testerNetCell(row.tester_valley, currency)}
     ${testerValleyCell(row.tester_valley, currency)}
-    <td><span class="degradation-status ${tone}">${escapeHtml(label)}</span><small>${escapeHtml(help)}</small>${evidenceNote(row)}${rateNote(row)}</td>
+    <td data-caption="Operaciones">${tradesCell(row)}</td>
+    <td><details class="audit-history-evidence"><summary>Ver evidencia</summary>
+      <small>PnL medio al lote histórico de ${number(row.reference_lot, 8)} lotes</small>
+      <small>Tester acumulado ${escapeHtml(atHistoryLot(row.observed_at_reference_lot, currency))} · histórico ${escapeHtml(atHistoryLot(row.history_at_reference_lot, currency))} por operación</small>
+      ${deviationCell(row)}
+      ${historyCell(row, currency)}
+      <span class="degradation-status ${tone}">${escapeHtml(label)}</span><small>${escapeHtml(help)}</small>${evidenceNote(evidence)}${rateNote(row)}
+    </details></td>
     ${degradationReviewCell(row)}
   </tr>`;
 }
 
 function renderDegradation(report) {
   degradationReport = report;
-  const rows = report.strategies || [];
+  const priority = Object.keys(HISTORICAL_DECISIONS);
+  const rank = row => priority.indexOf(Object.hasOwn(HISTORICAL_DECISIONS, row.decision) ? row.decision : 'insufficient');
+  const rows = [...(report.strategies || [])].sort((a, b) => rank(a) - rank(b));
   const currency = chartContext.currency;
-  document.querySelector('#history-reference-lot').textContent = number(report.reference_lot, 8);
   document.querySelector('#minimum-trades').textContent = number(report.minimum_trades, 0);
   renderAccumulatedNote(report.accumulated);
   document.querySelector('#degradation-body').innerHTML = rows.length
     ? rows.map(row => degradationRow(row, currency)).join('')
-    : '<tr><td colspan="8" class="audit-analysis-empty">No hay estrategias que comparar en este resultado.</td></tr>';
-  const needsReview = row => ['degraded', 'warning'].includes(row.verdict)
-    || row.rate?.flagged || row.tester_valley?.exceeded;
-  const flagged = rows.filter(needsReview).length;
-  const undecided = rows.filter(row => !needsReview(row) && (
-    row.tester_valley?.depth == null || row.tester_valley?.historical_depths == null
-    || ['insufficient', 'no_trades', 'no_history', 'no_dispersion'].includes(row.verdict)
-  )).length;
+    : '<tr><td colspan="7" class="audit-analysis-empty">No hay estrategias que comparar en este resultado.</td></tr>';
+  renderHistoricalCounts(rows);
+}
+
+function renderHistoricalCounts(rows) {
+  const counts = {bad: 0, warn: 0, info: 0, good: 0};
+  rows.forEach(row => counts[historicalDecision(row)[1]]++);
   const badge = document.querySelector('#degradation-count');
-  const keep = rows.length - flagged - undecided;
-  // Validar no cambia el veredicto, así que no se descuenta de «a revisar»:
-  // esta tabla enseña lo que hay. Se dice aparte cuántas ya se miraron, que es
-  // lo que la portada y el resumen del mes dejan de contar.
-  const validated = rows.filter(row => row.reviewed).length;
   badge.textContent = [
-    flagged ? `${flagged} A REVISAR` : '',
-    undecided ? `${undecided} SIN CONCLUSIÓN` : '',
-    keep ? `${keep} SIN AVISOS` : '',
-    validated ? `${validated} VALIDADA${validated === 1 ? '' : 'S'}` : '',
+    counts.bad ? `${counts.bad} PRIORITARIAS` : '',
+    counts.warn ? `${counts.warn} EN VIGILANCIA` : '',
+    counts.info ? `${counts.info} SIN CONCLUSIÓN` : '',
+    counts.good ? `${counts.good} EN SEGUIMIENTO HABITUAL` : '',
   ].filter(Boolean).join(' · ') || 'SIN DATOS';
-  badge.className = `badge ${flagged ? 'pending' : 'idle'}`;
+  badge.className = `badge ${counts.bad ? 'failed' : counts.warn ? 'pending' : 'idle'}`;
 }
 
 // De dónde sale la muestra acumulada. Sin decirlo, una fila con 40
@@ -1551,7 +1601,7 @@ function renderAccumulatedNote(accumulated) {
 
 function degradationUnavailable(message) {
   document.querySelector('#degradation-body').innerHTML =
-    '<tr><td colspan="8" class="audit-analysis-empty">No se pudo leer el histórico de las estrategias.</td></tr>';
+    '<tr><td colspan="7" class="audit-analysis-empty">No se pudo leer el histórico de las estrategias.</td></tr>';
   const warning = document.querySelector('#degradation-warning');
   warning.hidden = false;
   warning.textContent = `La memoria del agente no contestó: ${message}`;
