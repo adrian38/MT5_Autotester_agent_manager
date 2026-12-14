@@ -13,7 +13,27 @@
 // Sin esto el worker nuevo espera a que se cierren todas las pestañas: un
 // arreglo del aviso no llegaría hasta el siguiente reinicio del navegador.
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+self.addEventListener('activate', event => event.waitUntil(Promise.all([
+  self.clients.claim(),
+  clearSharedBadge(),
+])));
+
+// El worker **no pone** el número del icono. Desde un service worker la API no
+// marca una app sino todas las instaladas dentro de su ámbito, y con `/` ahí
+// cae también el panel de pádel (`/padel/`, mismo dominio): salía con los
+// avisos del manager y nadie se los quitaba, porque la página sólo corrige el
+// icono de su propia app. El número lo lleva la página (`syncAppBadge` en
+// `live_audit_schedule.js`). Aquí sólo se borra, una vez por versión del
+// worker, el que dejaron puesto las anteriores.
+function clearSharedBadge() {
+  try {
+    const operation = self.navigator.clearAppBadge?.();
+    return operation && typeof operation.catch === 'function'
+      ? operation.catch(() => {}) : Promise.resolve();
+  } catch (_error) {
+    return Promise.resolve();
+  }
+}
 
 const FALLBACK = {
   title: 'Aviso del manager',
@@ -38,34 +58,20 @@ function payloadOf(data) {
 
 self.addEventListener('push', event => {
   const payload = payloadOf(event.data);
-  event.waitUntil(Promise.all([
+  event.waitUntil(
     self.registration.showNotification(payload.title || FALLBACK.title, {
-        body: payload.body || '',
-        // El mismo `tag` que usa la pestaña abierta: si ésta ya enseñó el aviso
-        // con la API `Notification`, el push lo reemplaza en vez de duplicarlo.
-        tag: payload.tag || FALLBACK.tag,
-        icon: '/icon-192.png',
-        badge: '/icon-192.png',
-        data: {link: payload.link || FALLBACK.link},
-        // Un fallo o un bloqueo no se puede perder por no estar mirando.
-        requireInteraction: payload.level === 'error' || payload.level === 'warning',
-      }),
-    syncAppBadge(payload.unread),
-  ]));
+      body: payload.body || '',
+      // El mismo `tag` que usa la pestaña abierta: si ésta ya enseñó el aviso
+      // con la API `Notification`, el push lo reemplaza en vez de duplicarlo.
+      tag: payload.tag || FALLBACK.tag,
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      data: {link: payload.link || FALLBACK.link},
+      // Un fallo o un bloqueo no se puede perder por no estar mirando.
+      requireInteraction: payload.level === 'error' || payload.level === 'warning',
+    }),
+  );
 });
-
-function syncAppBadge(unread) {
-  try {
-    const count = Math.max(0, Number(unread || 0));
-    const operation = count > 0
-      ? self.navigator.setAppBadge?.(count)
-      : self.navigator.clearAppBadge?.();
-    return operation && typeof operation.catch === 'function'
-      ? operation.catch(() => {}) : Promise.resolve();
-  } catch (_error) {
-    return Promise.resolve();
-  }
-}
 
 async function openManager(link) {
   const target = new URL(link || '/', self.location.origin).href;

@@ -79,10 +79,18 @@ class WebPushScreenTests(unittest.TestCase):
         # cambiaron seria peor que no tener worker.
         self.assertNotIn("caches.open", self.worker)
 
-    def test_a_push_updates_the_installed_app_badge_while_it_is_closed(self) -> None:
-        self.assertIn("syncAppBadge(payload.unread)", self.worker)
-        self.assertIn("self.navigator.setAppBadge?.(count)", self.worker)
+    def test_the_worker_never_puts_its_count_on_the_other_apps_of_the_domain(self) -> None:
+        """Desde un worker con ambito `/`, el numero sale en todas las apps.
+
+        El panel de padel vive en `/padel/` del mismo dominio y ensenaba los
+        avisos del manager. El numero lo pone la pagina, que solo marca la suya.
+        """
+        self.assertNotIn("setAppBadge", self.worker)
+        # El que dejaron las versiones anteriores se quita al activarse.
+        activate = self.worker.split("addEventListener('activate'", 1)[1]
+        self.assertIn("clearSharedBadge()", activate.split("])));", 1)[0])
         self.assertIn("self.navigator.clearAppBadge?.()", self.worker)
+        self.assertIn("navigator.setAppBadge?.(unread)", self.bell)
 
     def test_the_client_subscribes_against_the_key_of_this_manager(self) -> None:
         self.assertIn("navigator.serviceWorker.register", self.client)

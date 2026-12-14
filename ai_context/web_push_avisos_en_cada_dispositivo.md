@@ -47,12 +47,22 @@ y no un parche al aviso de la pestaña.
 
 ## Decisiones que no se deducen del código
 
-- **El icono instalado cuenta lo mismo que la campana.** La página aplica
-  `setAppBadge` al cargar, sondear, marcar como leído o vaciar. Cuando está
-  cerrada, cada Web Push lleva el total no leído que había justo después de
-  guardar el aviso y el service worker actualiza el badge. Las dos llamadas son
-  opcionales y silenciosas porque la API no existe o no está habilitada en
-  todos los navegadores; eso nunca debe impedir ni el diario ni el aviso.
+- **El icono instalado cuenta lo mismo que la campana, y lo pone sólo la
+  página.** Aplica `setAppBadge` al cargar, sondear, marcar como leído o
+  vaciar. La llamada es opcional y silenciosa porque la API no existe o no está
+  habilitada en todos los navegadores; eso nunca debe impedir ni el diario ni
+  el aviso.
+- **El service worker no pone el número (2026-12-14).** Lo hacía con cada push
+  para que contara también con la app cerrada. Pero desde un worker la API
+  marca **todas** las apps instaladas dentro de su ámbito, y el de éste es `/`:
+  el panel de pádel (`/padel/`, mismo dominio por el `Caddyfile`) salía en la
+  barra de tareas con los avisos del manager, y se quedaban ahí porque la
+  página del manager sólo corrige su propio icono. No hay forma de limitarlo
+  desde el worker mientras el manager viva en `/`. A cambio, con el manager
+  cerrado su número no cambia hasta abrirlo; el aviso sí sale igual. El push
+  sigue llevando `unread`, que hoy no usa nadie. Al activarse una versión nueva
+  del worker se borra el número una vez, para quitar el que dejaron las
+  anteriores; el del manager lo repone el siguiente sondeo.
 
 - **El aviso viaja cifrado dentro del push, no se va a buscar después.** La
   alternativa era un push vacío y que el service worker pidiera el aviso al
