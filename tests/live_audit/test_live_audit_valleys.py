@@ -8,6 +8,30 @@ from mt5_manager.live_audit import live_audit_valleys
 
 
 class PortfolioValleyTests(unittest.TestCase):
+    def test_tester_can_exceed_the_historical_valley_with_positive_net_profit(self):
+        trades = [
+            {"close_time": f"2026-12-0{day}", "volume": volume, "profit": profit}
+            for day, volume, profit in [(3, 5, 95), (1, 5, 30), (2, 4, -85.104)]
+        ]
+        reference = {"lot": 5, "depths": [63.50, 52.75, 50.15]}
+        result = live_audit_valleys.tester_valley(trades, reference)
+        self.assertEqual((result["depth"], result["net"]), (106.38, 18.62))
+        self.assertTrue(result["exceeded"])
+        self.assertFalse(live_audit_valleys.tester_valley(
+            trades, {**reference, "depths": [106.38]},
+        )["exceeded"])
+
+    def test_tester_valley_marks_missing_inputs_without_inventing_a_comparison(self):
+        trade = {"close_time": "2026-12-01", "volume": 5, "profit": -100}
+        result = live_audit_valleys.tester_valley([trade], {"lot": 5, "depths": None})
+        self.assertEqual(result["depth"], 100)
+        self.assertFalse(result["exceeded"])
+        result = live_audit_valleys.tester_valley(
+            [{**trade, "volume": 0}], {"lot": 5, "depths": [63.50]},
+        )
+        self.assertIsNone(result["depth"])
+        self.assertFalse(result["exceeded"])
+
     def test_scales_each_closed_trade_to_the_saved_lot_of_the_audited_variant(self):
         matching = {
             "candidate_id": "AXI/STANDARD:10751", "set_name": "nasdaq.set",

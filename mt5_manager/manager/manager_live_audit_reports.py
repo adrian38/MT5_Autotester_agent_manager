@@ -17,12 +17,13 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from ..live_audit import live_audit_analysis
+from ..live_audit.live_audit_archive import composite
 from ..live_audit import live_audit_degradation
 from ..live_audit import live_audit_degradation_evidence
 from ..live_audit import live_audit_degradation_reviews
 from ..live_audit import live_audit_executions
 from ..live_audit import live_audit_history, live_audit_lineage
-from ..live_audit.live_audit_valleys import portfolio_valleys
+from ..live_audit.live_audit_valleys import portfolio_valleys, tester_valley
 from . import manager_http
 from ..live_audit.live_audit_schedule import parse_timestamp
 from ..portfolio.portfolio_service import PortfolioSource
@@ -47,17 +48,20 @@ def strategy_history(handler, node_id: str, audit_id: str) -> dict[str, Any]:
     result = (state or {}).get("last_result")
     if not isinstance(result, dict):
         return {"strategies": [], "reference_lot": live_audit_degradation.REFERENCE_LOT}
-    report = accumulated_degradation(handler.server, node, node_id, audit_id, result)
-    report["portfolio_valleys"] = portfolio_valleys(
+    valleys = portfolio_valleys(
         PortfolioSource(node), result,
         getattr(handler.server, "live_account_scheduler_settings", {}),
     )
+    report = accumulated_degradation(
+        handler.server, node, node_id, audit_id, result, valleys=valleys,
+    )
+    report["portfolio_valleys"] = valleys
     return report
 
 
 def accumulated_degradation(
     server: Any, node: dict[str, Any], node_id: str, audit_key: str,
-    result: dict[str, Any],
+    result: dict[str, Any], *, valleys: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """El informe «contra el histórico» de toda la serie, no solo del periodo.
 
@@ -77,7 +81,7 @@ def accumulated_degradation(
     )
     report = degradation_report(
         PortfolioSource(node), result,
-        grouped=accumulated["trades"], days=accumulated["days"],
+        grouped=accumulated["trades"], days=accumulated["days"], valleys=valleys,
     )
     report["accumulated"] = {
         key: accumulated[key]
@@ -193,6 +197,7 @@ def _merge_recent(rows: list[dict[str, Any]], recent: list[dict[str, Any]]) -> N
 def degradation_report(
     source: Any, result: dict[str, Any],
     grouped: dict[str, list[dict[str, Any]]] | None = None, days: float | None = None,
+    *, valleys: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Compara cada estrategia con su historico en la memoria del agente.
 
@@ -234,6 +239,12 @@ def degradation_report(
     _merge_recent(strategies, [] if recent is None else _measured(
         recent, histories, labels, RECENT_DAYS, backtest_of, rate=False,
     ))
+    if valleys is not None:
+        for row in strategies:
+            identity = composite(row["strategy"], row["strategy_set"])
+            row["tester_valley"] = tester_valley(
+                grouped[row["strategy"]], valleys.get(identity, {}),
+            )
     strategies.sort(key=lambda row: (row["symbol"], row["strategy_set"], row["strategy"]))
     return {
         "strategies": strategies, "period_days": days,

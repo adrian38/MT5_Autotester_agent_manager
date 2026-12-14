@@ -1281,8 +1281,8 @@ const verdictHelp = {
   degraded: 'Revisar o sustituir antes de seguir: hay evidencia de deterioro frente a su histórico.',
   warning: 'Mantener en vigilancia; aún no hay base suficiente para cambiarla.',
   crossed: 'Cruza el umbral pero la evidencia aún no basta para retirarla: vigílala y confirma en la próxima auditoría.',
-  normal: 'Mantener: está dentro de lo que esta estrategia siempre ha hecho.',
-  better: 'Mantener: rinde por encima de su comportamiento histórico.',
+  normal: 'La media por operación está dentro de su rango habitual.',
+  better: 'La media por operación supera la de su histórico.',
   insufficient: 'No cambiar aún: pocas operaciones; una sola mala arrastraría la media.',
   no_trades: 'Esperar datos: la estrategia no cerró ninguna operación en el periodo.',
   no_history: 'No decidible: no hay backtest de este candidato en la memoria del agente.',
@@ -1460,6 +1460,21 @@ async function toggleDegradationReview(row, checked) {
   }
 }
 
+function testerValleyCell(valley, currency) {
+  if (valley?.depth == null) return '<td><small>Valle del tester sin datos comparables</small></td>';
+  const depths = valley.historical_depths;
+  const history = depths == null ? 'Valles históricos no disponibles'
+    : depths.length ? `Backtest ${depths.map(depth => money(-depth, currency)).join(' · ')}`
+      : 'Backtest sin valles';
+  const amount = escapeHtml(money(valley.depth ? -valley.depth : 0, currency));
+  const alert = valley.exceeded
+    ? ' <span class="degradation-status bad">SUPERA EL PEOR VALLE HISTÓRICO</span>' : '';
+  const trough = valley.trough_at ? ` · fondo ${dateLabel(valley.trough_at)}` : '';
+  const net = `Neto ${money(valley.net, currency)} · lote inicial ${number(valley.lot, 8)}`;
+  return `<td class="audit-analysis-valleys"><strong>${amount}</strong>${alert}`
+    + `<small>${escapeHtml(net + trough)}</small><small>${escapeHtml(history)}</small></td>`;
+}
+
 function degradationRow(row, currency) {
   const crossed = row.verdict === 'warning' && row.evidence?.crossed;
   const tone = verdictTone[row.verdict] || '';
@@ -1474,6 +1489,7 @@ function degradationRow(row, currency) {
     <td><strong>acumulado ${escapeHtml(atHistoryLot(row.observed_at_reference_lot, currency))}</strong><small>histórico ${escapeHtml(atHistoryLot(row.history_at_reference_lot, currency))}</small><small>por operación a ${escapeHtml(number(row.reference_lot, 8))} lotes</small></td>
     <td>${deviationCell(row)}</td>
     <td>${historyCell(row, currency)}</td>
+    ${testerValleyCell(row.tester_valley, currency)}
     <td><span class="degradation-status ${tone}">${escapeHtml(label)}</span><small>${escapeHtml(help)}</small>${evidenceNote(row)}${rateNote(row)}</td>
     ${degradationReviewCell(row)}
   </tr>`;
@@ -1488,15 +1504,14 @@ function renderDegradation(report) {
   renderAccumulatedNote(report.accumulated);
   document.querySelector('#degradation-body').innerHTML = rows.length
     ? rows.map(row => degradationRow(row, currency)).join('')
-    : '<tr><td colspan="7" class="audit-analysis-empty">No hay estrategias que comparar en este resultado.</td></tr>';
-  // Una fila sin muestra para opinar del beneficio pero que ha dejado de
-  // operar no es «sin conclusión»: es justo la que hay que mirar.
-  const flagged = rows.filter(
-    row => ['degraded', 'warning'].includes(row.verdict) || row.rate?.flagged,
-  ).length;
-  const undecided = rows.filter(row => !row.rate?.flagged && [
-    'insufficient', 'no_trades', 'no_history', 'no_dispersion',
-  ].includes(row.verdict)).length;
+    : '<tr><td colspan="8" class="audit-analysis-empty">No hay estrategias que comparar en este resultado.</td></tr>';
+  const needsReview = row => ['degraded', 'warning'].includes(row.verdict)
+    || row.rate?.flagged || row.tester_valley?.exceeded;
+  const flagged = rows.filter(needsReview).length;
+  const undecided = rows.filter(row => !needsReview(row) && (
+    row.tester_valley?.depth == null || row.tester_valley?.historical_depths == null
+    || ['insufficient', 'no_trades', 'no_history', 'no_dispersion'].includes(row.verdict)
+  )).length;
   const badge = document.querySelector('#degradation-count');
   const keep = rows.length - flagged - undecided;
   // Validar no cambia el veredicto, así que no se descuenta de «a revisar»:
@@ -1506,7 +1521,7 @@ function renderDegradation(report) {
   badge.textContent = [
     flagged ? `${flagged} A REVISAR` : '',
     undecided ? `${undecided} SIN CONCLUSIÓN` : '',
-    keep ? `${keep} MANTENER` : '',
+    keep ? `${keep} SIN AVISOS` : '',
     validated ? `${validated} VALIDADA${validated === 1 ? '' : 'S'}` : '',
   ].filter(Boolean).join(' · ') || 'SIN DATOS';
   badge.className = `badge ${flagged ? 'pending' : 'idle'}`;
@@ -1536,7 +1551,7 @@ function renderAccumulatedNote(accumulated) {
 
 function degradationUnavailable(message) {
   document.querySelector('#degradation-body').innerHTML =
-    '<tr><td colspan="7" class="audit-analysis-empty">No se pudo leer el histórico de las estrategias.</td></tr>';
+    '<tr><td colspan="8" class="audit-analysis-empty">No se pudo leer el histórico de las estrategias.</td></tr>';
   const warning = document.querySelector('#degradation-warning');
   warning.hidden = false;
   warning.textContent = `La memoria del agente no contestó: ${message}`;

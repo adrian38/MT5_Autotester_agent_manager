@@ -15,6 +15,36 @@ from ..portfolio.portfolio_report_cache import cached_report
 from .live_audit_archive import composite
 from .live_audit_core import _member_set_name, _member_strategy_id
 from .live_audit_degradation import read_histories
+from .live_audit_schedule import parse_timestamp
+
+
+def tester_valley(trades: list[dict[str, Any]], historical: dict[str, Any]) -> dict[str, Any]:
+    """Mide los cierres auditados al mismo lote fijo que el backtest."""
+    lot = historical.get("lot")
+    depths = historical.get("depths")
+    result = {
+        "lot": lot, "historical_depths": depths, "depth": None, "net": None,
+        "trough_at": None, "exceeded": False,
+    }
+    if not lot or not trades:
+        return result
+    scaled = []
+    for trade in trades:
+        closed_at = parse_timestamp(trade.get("close_time"))
+        volume = safe_float(trade.get("volume"), math.nan)
+        profit = safe_float(trade.get("profit"), math.nan)
+        if closed_at is None or not math.isfinite(volume) or volume <= 0 or not math.isfinite(profit):
+            return result
+        scaled.append((closed_at, profit / volume * lot))
+    scaled.sort(key=lambda item: item[0])
+    valleys = deepest_valleys(scaled, [], limit=1)
+    worst = valleys[0] if valleys else {}
+    depth = worst.get("depth", 0.0)
+    return {
+        **result, "depth": depth, "net": round(math.fsum(profit for _, profit in scaled), 2),
+        "trough_at": worst.get("trough_at"),
+        "exceeded": depths is not None and depth > max(depths, default=0.0),
+    }
 
 
 def _reports(source, member, portfolio_id, manual, histories):

@@ -234,6 +234,24 @@ class ReadHistoriesTests(unittest.TestCase):
 
 
 class DegradationReportTests(unittest.TestCase):
+    def test_tester_valley_uses_the_same_accumulated_sample_as_the_mean(self):
+        from mt5_manager.manager.manager_live_audit_reports import degradation_report
+
+        strategy = "AXI/STANDARD:3813"
+        result = self.result([self.row(strategy, 20)])
+        report = degradation_report(
+            FakeSource({}), result,
+            grouped={strategy: [
+                self.operation(strategy, 20, "2026-09-22"),
+                self.operation(strategy, -40, "2026-09-25"),
+                self.operation(strategy, 25, "2026-09-28"),
+            ]},
+            valleys={f"{strategy}|XAUUSD_H1.set": {"lot": 0.02, "depths": [30, 20]}},
+        )
+        valley = report["strategies"][0]["tester_valley"]
+        self.assertEqual((valley["depth"], valley["net"]), (40, 5))
+        self.assertTrue(valley["exceeded"])
+
     def result(self, rows: list[dict]) -> dict:
         return {
             "period_start": "2026-09-21T00:00:00+00:00",
