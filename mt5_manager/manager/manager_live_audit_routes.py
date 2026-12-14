@@ -165,11 +165,18 @@ def _handle_view_field(handler, parts: list[str], write: bool) -> bool:
         handler._node(node_id)
         audit_id = urllib.parse.unquote(parts[4])
         settings = handler.server.live_audit_settings
-        value = (
-            getattr(settings, f"set_{field}")(
-                node_id, audit_id, (handler._body() or {}).get(field),
-            ) if write else getattr(settings, field)(node_id, audit_id)
-        )
+        if write:
+            body = handler._body() or {}
+            if not isinstance(body, dict):
+                raise ValueError("Se esperaba un objeto JSON")
+            if field.startswith("reviewed_") and "update_review" in body:
+                value = settings.update_review_item(node_id, audit_id, field, body["update_review"])
+            elif field in body:
+                value = getattr(settings, f"set_{field}")(node_id, audit_id, body[field])
+            else:
+                raise ValueError(f"Falta el campo {field}")
+        else:
+            value = getattr(settings, field)(node_id, audit_id)
         handler._send_json(200, {field: value})
     except (KeyError, ValueError, OSError, json.JSONDecodeError) as exc:
         handler._send_json(400, {"error": str(exc)})

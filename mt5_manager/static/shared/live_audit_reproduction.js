@@ -421,6 +421,27 @@
     return stored && typeof stored === 'object' ? stored : {};
   }
 
+  const reviewWrites = new Map();
+
+  function saveReview(url, key, mark, field) {
+    const previous = reviewWrites.get(url) || Promise.resolve();
+    const current = previous.catch(() => {}).then(async () => {
+      const response = await fetch(url, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({update_review: {key, mark}}),
+      });
+      const value = await response.json();
+      if (!response.ok || !value[field]) {
+        throw new Error(value.error || 'El servidor no devolvió la revisión guardada');
+      }
+      return value[field];
+    });
+    reviewWrites.set(url, current);
+    return current.finally(() => {
+      if (reviewWrites.get(url) === current) reviewWrites.delete(url);
+    });
+  }
+
   const api = {
     EXPECTED_SHORTFALL_PCT, BROKEN_SHORTFALL_PCT, MEANINGFUL_AMOUNT, FEW_PAIRS,
     SAME_VERDICT_MARGIN_PCT,
@@ -431,7 +452,7 @@
     scaleTarget, scaledProfit, scaledSide, sideSeries, storedHistoryReviews,
     storedOverrides, storedReviews,
     storedUnpairedReviews, testerMode, testerPairKey, unpairedAnswered, unpairedKey,
-    unpairedReviewed, unpairedTester, verdict,
+    unpairedReviewed, unpairedTester, verdict, saveReview,
   };
   root.LiveAuditReproduction = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

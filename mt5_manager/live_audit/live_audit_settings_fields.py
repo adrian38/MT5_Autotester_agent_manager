@@ -55,9 +55,26 @@ class LiveAuditProfileFieldsMixin:
             if str(audit_id) not in profiles:
                 raise KeyError(f"El uso {audit_id} no tiene configuración guardada")
             profiles[str(audit_id)][field] = value
-            self.records[node_id] = {**record, "profiles": profiles, "updated_at": utc_now()}
-            save_json(self.path, self.records)
+            updated = {**record, "profiles": profiles, "updated_at": utc_now()}
+            save_json(self.path, {**self.records, node_id: updated})
+            self.records[node_id] = updated
         return value
+
+    def update_review_item(
+        self, node_id: str, audit_id: str, field: str, change: Any,
+    ) -> dict[str, Any]:
+        """Cambia una marca sobre el estado actual aunque lleguen varias pestañas."""
+        if (not isinstance(change, dict) or set(change) != {"key", "mark"}
+                or not isinstance(change["key"], str) or not change["key"].strip()):
+            raise ValueError("La revisión debe indicar la fila y su marca")
+        key = change["key"].strip()
+        with self.lock:
+            current = getattr(self, field)(node_id, audit_id)
+            if change["mark"] is None:
+                current.pop(key, None)
+            else:
+                current[key] = change["mark"]
+            return getattr(self, f"set_{field}")(node_id, audit_id, current)
 
     def view_lot_overrides(self, node_id: str, audit_id: str) -> dict[str, Any]:
         """La reconciliación de lotes guardada para un uso."""

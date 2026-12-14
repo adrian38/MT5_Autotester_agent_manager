@@ -1003,31 +1003,17 @@ async function readUnpairedReviews() {
   } catch (_error) { return {}; }
 }
 
-async function writeUnpairedReviews(value) {
-  await jsonResponse(await fetch(unpairedReviewsUrl, {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({reviewed_unpaired_tester: value}),
-  }));
-}
-
-// Aquí no hay veredicto que guardar, al revés que al validar una estrategia:
-// una fila sin real no se mide, está o no está, así que la marca es sólo la
-// fecha. Se repinta antes de guardar y se deshace si el guardado falla, porque
-// una casilla marcada que no llegó al perfil sería una operación fuera de la
-// portada que nadie validó.
 async function toggleUnpairedReview(key, checked) {
-  const previous = unpairedReviews;
-  unpairedReviews = {...unpairedReviews};
-  if (checked) unpairedReviews[key] = {at: new Date().toISOString()};
-  else delete unpairedReviews[key];
-  renderComparisons(currentResult?.comparison_detail || {});
+  const mark = checked ? {at: new Date().toISOString()} : null;
   try {
-    await writeUnpairedReviews(unpairedReviews);
+    unpairedReviews = await LiveAuditReproduction.saveReview(
+      unpairedReviewsUrl, key, mark, 'reviewed_unpaired_tester',
+    );
     showPairError('');
   } catch (error) {
-    unpairedReviews = previous;
-    renderComparisons(currentResult?.comparison_detail || {});
     showPairError(`No se pudo guardar la validación: ${error.message}`);
+  } finally {
+    renderComparisons(currentResult?.comparison_detail || {});
   }
 }
 
@@ -1044,7 +1030,9 @@ document.querySelector('#comparison-body').addEventListener('change', event => {
   const select = event.target.closest('[data-manual-pair]');
   if (select) changeManualPair(select.dataset.manualPair, select.value);
   const box = event.target.closest('[data-unpaired-review]');
-  if (box) toggleUnpairedReview(box.dataset.unpairedReview, box.checked);
+  if (!box || box.disabled) return;
+  box.disabled = true;
+  toggleUnpairedReview(box.dataset.unpairedReview, box.checked);
 });
 document.querySelector('#comparison-body').addEventListener('click', event => {
   const undo = event.target.closest('[data-undo-pair]');

@@ -204,15 +204,12 @@ class ReviewedStrategiesScreenTests(unittest.TestCase):
 
     def test_marking_it_saves_the_verdict_it_had_and_not_just_a_yes(self) -> None:
         self.assertIn(
-            "reviews[strategy] = {verdict: label, pct: Number(pct), at: new Date().toISOString()}",
+            "const mark = checked ? {verdict: label, pct: Number(pct), at: new Date().toISOString()}",
             self.analysis,
         )
         self.assertIn("/reviewed-strategies`", self.analysis)
-        self.assertIn("body: JSON.stringify({reviewed_strategies: value})", self.analysis)
-        # Repinta antes de guardar y se deshace si el guardado falla: una
-        # casilla marcada que no llegó al perfil sería una estrategia fuera de
-        # la portada sin que nadie la haya validado.
-        self.assertIn("reviews = previous;", self.analysis)
+        self.assertIn("saveReview(reviewsUrl, strategy, mark, 'reviewed_strategies')", self.analysis)
+        self.assertIn("setValidatedRows('review', done)", self.analysis)
         self.assertIn("No se pudo guardar la validación", self.analysis)
 
     def test_the_dashboard_hides_what_was_validated_and_says_how_many(self) -> None:
@@ -394,7 +391,7 @@ class ReviewedHistoryStrategiesTests(unittest.TestCase):
         self.assertIn(
             "<th>Veredicto acumulado</th><th>Validada</th>", self.analysis_page,
         )
-        self.assertIn('colspan="8"', self.analysis_page)
+        self.assertIn('colspan="9"', self.history)
         self.assertIn("${reviewCell(group)}", self.history)
         self.assertIn("data-history-review=", self.history)
         # Los mismos dos veredictos que la portada enseña de la serie, y una
@@ -403,13 +400,12 @@ class ReviewedHistoryStrategiesTests(unittest.TestCase):
         self.assertIn("if (!reviewable(group.verdict) && !mark) {", self.history)
         # Guarda el veredicto que tenía, no un «sí»: es lo que la hace volver.
         self.assertIn(
-            "reviews[strategy] = {verdict, pct: Number(pct), at: new Date().toISOString()}",
+            "const mark = checked ? {verdict, pct: Number(pct), at: new Date().toISOString()}",
             self.history,
         )
-        self.assertIn("reviewed_history_strategies: value", self.history)
+        self.assertIn("reviewsUrl, strategy, mark, 'reviewed_history_strategies'", self.history)
         self.assertIn("/reviewed-history-strategies`", self.history)
-        # Y se deshace si el guardado falla.
-        self.assertIn("reviews = previous;", self.history)
+        self.assertIn("setValidatedRows('history-review', done)", self.history)
         self.assertIn("No se pudo guardar la validación", self.history)
 
     def test_the_dashboard_hides_the_validated_series_and_says_how_many(self) -> None:

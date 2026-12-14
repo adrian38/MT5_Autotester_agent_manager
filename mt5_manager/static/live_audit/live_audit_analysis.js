@@ -13,9 +13,37 @@ let portfolioValleys = null;
 let lotOverrides = {};
 let reviews = {};
 let unpairedReviews = {};
-let degradationReviews = {};
 let degradationReport = null;
 let currentResult = null;
+const VALIDATED_LABELS = {
+  'unpaired-review': 'Cuadre · tester sin pareja',
+  review: 'Demo contra real · periodo',
+  'history-review': 'Demo contra real · acumulado',
+  'degradation-review': 'Contra el histórico',
+};
+const validatedRows = new Map();
+
+function setValidatedRows(kind, rows) {
+  validatedRows.set(kind, rows);
+  const contents = Object.entries(VALIDATED_LABELS).flatMap(([attribute, label]) => (
+    (validatedRows.get(attribute) || []).map(({key, title, detail, verdict, mark}) => `<tr>
+      <td>${label}</td>
+      <th scope="row"><strong>${escapeHtml(title)}</strong><small>${escapeHtml(detail)}</small></th>
+      <td>${escapeHtml(verdict)}</td>
+      <td>${escapeHtml(reviewDate(mark?.at) || '—')}</td>
+      <td class="audit-analysis-review"><label><input type="checkbox" data-${attribute}="${escapeHtml(key)}" checked><span>Validada</span></label></td>
+    </tr>`)
+  ));
+  document.querySelector('#validated-body').innerHTML = contents.join('');
+  document.querySelector('#validated-count').textContent = String(contents.length);
+  document.querySelector('#validated-items').hidden = !contents.length;
+}
+
+function reviewedStrategy(group, mark, verdict) {
+  const set = group.strategy_set || group.label;
+  const detail = set && set !== group.strategy ? `${set} · ${group.strategy}` : group.strategy;
+  return {key: group.strategy, title: group.symbol || group.strategy, detail, verdict, mark};
+}
 
 // El escalado aplicado se guarda en el perfil del uso, no en este navegador.
 // Sigue sin reanalizar nada y sigue sin tocar los lotes con los que se auditó,
@@ -48,13 +76,6 @@ async function readReviews() {
   } catch (_error) { return {}; }
 }
 
-async function writeReviews(value) {
-  await jsonResponse(await fetch(reviewsUrl, {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({reviewed_strategies: value}),
-  }));
-}
-
 // Y lo mismo con las ejecutadas en demo que se quedaron sin real. Su marca va
 // por operacion y no por estrategia, asi que es otro campo del perfil; el sitio
 // y el motivo son los mismos: la portada tiene que contar lo mismo que esta
@@ -65,34 +86,6 @@ async function readUnpairedReviews() {
     const stored = data.reviewed_unpaired_tester;
     return stored && typeof stored === 'object' ? stored : {};
   } catch (_error) { return {}; }
-}
-
-// Y lo mismo con las alarmas de «contra el histórico». Tercer campo y no uno
-// de los dos anteriores: aquéllos dicen que el real se parece al tester y éste
-// que la estrategia sigue haciendo lo de siempre. Una puede reproducir a la
-// perfección y estar degradándose, así que una marca no puede valer por la
-// otra. Quién tapa a quién lo decide el servidor, que manda `reviewed` en cada
-// fila: aquí no se recalcula, o serían dos criterios para lo mismo.
-async function readDegradationReviews() {
-  try {
-    const data = await jsonResponse(await fetch(degradationReviewsUrl, {cache: 'no-store'}));
-    const stored = data.reviewed_degradation_strategies;
-    return stored && typeof stored === 'object' ? stored : {};
-  } catch (_error) { return {}; }
-}
-
-async function writeDegradationReviews(value) {
-  await jsonResponse(await fetch(degradationReviewsUrl, {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({reviewed_degradation_strategies: value}),
-  }));
-}
-
-async function writeUnpairedReviews(value) {
-  await jsonResponse(await fetch(unpairedReviewsUrl, {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({reviewed_unpaired_tester: value}),
-  }));
 }
 
 function overrideFor(strategy, side) {
@@ -900,20 +893,30 @@ function renderReproduction() {
   const ranked = [...strategyRows].sort((a, b) => (
     LiveAuditReproduction.compare(reproductionShortfall(a), reproductionShortfall(b))
   ));
-  document.querySelector('#reproduction-body').innerHTML = ranked.length
-    ? ranked.map(group => reproductionRow(group, currency)).join('')
-    : '<tr><td colspan="8" class="audit-analysis-empty">No hay estrategias en este resultado.</td></tr>';
+  const pending = [], done = [];
+  ranked.forEach(group => {
+    const numbers = reproductionShortfall(group);
+    const [label] = reproductionVerdict(numbers);
+    if (LiveAuditReproduction.reviewed(reviews, group.strategy, label, numbers.pct)) {
+      done.push(reviewedStrategy(group, reviews[group.strategy], label));
+    } else pending.push(group);
+  });
+  setValidatedRows('review', done);
+  document.querySelector('#reproduction-body').innerHTML = pending.length
+    ? pending.map(group => reproductionRow(group, currency)).join('')
+    : '<tr><td colspan="8" class="audit-analysis-empty">No quedan estrategias en esta tabla.</td></tr>';
   // Grave y aviso no se suman en un único «a revisar»: si lo hicieran, dos
   // estrategias que no reproducen quedarían escondidas entre seis que sólo
   // rinden menos, y el badge dejaría de decir con qué urgencia mirarlo.
-  const verdicts = ranked.map(group => reproductionVerdict(reproductionShortfall(group))[0]);
+  const verdicts = pending.map(group => reproductionVerdict(reproductionShortfall(group))[0]);
   const broken = verdicts.filter(label => label === 'NO REPRODUCE').length;
   const warnings = verdicts.filter(label => label === 'AVISO').length;
   const badge = document.querySelector('#reproduction-count');
   badge.textContent = [
     broken ? `${broken} NO REPRODUCE${broken === 1 ? '' : 'N'}` : '',
     warnings ? `${warnings} AVISO${warnings === 1 ? '' : 'S'}` : '',
-  ].filter(Boolean).join(' · ') || `${ranked.length} SIN AVISOS`;
+    done.length ? `${done.length} EN VALIDADAS` : '',
+  ].filter(Boolean).join(' · ') || `${pending.length} SIN AVISOS`;
   badge.className = `badge ${broken ? 'failed' : warnings ? 'pending' : 'idle'}`;
   const criterion = `Perder algo al pasar de backtest a real es lo normal, así que hasta el ${number(REPRODUCTION_EXPECTED_PCT, 0)} % de déficit se da por bueno; entre ahí y el ${number(REPRODUCTION_BROKEN_PCT, 0)} % avisa, y por encima —o si la cuenta pierde donde el tester ganaba— se marca NO REPRODUCE. Son valores por defecto tomados de las bandas de deterioro publicadas (10-20 % para una estrategia bien construida, 20-60 % habitual), no un umbral canónico: conviene recalibrarlos contra tus propias estrategias. Antes de graduar nada se miran dos cosas: si la cuenta no ejecutó ninguna operación del tester es NO REPRODUCE aunque el tester perdiera dinero —no hay deterioro que medir, no hay nada ejecutado—, y si las dos partes mueven menos de ${number(REPRODUCTION_MEANINGFUL_AMOUNT, 0)} US$ se marca POCO IMPORTE y no se gradúa, porque ahí un céntimo mueve el porcentaje decenas de puntos. El porcentaje sólo se enseña con las dos partes del mismo signo; cruzadas, lo dice el veredicto con palabras. Con menos de ${number(REPRODUCTION_FEW_PAIRS, 0)} operaciones de respaldo —parejas, o las del tester sin ejecutar— una sola mueve el total más que esa banda, así que el veredicto se da igual pero marcado POCAS OPERACIONES: sirve para mirarlo, no para concluir.`;
   // Una estrategia cuyo backtest corrió sobre un historial incompleto no se
@@ -1200,6 +1203,31 @@ function unpairedTesterRow(row, currency) {
   </tr>`;
 }
 
+function reviewedUnpairedRows(unpaired) {
+  const operations = LiveAuditReproduction.comparisonRows(currentResult.comparison_detail);
+  const byKey = new Map(operations.map(row => [testerPairKey(row.tester || {}), row]));
+  const counts = new Map();
+  unpaired.forEach(row => {
+    const key = testerPairKey(row.tester || {});
+    byKey.set(key, row);
+    counts.set(key, (counts.get(key) || 0) + 1);
+  });
+  return Object.entries(unpairedReviews).map(([key, mark]) => {
+    const row = byKey.get(key);
+    const parts = key.split('|');
+    const symbol = row?.tester?.symbol || parts.at(-4) || 'Operación del tester';
+    const opened = row?.tester?.open_time || parts.at(-2);
+    const strategy = row?.strategy || parts.slice(0, -4).join('|');
+    const count = counts.get(key) || 0;
+    const detail = [row?.strategy_set, strategy, count > 1 ? `${count} cierres con esta marca` : ''];
+    const verdict = !row ? 'FUERA DEL RESULTADO ACTUAL'
+      : row.status !== 'missing' ? 'FUERA DEL CUADRE ACTUAL'
+      : row.manual_unpaired ? 'RESUELTA EN EL EXCEL' : 'SIN REAL';
+    return {key, title: [symbol, opened ? dateTime(opened) : ''].filter(Boolean).join(' · '),
+      detail: detail.filter(Boolean).join(' · '), verdict, mark};
+  });
+}
+
 // El PnL de estas filas es el del tester y nada más: la cuenta no abrió la
 // operación, así que no hay real que sumar ni restar. Por eso la tabla dice
 // cuánto dejó de mover la cuenta, no cuánto se desvió.
@@ -1209,18 +1237,22 @@ function renderUnlinkedTester() {
     (left, right) => new Date(left.tester?.open_time) - new Date(right.tester?.open_time),
   );
   const pending = rows.filter(row => !LiveAuditReproduction.unpairedAnswered(unpairedReviews, row));
-  document.querySelector('#unlinked-tester-body').innerHTML = rows.length
-    ? rows.map(row => unpairedTesterRow(row, currency)).join('')
-    : '<tr><td colspan="6" class="audit-analysis-empty">Todas las operaciones que el tester cerró '
-      + 'tienen su real en la cuenta.</td></tr>';
+  const visible = rows.filter(row => !LiveAuditReproduction.unpairedReviewed(unpairedReviews, row));
+  const done = rows.filter(row => LiveAuditReproduction.unpairedReviewed(unpairedReviews, row));
+  setValidatedRows('unpaired-review', reviewedUnpairedRows(rows));
+  document.querySelector('#unlinked-tester-body').innerHTML = visible.length
+    ? visible.map(row => unpairedTesterRow(row, currency)).join('')
+    : '<tr><td colspan="6" class="audit-analysis-empty">No quedan operaciones sin revisar en esta tabla.</td></tr>';
   const badge = document.querySelector('#unlinked-tester-count');
-  badge.textContent = pending.length ? `${pending.length} POR MIRAR`
-    : rows.length ? `${rows.length} VALIDADA${rows.length === 1 ? '' : 'S'}` : 'TODO ENLAZADO';
+  badge.textContent = [
+    pending.length ? `${pending.length} POR MIRAR` : '',
+    done.length ? `${done.length} EN VALIDADAS` : '',
+  ].filter(Boolean).join(' · ') || (rows.length ? 'RESUELTAS' : 'TODO ENLAZADO');
   badge.className = `badge ${pending.length ? 'pending' : 'idle'}`;
   const suma = rows.reduce((total, row) => total + Number(row.tester?.profit || 0), 0);
   document.querySelector('#unlinked-tester-note').textContent = rows.length
     ? `${rows.length} operaci${rows.length === 1 ? 'ón' : 'ones'} sin real, `
-      + `${rows.length - pending.length} ya validada${rows.length - pending.length === 1 ? '' : 's'}. `
+      + `${rows.length - pending.length} resuelta${rows.length - pending.length === 1 ? '' : 's'} o validada${rows.length - pending.length === 1 ? '' : 's'}. `
       + `En el tester sumaban ${money(suma, currency)}, que es lo que la cuenta no movió por no `
       + 'haberlas abierto. Validar no cambia el veredicto: ninguna de éstas tiene real con la que '
       + 'medirse.'
@@ -1412,30 +1444,24 @@ function degradationReviewCell(row) {
 // informe, que abre la memoria UBS del agente. En la carga siguiente vuelve a
 // decidir el servidor.
 async function toggleDegradationReview(row, checked) {
-  const previous = {marks: degradationReviews, reviewed: row.reviewed, mark: row.review};
-  degradationReviews = {...degradationReviews};
-  if (checked) {
-    degradationReviews[row.strategy] = {
-      verdict: row.review_level || '',
-      deviations: row.deviations === null || row.deviations === undefined
-        ? null : Number(row.deviations),
-      slow: Boolean(row.review_slow),
-      findings: row.review_findings || {},
-      at: new Date().toISOString(),
-    };
-  } else delete degradationReviews[row.strategy];
-  row.reviewed = checked;
-  row.review = checked ? {...degradationReviews[row.strategy]} : {};
-  renderDegradation(degradationReport);
+  const mark = checked ? {
+    verdict: row.review_level || '',
+    deviations: row.deviations == null ? null : Number(row.deviations),
+    slow: Boolean(row.review_slow),
+    findings: row.review_findings || {},
+    at: new Date().toISOString(),
+  } : null;
   try {
-    await writeDegradationReviews(degradationReviews);
+    const saved = await LiveAuditReproduction.saveReview(
+      degradationReviewsUrl, row.strategy, mark, 'reviewed_degradation_strategies',
+    );
+    row.review = saved[row.strategy] || {};
+    row.reviewed = Boolean(saved[row.strategy]);
     showAnalysisError('');
   } catch (error) {
-    degradationReviews = previous.marks;
-    row.reviewed = previous.reviewed;
-    row.review = previous.mark;
-    renderDegradation(degradationReport);
     showAnalysisError(`No se pudo guardar la validación: ${error.message}`);
+  } finally {
+    renderDegradation(degradationReport);
   }
 }
 
@@ -1534,26 +1560,30 @@ function renderDegradation(report) {
   const priority = Object.keys(HISTORICAL_DECISIONS);
   const rank = row => priority.indexOf(Object.hasOwn(HISTORICAL_DECISIONS, row.decision) ? row.decision : 'insufficient');
   const rows = [...(report.strategies || [])].sort((a, b) => rank(a) - rank(b));
+  const pending = rows.filter(row => !row.reviewed);
+  const done = rows.filter(row => row.reviewed);
+  setValidatedRows('degradation-review', done.map(row => (
+    reviewedStrategy(row, row.review, historicalDecision(row)[0])
+  )));
   const currency = chartContext.currency;
   document.querySelector('#minimum-trades').textContent = number(report.minimum_trades, 0);
   renderAccumulatedNote(report.accumulated);
-  document.querySelector('#degradation-body').innerHTML = rows.length
-    ? rows.map(row => degradationRow(row, currency)).join('')
-    : '<tr><td colspan="7" class="audit-analysis-empty">No hay estrategias que comparar en este resultado.</td></tr>';
-  renderHistoricalCounts(rows);
+  document.querySelector('#degradation-body').innerHTML = pending.length
+    ? pending.map(row => degradationRow(row, currency)).join('')
+    : '<tr><td colspan="7" class="audit-analysis-empty">No quedan estrategias en esta tabla.</td></tr>';
+  renderHistoricalCounts(pending, done.length);
 }
 
-function renderHistoricalCounts(rows) {
+function renderHistoricalCounts(rows, reviewed) {
   const counts = {bad: 0, warn: 0, info: 0, good: 0};
   rows.forEach(row => counts[historicalDecision(row)[1]]++);
   const badge = document.querySelector('#degradation-count');
-  const reviewed = rows.filter(row => row.reviewed).length;
   badge.textContent = [
     counts.bad ? `${counts.bad} PRIORITARIAS` : '',
     counts.warn ? `${counts.warn} EN VIGILANCIA` : '',
     counts.info ? `${counts.info} SIN CONCLUSIÓN` : '',
     counts.good ? `${counts.good} EN SEGUIMIENTO HABITUAL` : '',
-    reviewed ? `${reviewed} ${reviewed === 1 ? 'VALIDADA' : 'VALIDADAS'}` : '',
+    reviewed ? `${reviewed} EN VALIDADAS` : '',
   ].filter(Boolean).join(' · ') || 'SIN DATOS';
   badge.className = `badge ${counts.bad ? 'failed' : counts.warn ? 'pending' : 'idle'}`;
 }
@@ -1581,6 +1611,7 @@ function renderAccumulatedNote(accumulated) {
 }
 
 function degradationUnavailable(message) {
+  setValidatedRows('degradation-review', []);
   document.querySelector('#degradation-body').innerHTML =
     '<tr><td colspan="7" class="audit-analysis-empty">No se pudo leer el histórico de las estrategias.</td></tr>';
   const warning = document.querySelector('#degradation-warning');
@@ -1623,13 +1654,12 @@ async function loadAnalysis() {
   if (!comparisonRows(result).length) {
     throw new Error('Esta ejecución no guardó la comparación operación por operación, así que no hay con qué derivar las curvas. Vuelve a ejecutar la auditoría con el motor actual.');
   }
-  const [storedLots, storedReviews, storedUnpaired, storedDegradation] = await Promise.all([
-    readOverrides(), readReviews(), readUnpairedReviews(), readDegradationReviews(),
+  const [storedLots, storedReviews, storedUnpaired] = await Promise.all([
+    readOverrides(), readReviews(), readUnpairedReviews(),
   ]);
   lotOverrides = storedLots;
   reviews = storedReviews;
   unpairedReviews = storedUnpaired;
-  degradationReviews = storedDegradation;
   render(result);
   // La tabla del histórico carga por su cuenta al abrir la página, así que
   // llega antes que los lotes guardados y los pintaría sin la casilla que
@@ -2045,72 +2075,51 @@ document.querySelector('#lot-schedule-sources').addEventListener('click', event 
   });
 });
 
-// Se guarda el veredicto del momento, no un simple «sí»: es lo que permite
-// que la portada vuelva a enseñarla si la auditoría siguiente la empeora.
-// Repinta antes de guardar y se deshace si el guardado falla, igual que el
-// escalado: una casilla marcada que no llegó al perfil sería una estrategia
-// desaparecida de la portada sin que nadie la haya validado.
 async function toggleReview(strategy, label, pct, checked) {
-  const previous = reviews;
-  reviews = {...reviews};
-  if (checked) {
-    reviews[strategy] = {verdict: label, pct: Number(pct), at: new Date().toISOString()};
-  } else delete reviews[strategy];
-  renderReproduction();
+  const mark = checked ? {verdict: label, pct: Number(pct), at: new Date().toISOString()} : null;
   try {
-    await writeReviews(reviews);
+    reviews = await LiveAuditReproduction.saveReview(reviewsUrl, strategy, mark, 'reviewed_strategies');
     showAnalysisError('');
   } catch (error) {
-    reviews = previous;
+    showAnalysisError(`No se pudo guardar la validación: ${error.message}`);
+  } finally {
     renderReproduction();
-    showAnalysisError(`No se pudo guardar la validación: ${error.message}`);
   }
 }
 
-// Delegado: la tabla se repinta entera con cada cambio, así que un oyente por
-// casilla quedaría colgando del marcado viejo.
-document.querySelector('#reproduction-body').addEventListener('change', event => {
-  const box = event.target.closest('[data-review]');
-  const group = box && strategyRows.find(row => row.strategy === box.dataset.review);
-  if (!group) return;
-  const numbers = reproductionShortfall(group);
-  toggleReview(
-    group.strategy, reproductionVerdict(numbers)[0], numbers.pct, box.checked,
-  );
-});
-
-// Aquí no hay veredicto que guardar, al revés que al validar una estrategia:
-// una operación sin real no se mide, está o no está, así que la marca es sólo
-// la fecha. Se repinta antes de guardar y se deshace si el guardado falla,
-// porque una casilla marcada que no llegó al perfil sería una operación fuera
-// de la portada que nadie validó.
 async function toggleUnpairedReview(key, checked) {
-  const previous = unpairedReviews;
-  unpairedReviews = {...unpairedReviews};
-  if (checked) unpairedReviews[key] = {at: new Date().toISOString()};
-  else delete unpairedReviews[key];
-  renderUnlinkedTester();
+  const mark = checked ? {at: new Date().toISOString()} : null;
   try {
-    await writeUnpairedReviews(unpairedReviews);
+    unpairedReviews = await LiveAuditReproduction.saveReview(
+      unpairedReviewsUrl, key, mark, 'reviewed_unpaired_tester',
+    );
     showAnalysisError('');
   } catch (error) {
-    unpairedReviews = previous;
-    renderUnlinkedTester();
     showAnalysisError(`No se pudo guardar la validación: ${error.message}`);
+  } finally {
+    renderUnlinkedTester();
   }
 }
 
-document.querySelector('#unlinked-tester-body').addEventListener('change', event => {
-  const box = event.target.closest('[data-unpaired-review]');
-  if (box) toggleUnpairedReview(box.dataset.unpairedReview, box.checked);
-});
-
-document.querySelector('#degradation-body').addEventListener('change', event => {
-  const box = event.target.closest('[data-degradation-review]');
-  const row = box && (degradationReport?.strategies || []).find(
-    candidate => candidate.strategy === box.dataset.degradationReview,
-  );
-  if (row) toggleDegradationReview(row, box.checked);
+document.querySelector('#analysis-main').addEventListener('change', event => {
+  const box = event.target.closest('[data-review], [data-unpaired-review], [data-degradation-review]');
+  if (!box || box.disabled) return;
+  const {review, unpairedReview, degradationReview} = box.dataset;
+  if (unpairedReview) {
+    box.disabled = true;
+    toggleUnpairedReview(unpairedReview, box.checked);
+  } else if (degradationReview) {
+    const row = degradationReport?.strategies?.find(item => item.strategy === degradationReview);
+    if (!row) return;
+    box.disabled = true;
+    toggleDegradationReview(row, box.checked);
+  } else {
+    const group = strategyRows.find(item => item.strategy === review);
+    if (!group) return;
+    const numbers = reproductionShortfall(group);
+    box.disabled = true;
+    toggleReview(group.strategy, reproductionVerdict(numbers)[0], numbers.pct, box.checked);
+  }
 });
 
 document.querySelector('#back-link').href = `/live_audit.html?node=${encodeURIComponent(nodeId)}`;

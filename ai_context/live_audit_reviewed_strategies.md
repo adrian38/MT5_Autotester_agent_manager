@@ -162,6 +162,21 @@ avisos» que además calla tres filas afirma más de lo que sabe. Y por eso
 `monthly_summary_notices.CRITERION_VERSION` subió a
 `seasonal-bands-profit-and-drawdown-v6`.
 
+## Análisis reúne las filas validadas al final
+
+Las casillas guardan o quitan una sola marca. Antes cada pestaña enviaba su
+copia completa del campo y podía sobrescribir las revisiones de otra página
+del mismo uso. El manager combina el cambio con lo que tiene guardado dentro
+del mismo candado. El contrato de guardar el campo completo sigue disponible
+para los llamantes anteriores.
+
+La tabla final «Validadas» muestra las operaciones sin real revisadas y las
+estrategias revisadas del periodo, la serie y el contraste histórico. Identifica
+el origen de cada fila y permite desmarcarla. Las marcas de operaciones se
+pueden consultar aunque la auditoría vigente ya no las muestre como «SIN REAL».
+Si una estrategia vuelve a aparecer en su tabla
+por empeorar, la marca anterior sigue en el perfil y explica el cambio.
+
 ## Nada que portar a los agentes
 
 Igual que el veredicto y el emparejamiento, esto vive sólo en el manager

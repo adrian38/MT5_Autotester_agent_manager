@@ -134,6 +134,15 @@
         <p>Marca Validada después de revisar una estrategia. Se desmarca si aparece una señal nueva o empeora una que ya viste. Los avisos ya revisados de beneficio medio o actividad salen de <em>Portafolios activos</em> y del resumen del mes.</p>
       </details>
     </section>
+    <section id="validated-items" class="panel-card audit-analysis-section" hidden>
+      <div class="panel-title"><div><h2>Validadas</h2><p class="subtitle">Marcas guardadas para este uso. Puedes quitar una marca desde aquí.</p></div><span id="validated-count" class="badge idle"></span></div>
+      <div class="audit-analysis-table-wrap">
+        <table class="audit-analysis-table">
+          <thead><tr><th>Origen</th><th>Estrategia u operación</th><th>Resultado</th><th>Fecha de validación</th><th>Validada</th></tr></thead>
+          <tbody id="validated-body"></tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
   <dialog id="lots-dialog" class="lots-dialog" aria-labelledby="lots-title">

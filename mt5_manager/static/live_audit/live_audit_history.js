@@ -28,13 +28,6 @@
     } catch (_error) { return {}; }
   }
 
-  async function writeReviews(value) {
-    await jsonResponse(await fetch(reviewsUrl, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({reviewed_history_strategies: value}),
-    }));
-  }
-
   function ready() {
     return typeof window.LiveAuditHistoryVerdicts === 'object';
   }
@@ -109,40 +102,34 @@
       data-history-review="${escapeHtml(group.strategy)}"${done ? ' checked' : ''}><span>Validada</span></label>${reviewNote(mark, done, group.shortfall_pct)}</td>`;
   }
 
-  // Validar no cambia el veredicto, así que tampoco cambia el recuento ni el
-  // orden de esta tabla: lo que cambia es la portada. Se repinta antes de
-  // guardar y se deshace si el guardado falla, porque una casilla marcada que
-  // no llegó al perfil sería una estrategia fuera de la portada que nadie
-  // validó.
   async function toggle(strategy, verdict, pct, checked) {
-    const previous = reviews;
-    reviews = {...reviews};
-    if (checked) {
-      reviews[strategy] = {verdict, pct: Number(pct), at: new Date().toISOString()};
-    } else delete reviews[strategy];
-    render();
+    const mark = checked ? {verdict, pct: Number(pct), at: new Date().toISOString()} : null;
     try {
-      await writeReviews(reviews);
+      reviews = await LiveAuditReproduction.saveReview(
+        reviewsUrl, strategy, mark, 'reviewed_history_strategies',
+      );
       showAnalysisError('');
     } catch (error) {
-      reviews = previous;
-      render();
       showAnalysisError(`No se pudo guardar la validación: ${error.message}`);
+    } finally {
+      render();
     }
   }
 
   // Delegado: la tabla se repinta entera con cada cambio, así que un oyente
   // por casilla quedaría colgando del marcado viejo.
   function listen() {
-    const body = document.querySelector('#history-body');
+    const body = document.querySelector('#analysis-main');
     if (!body || body.dataset.reviewListener) return;
     body.dataset.reviewListener = '1';
     body.addEventListener('change', event => {
       const box = event.target.closest('[data-history-review]');
-      if (!box) return;
+      if (!box || box.disabled) return;
       const group = LiveAuditHistoryVerdicts.ranked(series?.executions || [], options())
         .find(row => row.strategy === box.dataset.historyReview);
-      if (group) toggle(group.strategy, group.verdict, group.shortfall_pct, box.checked);
+      if (!group) return;
+      box.disabled = true;
+      toggle(group.strategy, group.verdict, group.shortfall_pct, box.checked);
     });
   }
 
@@ -181,16 +168,25 @@
     const ranked = LiveAuditHistoryVerdicts.summary(
       series.executions || [], options(),
     ).ranked;
-    body.innerHTML = ranked.length
-      ? ranked.map(group => row(group, currency)).join('')
-      : '<tr><td colspan="9" class="audit-analysis-empty">Todavía no hay auditorías archivadas. '
-        + 'Cada una que termine se guardará aquí, también las lanzadas a mano.</td></tr>';
-    const broken = ranked.filter(group => group.verdict === 'NO REPRODUCE').length;
-    const warnings = ranked.filter(group => group.verdict === 'AVISO').length;
+    const pending = [], done = [];
+    ranked.forEach(group => {
+      if (LiveAuditReproduction.reviewed(reviews, group.strategy, group.verdict, group.shortfall_pct)) {
+        done.push(reviewedStrategy(group, reviews[group.strategy], group.verdict));
+      } else pending.push(group);
+    });
+    setValidatedRows('history-review', done);
+    const empty = done.length ? 'No quedan estrategias en esta tabla.'
+      : 'Todavía no hay auditorías archivadas. Cada una que termine se guardará aquí, también las lanzadas a mano.';
+    body.innerHTML = pending.length
+      ? pending.map(group => row(group, currency)).join('')
+      : `<tr><td colspan="9" class="audit-analysis-empty">${empty}</td></tr>`;
+    const broken = pending.filter(group => group.verdict === 'NO REPRODUCE').length;
+    const warnings = pending.filter(group => group.verdict === 'AVISO').length;
     badge.textContent = [
       broken ? `${broken} NO REPRODUCE${broken === 1 ? '' : 'N'}` : '',
       warnings ? `${warnings} AVISO${warnings === 1 ? '' : 'S'}` : '',
-    ].filter(Boolean).join(' · ') || `${ranked.length} SIN AVISOS`;
+      done.length ? `${done.length} EN VALIDADAS` : '',
+    ].filter(Boolean).join(' · ') || `${pending.length} SIN AVISOS`;
     badge.className = `badge ${broken ? 'failed' : warnings ? 'pending' : 'idle'}`;
     const note = document.querySelector('#history-note');
     if (note) note.textContent = spanNote();
@@ -211,6 +207,7 @@
       render();
       listen();
     } catch (error) {
+      setValidatedRows('history-review', []);
       const body = document.querySelector('#history-body');
       if (body) {
         body.innerHTML = '<tr><td colspan="9" class="audit-analysis-empty">'

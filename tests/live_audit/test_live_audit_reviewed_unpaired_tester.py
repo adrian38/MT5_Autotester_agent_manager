@@ -178,6 +178,19 @@ class ReviewedUnpairedTesterRouteTests(unittest.TestCase):
             "reviewed_unpaired_tester": {},
         }))
 
+    def test_updating_one_checkbox_preserves_marks_from_other_tabs_and_reloads(self):
+        first = tester_pair_key(TRADE)
+        second = tester_pair_key({**TRADE, "symbol": "EURUSD"})
+        mark = {"at": "2026-10-24T08:00:00.000Z"}
+        self.assertEqual(self.post({"update_review": {"key": first, "mark": mark}})[0], 200)
+        self.assertEqual(self.post({"update_review": {"key": second, "mark": mark}})[0], 200)
+        self.assertEqual(self.post({"update_review": {"key": first, "mark": None}}), (
+            200, {"reviewed_unpaired_tester": {second: mark}},
+        ))
+        self.assertEqual(self.post({})[0], 400)
+        reloaded = LiveAuditSettingsStore(self.store.path)
+        self.assertEqual(reloaded.reviewed_unpaired_tester("nodo", "real-a"), {second: mark})
+
     def test_a_malformed_mark_or_an_unknown_use_answers_400(self) -> None:
         status, body = self.post({"reviewed_unpaired_tester": {"eth": "sí"}})
         self.assertEqual(status, 400)
@@ -227,9 +240,9 @@ class ReviewedUnpairedTesterScreenTests(unittest.TestCase):
         self.assertIn("La real habría llevado ${number(esperado, 4)} lotes.", self.analysis)
 
     def test_marking_it_in_analysis_saves_the_same_field(self) -> None:
-        self.assertIn("unpairedReviews[key] = {at: new Date().toISOString()}", self.analysis)
-        self.assertIn("body: JSON.stringify({reviewed_unpaired_tester: value})", self.analysis)
-        self.assertIn("unpairedReviews = previous;", self.analysis)
+        self.assertIn("unpairedReviewsUrl, key, mark, 'reviewed_unpaired_tester'", self.analysis)
+        self.assertIn("body: JSON.stringify({update_review: {key, mark}})", self.reproduction)
+        self.assertIn("setValidatedRows('unpaired-review', reviewedUnpairedRows(rows))", self.analysis)
         self.assertIn("No se pudo guardar la validación", self.analysis)
 
     def test_the_checkbox_shows_up_on_every_row_without_a_real(self) -> None:
@@ -242,12 +255,12 @@ class ReviewedUnpairedTesterScreenTests(unittest.TestCase):
                       self.result)
 
     def test_marking_it_saves_the_date_and_undoes_itself_if_the_save_fails(self) -> None:
-        self.assertIn("unpairedReviews[key] = {at: new Date().toISOString()}", self.result)
+        self.assertIn("const mark = checked ? {at: new Date().toISOString()} : null", self.result)
         self.assertIn("/reviewed-unpaired-tester`", self.result)
-        self.assertIn("body: JSON.stringify({reviewed_unpaired_tester: value})", self.result)
+        self.assertIn("unpairedReviewsUrl, key, mark, 'reviewed_unpaired_tester'", self.result)
         # Una casilla marcada que no llegó al perfil sería una operación fuera
         # de la portada que nadie validó.
-        self.assertIn("unpairedReviews = previous;", self.result)
+        self.assertIn("renderComparisons(currentResult?.comparison_detail || {});", self.result)
         self.assertIn("No se pudo guardar la validación", self.result)
 
     def test_the_screen_and_the_card_build_the_same_fingerprint(self) -> None:
