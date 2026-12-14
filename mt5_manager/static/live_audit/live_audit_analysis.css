@@ -75,7 +75,8 @@ td.audit-analysis-empty { display: table-cell; min-height: 0; padding: 26px 16px
 .lots-table input { width: 100%; max-width: 230px; }
 .lots-caveat { margin: 14px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
 .audit-analysis-table-wrap { overflow-x: auto; }
-.audit-reconciliation-actions { padding: 0 20px 14px; }
+.audit-reconciliation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 20px 0; }
+.audit-reconciliation-actions .attribution-clear { margin-left: auto; }
 .audit-analysis-table { width: 100%; min-width: 820px; border-collapse: collapse; }
 .audit-analysis-table th, .audit-analysis-table td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .audit-analysis-table thead th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
@@ -127,7 +128,6 @@ td.audit-analysis-empty { display: table-cell; min-height: 0; padding: 26px 16px
 .attribution-source small { color: var(--muted); }
 .attribution-source button { padding: 2px 7px; border-radius: 999px; background: transparent; border: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 1.2; }
 .attribution-source button:hover { border-color: #9a3944; color: #ff9da5; }
-.attribution-sources .attribution-clear { margin-left: auto; }
 /* La oferta vive dentro de la celda de estado, debajo de un badge y de un
    párrafo de 11px: un botón del tamaño de los del diálogo la parte en dos. Va
    como pastilla al ritmo de `.degradation-status`, con el verde de acción. */

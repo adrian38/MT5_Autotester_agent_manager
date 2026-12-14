@@ -343,14 +343,16 @@ class LiveAuditAnalysisScreenTests(unittest.TestCase):
         self.assertTrue(sections[1].xpath('.//tbody[@id="unlinked-tester-body"]'))
         self.assertTrue(sections[2].xpath('.//tbody[@id="reproduction-body"]'))
 
-    def test_reconciliation_uploads_are_next_to_their_tables(self) -> None:
-        for upload, body in (
-            ("attribution-upload", "unaccounted-body"), ("pairs-upload", "unlinked-tester-body"),
-        ):
+    def test_reconciliation_actions_are_grouped_above_the_imported_files(self) -> None:
+        sections = self.analysis_page.xpath('//section[.//tbody[@id="unaccounted-body"]]')
+        section, = sections
+        toolbar, = section.xpath('.//*[@id="attribution-sources"]/preceding-sibling::div[1]')
+        for upload in ("attribution-upload", "comment-links-upload", "pairs-upload"):
             with self.subTest(upload=upload):
                 matches = self.analysis_page.xpath(f'//*[@id="{upload}"]')
                 self.assertEqual(len(matches), 1)
-                self.assertTrue(matches[0].xpath(f'ancestor::section[.//tbody[@id="{body}"]]'))
+                self.assertTrue(toolbar.xpath(f'.//label[@id="{upload}"]/input'))
+        self.assertTrue(toolbar.xpath('.//button[@data-clear-attribution][@hidden]'))
 
     def test_every_closed_real_ends_up_accounted_or_said(self) -> None:
         # El objetivo es que cuadre: cada real cerrada acaba emparejada,
@@ -479,7 +481,7 @@ class LiveAuditAnalysisScreenTests(unittest.TestCase):
         )
         self.assertIn("function attributionSources()", self.analysis_script)
         self.assertIn("data-remove-source", self.analysis_script)
-        self.assertIn("data-clear-attribution", self.analysis_script)
+        self.assertIn("document.querySelector('[data-clear-attribution]').hidden = target.hidden", self.analysis_script)
         self.assertIn("{remove_source: remove.dataset.removeSource}", self.analysis_script)
         self.assertIn("{clear: true}", self.analysis_script)
         # Quitar y subir hacen el mismo viaje: guardar y repintar con lo nuevo.

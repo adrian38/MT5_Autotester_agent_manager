@@ -979,12 +979,12 @@ function renderAttributionSources() {
   const target = document.querySelector('#attribution-sources');
   const sources = attributionSources();
   target.hidden = !sources.length;
+  document.querySelector('[data-clear-attribution]').hidden = target.hidden;
   if (target.hidden) return;
   const chips = sources.map(source => `<span class="attribution-source">${escapeHtml(source.name)}
     <small>${escapeHtml(number(source.operations, 0))} op</small>
     <button type="button" data-remove-source="${escapeHtml(source.sha256)}" title="Quitar este Excel y sólo lo que dijo">✕</button></span>`).join('');
-  target.innerHTML = `<span>Excel subidos</span>${chips}`
-    + '<button type="button" class="secondary attribution-clear" data-clear-attribution>Quitar toda la atribución</button>';
+  target.innerHTML = `<span>Excel subidos</span>${chips}`;
 }
 
 // Declarar un lote con la fecha equivocada es el error fácil de este botón,
@@ -1984,7 +1984,7 @@ document.querySelector('#pairs-file').addEventListener('change', event => {
 
 // Delegado: la lista se repinta con cada recálculo, así que escuchar en los
 // botones dejaría los oyentes colgando del marcado viejo.
-document.querySelector('#attribution-sources').addEventListener('click', event => {
+document.querySelector('#attribution-controls').addEventListener('click', event => {
   const remove = event.target.closest('[data-remove-source]');
   const clear = event.target.closest('[data-clear-attribution]');
   if (!remove && !clear) return;
@@ -1993,11 +1993,11 @@ document.querySelector('#attribution-sources').addEventListener('click', event =
     ? '¿Quitar toda la atribución guardada de este uso? Las reales vuelven a quedar sin explicar.'
     : 'Se quitará ese Excel y sólo las operaciones que dijo. ¿Seguir?';
   if (!window.confirm(question)) return;
-  event.target.disabled = true;
-  changeAttribution(change).catch(error => {
-    event.target.disabled = false;
-    showAnalysisError(error.message);
-  });
+  const button = clear || remove;
+  button.disabled = true;
+  changeAttribution(change)
+    .catch(error => showAnalysisError(error.message))
+    .finally(() => { button.disabled = false; });
 });
 
 // Delegado sobre el cuerpo de la tabla, que se repinta entero con cada
