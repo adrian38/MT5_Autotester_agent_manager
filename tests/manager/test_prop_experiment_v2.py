@@ -18,6 +18,7 @@ from mt5_manager.prop.prop_experiment_cache import PropEvidenceCache
 from mt5_manager.prop.prop_experiment_engine import Evaluation, evaluate, executable_pool, result_payload, search
 from mt5_manager.prop.prop_experiment_engine_v2 import AdaptiveCompositionSearch, _growth_builder, search_v2
 from mt5_manager.prop.prop_experiment_engine_v3 import CoverageCompositionSearch, _refine_final_coverage, search_v3
+from mt5_manager.prop.prop_experiment_engine_v4 import search_v4
 from mt5_manager.prop.prop_experiment_periods import _observed_daily_margins
 from mt5_manager.prop.prop_experiment_search import CompositionSearch, CompositionSearchSpace
 from mt5_manager.prop.prop_experiment_service import DEFAULT_SETTINGS, PropExperimentCoordinator
@@ -122,7 +123,7 @@ class PropV2SearchTests(unittest.TestCase):
         program = profile('the5ers-growth')
         settings = {'capital': 5000}
 
-        for engine in (search, search_v2, search_v3):
+        for engine in (search, search_v2, search_v3, search_v4):
             with self.subTest(engine=engine.__name__):
                 by_total = engine(items, axis, program, settings)
                 by_month = engine(items, axis, program, settings, monthly_window=('2025-01-01', '2025-03-26'))

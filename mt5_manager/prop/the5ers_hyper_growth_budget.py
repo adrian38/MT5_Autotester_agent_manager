@@ -6,7 +6,7 @@ import statistics
 from bisect import bisect_left
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Sequence
 
 from .prop_position_book import MarginAudit
@@ -21,6 +21,7 @@ class BudgetAttempt:
     fee_eur: float
     activated_on: str
     last_day: str
+    activated_at: datetime | None = None
 
     @property
     def passed(self) -> bool:
@@ -121,10 +122,12 @@ def simulate_monthly_campaign(
     unfunded = []
     cursor = event = 0
     activated_on = days[0] if days else None
+    activated_at = datetime.fromisoformat(activated_on) if activated_on else None
     while activated_on is not None and cursor < len(series):
         month = activated_on[:7]
         if fee_eur <= 0 or spent[month] + fee_eur > bankroll_eur + 1e-9:
             activated_on = _next_month(month)
+            activated_at = datetime.fromisoformat(activated_on)
             next_cursor = bisect_left(days, activated_on, lo=cursor)
             unfunded.extend(range(cursor, next_cursor))
             cursor, event = next_cursor, 0
@@ -132,8 +135,14 @@ def simulate_monthly_campaign(
         spent[month] += fee_eur
         result = simulate_evaluation(series, cursor, rules, start_event=event, margin_audit=margin_audit,
                                      require_feasible_margin=require_feasible_margin)
-        attempts.append(BudgetAttempt(result, month, fee_eur, activated_on, days[result.end_index - 1]))
+        attempts.append(BudgetAttempt(result, month, fee_eur, activated_on, days[result.end_index - 1],
+                                      activated_at if result.end_event is not None else None))
+        if margin_audit is not None and margin_audit.minute_audit is not None:
+            margin_audit.minute_audit.finish_attempt()
         if not result.completed:
             break
         activated_on, cursor, event = _next_activation(series, days, result, accept_pending_openings)
+        activated_at = (result.resolved_at or datetime.fromisoformat(activated_on)) if activated_on else None
+        if activated_at is not None and result.resolved_at is not None and result.reason == "stop_out":
+            activated_at += timedelta(hours=1)
     return MonthlyCampaign(tuple(attempts), dict(spent), tuple(unfunded))

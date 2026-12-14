@@ -7,9 +7,11 @@ from collections import defaultdict
 from datetime import date, timedelta
 from typing import Any
 
+from .prop_cycle_diagnostics import cycle_diagnostics
 from .prop_experiment_engine import SearchResult, growth_series
+from .prop_minute_diagnostics import MINUTE_HISTORY_FILE, MinuteDiagnostics, load_minute_closes, weak_months
 from .prop_position_book import MarginAudit
-from .prop_profiles import PropProfile
+from .prop_profiles import PropProfile, profile
 from .the5ers_hyper_growth_budget import BudgetAttempt, simulate_monthly_campaign
 from .the5ers_hyper_growth_rules import rules_for_capital
 
@@ -100,18 +102,19 @@ def _monthly_rows(
 
 def attempt_analysis(
     result: SearchResult, axis: Any, profile: PropProfile, settings: dict[str, Any],
+    *, minute_audit=None,
 ) -> dict[str, Any]:
     """Usa exactamente la misma campaña financiada con la que se puntuó la cartera."""
     bankroll = float(settings["bankroll_eur"])
     fee = float(settings["evaluation_fee_eur"])
-    audit = MarginAudit()
+    audit = MarginAudit(minute_audit=minute_audit)
     campaign = simulate_monthly_campaign(
         growth_series(result.strategies, result.allocations, axis), axis.days,
         rules_for_capital(float(settings["capital"])), bankroll, fee, margin_audit=audit,
         accept_pending_openings=bool(result.target_months),
     )
     monthly = _monthly_rows(axis.days, campaign.attempts, campaign.spent_by_month, bankroll)
-    return {
+    analysis = {
         "calendar": _calendar_rows(axis.days, campaign.attempts, campaign.unfunded_days),
         "monthly": monthly,
         "execution": {
@@ -130,3 +133,22 @@ def attempt_analysis(
             "max_attempts_per_month": int((bankroll + 1e-9) / fee) if fee > 0 else 0,
         },
     }
+    if settings.get("engine_version") == "v4":
+        analysis["cycles"] = cycle_diagnostics(campaign, axis.days, monthly, result.evaluation.approval_target,
+                                               result.target_months)
+        if minute_audit is not None:
+            analysis["m1"] = minute_audit.payload()
+    return analysis
+
+
+def phase_one_analysis(found, axis, settings, warnings, settings_path, progress):
+    minute_audit = None
+    path = settings_path.with_name(MINUTE_HISTORY_FILE)
+    if settings["engine_version"] == "v4" and path.is_file():
+        progress("V4 · contrastando los meses flojos con los cierres M1 disponibles")
+        try:
+            months = weak_months(found.evaluation, found.target_months)
+            minute_audit = MinuteDiagnostics(load_minute_closes(path, months), found.strategies, months)
+        except (OSError, ValueError) as error:
+            warnings.append(f"Contraste M1 pendiente: {error}")
+    return attempt_analysis(found, axis, profile(settings["profile_id"]), settings, minute_audit=minute_audit)

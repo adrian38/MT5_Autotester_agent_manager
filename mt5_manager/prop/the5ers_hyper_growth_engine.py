@@ -47,6 +47,9 @@ class GrowthAttempt:
     end_event: int | None = None
     first_open_index: int | None = None
     pending_openings_at_pass: bool = False
+    first_open_at: datetime | None = None
+    resolved_at: datetime | None = None
+    paused_at: tuple[datetime, ...] = ()
 
     @property
     def completed(self) -> bool:
@@ -153,6 +156,7 @@ def _simulate_positions(series, start, end, rules, start_event, margin_audit, re
     book = PositionBook(rules.initial_balance, margin_audit)
     book.require_feasible_margin = require_feasible_margin
     pauses = []
+    paused_at = []
     peak = 0.0
     first_open = None
     reason = 'history_end' if end == len(series) else 'observation_window'
@@ -170,13 +174,21 @@ def _simulate_positions(series, start, end, rules, start_event, margin_audit, re
             break
         if event == 'daily_pause':
             pauses.append(cursor)
+            paused_at.append(events[offset + consumed - 1].time)
         if may_pass and book.balance + 1e-9 >= rules.target_balance:
             reason = 'passed'
             break
+    resolved_at = None
+    if reason in {'passed', 'stop_out'}:
+        if consumed:
+            resolved_at = events[offset + consumed - 1].time
+        elif series[cursor].date:
+            resolved_at = datetime.fromisoformat(series[cursor].date)
     return GrowthAttempt(
         reason == 'passed', reason, start, cursor + 1, days, book.balance,
         peak, len(pauses), tuple(pauses), book.rejections, book.peak_margin, book.minimum_free,
         offset + consumed, first_open, book.pending_openings_at_pass,
+        book.first_open_at, resolved_at, tuple(paused_at),
     )
 
 

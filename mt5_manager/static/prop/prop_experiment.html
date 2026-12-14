@@ -32,7 +32,7 @@
         <label>Bankroll mensual (€)<input id="bankroll_eur" type="number" min="0" step="0.01"></label>
         <label>Coste por prueba (€)<input id="evaluation_fee_eur" type="number" min="0.01" step="0.01"></label>
         <label>Apalancamiento por familia<input id="account_leverage" type="text" readonly></label>
-        <label>Motor de búsqueda<select id="engine_version"><option value="v1">V1</option><option value="v2">V2</option><option value="v3">V3</option></select></label>
+        <label>Motor de búsqueda<select id="engine_version"><option value="v1">V1</option><option value="v2">V2</option><option value="v3">V3</option><option value="v4">V4</option></select></label>
         <label>Aprobaciones mínimas por mes<input id="monthly_approval_target" type="number" min="1" step="1" value="15" required></label>
       </div>
       <p class="history-note"><strong>Fase 1</strong> · OHLC desde el 01-01-2025 hasta el 20-05-2026 inclusive. Requiere alcanzar la meta en cada mes completo, con el presupuesto y el margen intradía de la campaña respetados.</p>
@@ -133,6 +133,12 @@
       <section id="attempt-analysis" class="attempt-analysis" hidden>
         <div class="comparison-head"><div><p class="eyebrow">BANKROLL MENSUAL</p><h3>Pruebas financiadas y calendario</h3></div><label>Mes<select id="attempt-month"></select></label></div>
         <div id="attempt-metrics" class="metrics"></div>
+        <details id="prop-cycle-diagnostics" hidden>
+          <summary>Tiempos por evaluación · V4</summary>
+          <div id="prop-cycle-metrics" class="metrics"></div>
+          <div id="prop-m1-metrics" class="metrics" hidden></div>
+          <div class="table-wrap"><table><thead><tr><th>Prueba</th><th>Activación</th><th>Primera apertura</th><th>Resolución</th><th>Espera inicial</th><th>Desde la apertura</th><th>Tiempo en pausa</th></tr></thead><tbody id="prop-cycle-rows"></tbody></table></div>
+        </details>
         <details id="prop-margin-events" hidden>
           <summary>Posiciones abiertas a la vez en los momentos de mayor exigencia de margen</summary>
           <div id="prop-margin-event-rows"></div>

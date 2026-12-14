@@ -5,6 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from itertools import groupby
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .prop_minute_diagnostics import MinuteDiagnostics
 
 
 @dataclass(frozen=True, eq=False)
@@ -47,6 +51,7 @@ class PositionEvent:
 class MarginAudit:
     peak_used: dict | None = None
     minimum_free: dict | None = None
+    minute_audit: MinuteDiagnostics | None = None
 
     def observe(self, when, equity, margin, positions, marks) -> None:
         if not positions:
@@ -86,6 +91,7 @@ class PositionBook:
         self.peak_margin = 0.0
         self.minimum_free = capital
         self.has_opened = False
+        self.first_open_at: datetime | None = None
         self.pending_openings_at_pass = False
         self.margin_audit = margin_audit
         self.require_feasible_margin = False
@@ -108,6 +114,9 @@ class PositionBook:
 
     def _loss_event(self, when: datetime, equity: float, margin: float, pause: float, stop_out: float) -> str:
         self._observe_margin(when, equity, margin)
+        if self.margin_audit is not None and self.margin_audit.minute_audit is not None:
+            self.margin_audit.minute_audit.observe(when, self.balance, pause, stop_out,
+                                                   self.open_positions, self.marks, equity)
         if equity <= max(pause, stop_out):
             self.balance = equity
             self.open_positions.clear()
@@ -138,7 +147,9 @@ class PositionBook:
             price, rate = self.marks[position.symbol]
             equity += position.floating(price, rate, units)
             margin += position.margin(price, rate, units)
-        self.has_opened = True
+        if not self.has_opened:
+            self.first_open_at = events[0].time
+            self.has_opened = True
         return self.snapshot() if replaced else (equity, margin)
 
     def trade_day(self, events, rules, may_pass: bool) -> tuple[str, float, int]:

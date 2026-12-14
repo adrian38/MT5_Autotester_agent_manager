@@ -62,6 +62,30 @@ la clave `portfolios`, y el doble de prueba reproduce la forma real del contrato
 
 ## Simulación
 
+### Motor V4 y tiempos de cada evaluación
+
+V4 parte de su propia búsqueda y usa las esperas observadas y los ciclos
+largos de los meses débiles para elegir qué incorporaciones y ajustes
+merecen una simulación completa. El resultado de fase 1 ofrece tiempos desde
+la activación, la primera entrada y las pausas, y describe el relevo tras
+stop-out. Las horas son de calendario e incluyen los cierres de mercado.
+
+`python -m tools.prop_v4_diagnose --help` explica cómo reproducir dos
+carteras guardadas sin sustituir el resultado publicado. El diagnóstico
+usa el inventario elegible del manager y conserva las unidades de ambos
+puntos al comparar el apalancamiento histórico con el actualizado. Se
+guardan por separado las cifras de los dos escenarios.
+
+V4 lee opcionalmente `runtime/prop_v4_m1_origen.csv` al informar el
+resultado. El CSV usa las columnas `origin,symbol,campaign_minute,close`.
+La hora es la apertura de la vela M1 en el reloj de fase 1. Se usa el
+cierre de la vela, una vez completo y entre dos eventos del mismo día.
+El informe exige cotización de origen para cada posición abierta en un
+minuto comparable. Conserva el FX del último evento y cuenta por separado
+los minutos con datos parciales o ausentes. Los cruces son estimaciones
+con la secuencia de operaciones de la campaña por eventos. El contraste
+queda en fase 1 y las ejecuciones MT5 de fase 2 siguen siendo manuales.
+
 ### Motor V3 y objetivo editable
 
 V3 obtiene sus propias anclas por mes y lote a partir de la campaña
@@ -469,9 +493,10 @@ fijos y el calendario original de activaciones. El
 margen se calcula con las posiciones abiertas, los precios observados y el
 apalancamiento The5ers. Una cartera con órdenes rechazadas o margen libre
 negativo observado queda fuera de la clasificación utilizable.
-La prueba usa el 1:25 acordado para metales e índices y 1:30 para Forex.
-La ficha pública de Hyper Growth del 2026-12-01 indica 1:7,5 para
-metales e índices. El valor real de una cuenta concreta se comprueba en MT5.
+La prueba usa 1:7,5 para metales e índices y 1:30 para Forex desde el
+2026-12-14. Los diagnósticos de las carteras anteriores también reproducen
+el 1:25 con el que se guardaron. El valor de una cuenta concreta se comprueba
+en MT5.
 La campaña muestra el margen utilizado máximo y el margen libre mínimo, con
 fecha, patrimonio y posiciones que coincidieron en cada uno. Si aprobaciones,
 duración y tasa empatan, el buscador elige el mayor margen libre mínimo.

@@ -193,8 +193,8 @@ class PropExperimentPoolTests(unittest.TestCase):
 
     def test_prop_leverage_replaces_the_origin_brokers_leverage(self) -> None:
         self.assertEqual(destination_contract("EURUSD").leverage, 30.0)
-        self.assertEqual(destination_contract("XAUUSD").leverage, 25.0)
-        self.assertEqual(destination_contract("US500").leverage, 25.0)
+        self.assertEqual(destination_contract("XAUUSD").leverage, 7.5)
+        self.assertEqual(destination_contract("US500").leverage, 7.5)
 
     def test_origin_specs_supply_each_strategys_native_contract_separately(self) -> None:
         stamp = datetime(2025, 1, 2)

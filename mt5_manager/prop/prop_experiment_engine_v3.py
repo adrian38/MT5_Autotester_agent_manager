@@ -80,6 +80,7 @@ def _refine_final_coverage(optimizer, allocations, strategies, axis, months):
 
 
 class CoverageCompositionSearch(CompositionSearchSpace):
+    ENGINE = "V3"
     ROUNDS = 15
     PATIENCE = 5
 
@@ -228,14 +229,14 @@ class CoverageCompositionSearch(CompositionSearchSpace):
 
     def run(self, _incumbent=None):
         base = dict.fromkeys(sorted(self.required), 1)
-        self.stage = "Evaluando estrategias y lotes V3"
+        self.stage = f"Evaluando estrategias y lotes {self.ENGINE}"
         scored = self._single_proposals(base)
         self.seed_leaders = self._anchors(scored)
         ranked = sorted(self.single_lots.items(), key=lambda row: self.rank({**base, row[0]: row[1]}), reverse=True)
         starts = [{**base, key: units} for key, units in self.seed_leaders]
         if base:
             starts.append(base)
-        self.stage = "Búsqueda V3 de parejas por cobertura mensual"
+        self.stage = f"Búsqueda {self.ENGINE} de parejas por cobertura mensual"
         pairs = (candidate for anchor in starts for candidate in self._additions(
             anchor, self._partners(anchor, ranked, wide=True)))
         frontier, seen = self._frontier(chain(starts, pairs), set()), set()
@@ -243,7 +244,7 @@ class CoverageCompositionSearch(CompositionSearchSpace):
             raise ValueError("Ninguna composición inicial sostuvo todas sus posiciones con el margen libre")
         stale = 0
         best = max(result.score for result in self.scores.values())
-        self.stage = "Búsqueda V3 de carteras y cruces"
+        self.stage = f"Búsqueda {self.ENGINE} de carteras y cruces"
         for _ in range(self.ROUNDS):
             if not frontier or stale >= self.PATIENCE:
                 break

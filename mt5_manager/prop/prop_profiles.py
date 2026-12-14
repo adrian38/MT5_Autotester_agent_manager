@@ -44,7 +44,7 @@ class PropProfile:
         return asdict(self)
 
 
-THE5ERS_GROWTH_LEVERAGE = {"Forex": 30.0, "Metals": 25.0, "Indices": 25.0}
+THE5ERS_GROWTH_LEVERAGE = {"Forex": 30.0, "Metals": 7.5, "Indices": 7.5}
 
 
 PROFILES = (
@@ -64,7 +64,7 @@ PROFILES = (
         "the5ers-growth", "The5ers", "Hyper Growth (1-Step)", (
             PropPhase("Evaluación", 10.0, 3.0, 6.0),
         ), "00:00 servidor", "https://the5ers.com/hyper-growth/",
-        verified_on="2026-11-21",
+        verified_on="2026-12-14",
         note="La pausa diaria del 3% detiene la operativa hasta el día siguiente; no falla la cuenta.",
         account_sizes=(5000.0, 10000.0, 20000.0),
         account_leverage=THE5ERS_GROWTH_LEVERAGE["Forex"],

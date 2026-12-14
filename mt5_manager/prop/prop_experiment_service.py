@@ -15,6 +15,7 @@ from .prop_experiment_cache import PropEvidenceCache
 from .prop_experiment_engine import SearchResult, evaluate, result_payload, search
 from .prop_experiment_engine_v2 import search_v2
 from .prop_experiment_engine_v3 import search_v3
+from .prop_experiment_engine_v4 import search_v4
 from .prop_experiment_inputs import load_executable
 from .prop_experiment_periods import (
     PHASE_ONE_FIRST_DAY, PHASE_ONE_FROM, PHASE_ONE_LAST_DAY, PHASE_ONE_TO,
@@ -22,7 +23,7 @@ from .prop_experiment_periods import (
     PHASE_TWO_FROM, PHASE_TWO_TO, completed_phase_one, replay_window,
 )
 from .prop_experiment_pool import load_inventory
-from .prop_experiment_reporting import attempt_analysis
+from .prop_experiment_reporting import attempt_analysis, phase_one_analysis
 from .prop_monthly_target import MONTHLY_APPROVAL_TARGET
 from .prop_phase_one_acceptance import PHASE_ONE_CAMPAIGN, phase_one_acceptance
 from .prop_profiles import EXPERIMENT_PROFILE_IDS, profile, profiles_payload
@@ -37,7 +38,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "include_manual_portfolios": True, "active_portfolios_only": False,
     "include_grids": False, "auto_continue": False, "engine_version": "v1",
 }
-SEARCH_ENGINES = {"v1": search, "v2": search_v2, "v3": search_v3}
+SEARCH_ENGINES = {"v1": search, "v2": search_v2, "v3": search_v3, "v4": search_v4}
 RESULT_SCHEMA_VERSION = 12
 PREVIOUS_CAMPAIGN_VERSIONS = (10, 11)
 
@@ -86,7 +87,7 @@ def normalize_settings(raw: dict[str, Any], *, migrate: bool = False) -> dict[st
     engine = value["engine_version"]
     if not isinstance(engine, str) or engine not in SEARCH_ENGINES:
         if not migrate:
-            raise ValueError("Selecciona el motor V1, V2 o V3")
+            raise ValueError("Selecciona el motor V1, V2, V3 o V4")
         engine = DEFAULT_SETTINGS["engine_version"]
     target = value["monthly_approval_target"]
     if type(target) is not int or target < 1:
@@ -387,7 +388,6 @@ class PropExperimentCoordinator:
         pool_settings = {**settings, 'historical': historical}
         args = (pool_settings, self.source_factory, self._checkpoint,
                 self.active_members_factory, self.symbol_settings_factory)
-        # V1 y V2 leen los mismos sets e informes: los dos reutilizan lo ya procesado.
         path = self.settings_path.with_name("prop_experiment_evidence.sqlite3")
         self._checkpoint("Actualizando sets e informes OHLC" if refresh else "Preparando sets e informes OHLC guardados")
         with PropEvidenceCache(path, refresh=refresh) as cache:
@@ -429,9 +429,8 @@ class PropExperimentCoordinator:
         options = {"incumbent": incumbent} if version == "v1" else {}
         found = SEARCH_ENGINES[version](*args, monthly_window=(PHASE_ONE_FROM, PHASE_ONE_TO), **options)
         payload = result_payload(found, axis, float(settings["capital"]))
-        payload["attempt_analysis"] = attempt_analysis(
-            found, axis, profile(settings["profile_id"]), settings,
-        )
+        payload["attempt_analysis"] = phase_one_analysis(found, axis, settings, warnings, self.settings_path,
+                                                         self._checkpoint)
         payload.update({
             "kind": "prop_portfolio", "name": "Portafolio Prop", "revision": 1,
             "result_schema_version": RESULT_SCHEMA_VERSION,
@@ -472,9 +471,8 @@ class PropExperimentCoordinator:
             self._checkpoint, required_keys=required, monthly_window=(PHASE_ONE_FROM, PHASE_ONE_TO),
         )
         updated = result_payload(found, axis, float(settings["capital"]))
-        updated["attempt_analysis"] = attempt_analysis(
-            found, axis, profile(settings["profile_id"]), settings,
-        )
+        updated["attempt_analysis"] = phase_one_analysis(found, axis, settings, warnings, self.settings_path,
+                                                         self._checkpoint)
         previous = dict(self.result or {})
         previous.pop("previous_revision", None)
         updated.update({
@@ -484,6 +482,7 @@ class PropExperimentCoordinator:
                               "valuation_currency"}},
             "result_schema_version": RESULT_SCHEMA_VERSION,
             "revision": int((self.result or {}).get("revision") or 1) + 1,
+            "profile": profile(settings["profile_id"]).payload(),
             "previous_revision": previous,
             "origins": origins, "warnings": warnings + [REPLAY_WARNING],
             "pool": _pool_payload(executable, origins, discarded),

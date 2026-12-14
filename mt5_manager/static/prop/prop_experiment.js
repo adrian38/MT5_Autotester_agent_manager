@@ -8,6 +8,8 @@ let managedSymbol = "";
 let managedSymbolSets = [];
 let phaseTwoRows = [];
 let attemptCalendar = [];
+let attemptCycles = null;
+let attemptM1 = null;
 let engineBeforeRun = null;
 let inventoryRequest, inventoryRefresh;
 
@@ -431,6 +433,36 @@ function renderAttemptMonth(month) {
     cells.push(calendarDay(byDate.get(date), day));
   }
   target.innerHTML = cells.join("");
+  renderCycleMonth(month);
+}
+
+function renderCycleMonth(month) {
+  const summary = attemptCycles?.months?.find(row => row.month === month);
+  document.querySelector("#prop-cycle-diagnostics").hidden = !summary;
+  if (!summary) return;
+  const hours = value => value == null ? "—" : `${number(value, 1)} h`;
+  const stamp = value => value ? esc(value.replace("T", " ").slice(0, 16)) : "—";
+  document.querySelector("#prop-cycle-metrics").innerHTML =
+    metric("Espera inicial en el mes", hours(summary.wait_hours))
+    + metric("Desde la primera apertura en el mes", hours(summary.after_first_hours))
+    + metric("De ese tiempo, pausa diaria", hours(summary.pause_hours))
+    + metric("Relevo tras stop-out en el mes", hours(summary.cooldown_hours));
+  renderMinuteMonth(month);
+  const attempts = attemptCycles.attempts.filter(row =>
+    row.activated_at.slice(0, 7) <= month && row.observed_until.slice(0, 7) >= month);
+  document.querySelector("#prop-cycle-rows").innerHTML = attempts.map(row =>
+    `<tr><td>${esc(row.attempt)}</td><td>${stamp(row.activated_at)}</td><td>${stamp(row.first_open_at)}</td><td>${stamp(row.resolved_at)}</td><td>${hours(row.wait_hours)}</td><td>${hours(row.open_to_end_hours)}</td><td>${hours(row.pause_hours)}</td></tr>`).join("");
+}
+
+function renderMinuteMonth(month) {
+  const panel = document.querySelector("#prop-m1-metrics");
+  const row = attemptM1?.months.find(item => item.month === month);
+  panel.hidden = !row;
+  if (!row) return;
+  panel.innerHTML = metric("M1 de origen · minutos completos", number(row.complete_minutes || 0))
+    + metric("M1 · minutos parciales o sin barras", number((row.partial_minutes || 0) + (row.missing_minutes || 0)))
+    + metric("Margen libre mínimo en M1", amount(row.minimum_free?.free, "EUR"))
+    + metric("M1 · minutos bajo algún umbral", number(row.crossing_minutes || 0));
 }
 
 function renderMarginEvents(result) {
@@ -459,6 +491,9 @@ function renderAttemptAnalysis(result) {
   const bankroll = analysis.bankroll || {};
   const monthly = analysis.monthly || [];
   attemptCalendar = analysis.calendar || [];
+  attemptCycles = analysis.cycles;
+  attemptM1 = analysis.m1;
+  document.querySelector("#prop-cycle-diagnostics").hidden = true;
   document.querySelector("#attempt-metrics").innerHTML =
     metric("Bankroll que se reinicia cada mes", `€${number(bankroll.monthly_eur)}`)
     + metric("Compras que permite el presupuesto mensual", bankroll.max_attempts_per_month || 0)

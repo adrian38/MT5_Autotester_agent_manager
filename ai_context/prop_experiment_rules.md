@@ -68,13 +68,12 @@ mandan y se incorporan a este archivo.
 
 ## Lotes y margen
 
-- La configuración de la prueba usa Forex 1:30, metales e índices 1:25.
-  Conservar esta configuración mientras sigamos evaluando esa prueba.
-  La [referencia del 29 de octubre de 2026](https://propcrab.io/en/firms/the5ers/programs/the5ers-hyper-growth)
-  recoge ese 1:25. La [ficha pública de Hyper Growth del 1 de diciembre](https://www.the5ers.com/faqs/what-is-the-leverage-in-the-hyper-growth-program/)
-  indica 1:7,5 para metales e índices. Ante diferencias, contrastar y
-  registrar la especificación del símbolo que aplica al terminal de la cuenta
-  evaluada. Una ficha pública nueva no cambia por sí sola el escenario acordado.
+- Desde el 2026-12-14, por indicación del usuario, la campaña nueva usa
+  Forex 1:30 y metales e índices 1:7,5, según la
+  [ficha oficial de Hyper Growth](https://www.the5ers.com/faqs/what-is-the-leverage-in-the-hyper-growth-program/).
+  Los resultados guardados conservan sus propios lotes y el apalancamiento
+  histórico. El 1:25 anterior sirve para reproducir sus cifras. Antes de usar
+  una cuenta concreta, confirmar la especificación de sus símbolos en destino.
 - Usar contrato, paso de lote y exposición equivalente en el bróker de
   origen y en el destino. Para cada apertura, comprobar el margen de todas
   las posiciones que coinciden en el tiempo contra el patrimonio y el margen
@@ -87,11 +86,19 @@ mandan y se incorporan a este archivo.
 
 ## Motores y comparación
 
-- V1, V2 y V3 son búsquedas independientes. Cada motor ejecuta su propia
+- V1, V2, V3 y V4 son búsquedas independientes. Cada motor ejecuta su propia
   búsqueda y prescinde de las carteras, lotes y puntuaciones de los demás
   como punto de partida o resultado mínimo. Se pueden
   compartir la campaña, la valoración de margen, las fuentes, la caché de
   informes y las primitivas de evaluación de propuestas.
+- V4 mide por cuenta y mes el tiempo hasta la primera apertura, el tiempo
+  hasta la resolución, las pausas y el relevo tras stop-out. Usa las esperas
+  y los ciclos largos de sus meses flojos para ordenar propuestas. Cada
+  ajuste vuelve a pasar la campaña completa con la puntuación y la meta
+  vigentes. El contraste M1 se hace con barras disponibles de origen y
+  declara los minutos con cobertura completa, parcial o ausente. Estima
+  patrimonio y margen en esos cierres manteniendo la última conversión FX.
+  Es evidencia diagnóstica de fase 1.
 - V2 y V3 deben buscar una mejora real en cumplimiento mensual, aprobaciones y
   rapidez. Comparar ambos motores en ejecuciones separadas con el mismo pool,
   periodo, presupuesto, precios, reglas de ejecución y criterio de evaluación. Informar los
@@ -132,6 +139,28 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-14, usuario.** Diagnosticar las carteras de 130 y equilibrada
+  en un motor V4, con foco en diciembre y los meses flojos. Contrastar M1
+  disponible, mantener 15 aprobaciones por mes completo y seguir en fase 1.
+  Actualizar el perfil a Forex 1:30 y metales e índices 1:7,5.
+- **2026-12-14, diagnóstico.** Con el 1:25 histórico se reproducen las
+  130 y 113 aprobaciones con el inventario de 3.003 estrategias del manager.
+  En diciembre de 2025, la mediana desde la primera
+  apertura hasta la resolución fue 96,16 y 80,55 horas, frente a 2,45 y
+  2,07 horas hasta la primera apertura. Quedaron 636 € y 584 € del mes.
+  Los mismos lotes al 1:7,5 registraron 4.462 y 2.424 rechazos y quedan fuera
+  por margen. El M1 de origen cubre sólo parte de los intervalos. En la
+  cartera de 130, el cierre M1 del 10 de diciembre a las 10:47 dejó el
+  patrimonio estimado por debajo de la pausa que el replay registró a las
+  11:40:40. Es un contraste de fase 1 con el mismo libro de posiciones.
+  Los informes se guardaron en `runtime/prop_v4_diagnostico_carteras.json`
+  y `runtime/prop_v4_diagnostico_m1.json`.
+- **2026-12-14, comparación parcial.** Sobre 24 estrategias del mismo
+  inventario, con el apalancamiento nuevo y la campaña completa, V3 y V4
+  obtuvieron 21 aprobaciones, mediana de 15 días, ningún rechazo y los
+  mismos recuentos en los 16 meses completos. V3 comparó 42.509 propuestas
+  en 256,27 s y V4 42.422 en 231,48 s. La comparación se conserva en
+  `runtime/prop_v4_muestra_independiente.json`.
 - **2026-12-13, diagnóstico.** Trasladar a la cartera de 113 ajustes de lote
   asociados a los cierres de diciembre produjo una candidata con cinco
   aprobaciones en ese mes. Proteger diciembre en otras 478 propuestas

@@ -133,7 +133,7 @@ class PropExperimentRouteTests(unittest.TestCase):
         self.assertEqual(profile["account_sizes"], [5000.0, 10000.0, 20000.0])
         self.assertEqual(profile["account_leverage"], 30.0)
         self.assertEqual(profile["leverage_by_family"], {
-            "Forex": 30.0, "Metals": 25.0, "Indices": 25.0,
+            "Forex": 30.0, "Metals": 7.5, "Indices": 7.5,
         })
         self.assertEqual(profile["symbol_families"], ["Forex", "Metals", "Indices"])
         self.assertEqual(config["settings"]["bankroll_eur"], 1000.0)
@@ -153,12 +153,13 @@ class PropExperimentRouteTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn('id="engine_version"', page)
         self.assertIn('<option value="v3">V3</option>', page)
+        self.assertIn('<option value="v4">V4</option>', page)
         self.assertIn('id="monthly_approval_target"', page)
         self.assertIn('<input id="refresh_pool" type="checkbox" aria-describedby="refresh-pool-note">', page)
         self.assertNotIn('#refresh_pool").disabled', self.request('/prop_experiment.js')[1])
-        self.assertEqual(self.request('/api/prop-experiment/settings', {'engine_version': 'v4'})[0], 400)
+        self.assertEqual(self.request('/api/prop-experiment/settings', {'engine_version': 'v5'})[0], 400)
         coordinator = self.manager.prop_experiments
-        for engine in ('v1', 'v2', 'v3'):
+        for engine in ('v1', 'v2', 'v3', 'v4'):
             with self.subTest(engine=engine):
                 dispatched = threading.Event()
                 with mock.patch.object(coordinator, '_worker', side_effect=lambda *_: dispatched.set()) as worker:

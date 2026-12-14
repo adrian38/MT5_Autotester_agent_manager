@@ -72,7 +72,7 @@ class PropExecutionTests(unittest.TestCase):
         items, _, _ = replay_window([strategy], axis, day, day, rates=ObservedEuroRates([], [eurusd]))
         self.assertEqual((items[0].lot_per_unit, items[0].source_lot_per_unit), (0.01, 0.05))
         self.assertAlmostEqual(items[0].series[0], 50)
-        self.assertAlmostEqual(items[0].lab.margin_per_unit, 50 * 118.685 / 1.2 / 25)
+        self.assertAlmostEqual(items[0].lab.margin_per_unit, 50 * 118.685 / 1.2 / 7.5)
         replay = simulate_evaluation(growth_series(items, {'silver': 56}, axis))
         self.assertEqual(replay.margin_rejections, 1)
         self.assertEqual(replay.final_balance, 5000)
