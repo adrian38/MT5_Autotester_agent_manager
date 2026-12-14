@@ -35,9 +35,10 @@ function setValidatedRows(kind, rows) {
         : '<small>Excel de enlaces</small>'}</td>
     </tr>`)
   ));
-  document.querySelector('#validated-body').innerHTML = contents.join('');
+  document.querySelector('#validated-body').innerHTML = contents.length
+    ? contents.join('')
+    : '<tr><td colspan="5" class="audit-analysis-empty">No hay filas validadas ni resueltas.</td></tr>';
   document.querySelector('#validated-count').textContent = String(contents.length);
-  document.querySelector('#validated-items').hidden = !contents.length;
 }
 
 function reviewedStrategy(group, mark, verdict) {

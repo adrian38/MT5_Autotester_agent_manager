@@ -134,15 +134,16 @@
         <p>Marca Validada después de revisar una estrategia. Se desmarca si aparece una señal nueva o empeora una que ya viste. Los avisos ya revisados de beneficio medio o actividad salen de <em>Portafolios activos</em> y del resumen del mes.</p>
       </details>
     </section>
-    <section id="validated-items" class="panel-card audit-analysis-section" hidden>
-      <div class="panel-title"><div><h2>Validadas y resueltas</h2><p class="subtitle">Revisiones guardadas y operaciones resueltas por el Excel de enlaces. Puedes retirar tus marcas manuales desde aquí.</p></div><span id="validated-count" class="badge idle"></span></div>
+    <details id="validated-items" class="panel-card audit-analysis-section">
+      <summary class="validated-summary">Validadas y resueltas <span id="validated-count" class="badge idle">0</span></summary>
+      <p class="audit-analysis-note-text">Revisiones guardadas y operaciones resueltas por el Excel de enlaces. Puedes retirar tus marcas manuales desde aquí.</p>
       <div class="audit-analysis-table-wrap">
         <table class="audit-analysis-table">
           <thead><tr><th>Origen</th><th>Estrategia u operación</th><th>Resultado</th><th>Fecha de validación</th><th>Validada</th></tr></thead>
           <tbody id="validated-body"></tbody>
         </table>
       </div>
-    </section>
+    </details>
   </main>
 
   <dialog id="lots-dialog" class="lots-dialog" aria-labelledby="lots-title">

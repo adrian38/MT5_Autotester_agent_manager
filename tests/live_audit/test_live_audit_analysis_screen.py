@@ -335,6 +335,13 @@ class LiveAuditAnalysisScreenTests(unittest.TestCase):
             static_source("live_audit_history.js"),
         )
 
+    def test_validated_table_starts_folded_with_its_count_visible(self) -> None:
+        panel, = self.analysis_page.xpath('//main/details[@id="validated-items"]')
+        self.assertNotIn("open", panel.attrib)
+        self.assertNotIn("hidden", panel.attrib)
+        self.assertEqual(panel.xpath('./summary/span[@id="validated-count"]/text()'), ["0"])
+        self.assertTrue(panel.xpath('.//tbody[@id="validated-body"]'))
+
     def test_reconciliation_tables_follow_the_strategy_chart(self) -> None:
         sections = self.analysis_page.xpath(
             '//section[.//*[@id="strategy-chart"]]/following-sibling::section'

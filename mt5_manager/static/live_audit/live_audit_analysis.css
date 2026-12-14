@@ -86,6 +86,8 @@ td.audit-analysis-empty { display: table-cell; min-height: 0; padding: 26px 16px
 .audit-analysis-table tbody tr:last-child th, .audit-analysis-table tbody tr:last-child td { border-bottom: 0; }
 .audit-analysis-valleys { min-width: 154px; font-variant-numeric: tabular-nums; }
 #validated-items tbody th { max-width: 360px; overflow-wrap: anywhere; }
+.validated-summary { cursor: pointer; padding: 18px 20px; font-size: 17px; font-weight: 750; }
+.validated-summary .badge { margin-inline-start: 6px; vertical-align: middle; }
 .audit-history-decisions tbody th { max-width: 230px; overflow-wrap: anywhere; }
 .audit-history-decision { min-width: 216px; max-width: 300px; }
 .audit-history-decision > div { margin-top: 6px; font-size: 13px; line-height: 1.45; }
