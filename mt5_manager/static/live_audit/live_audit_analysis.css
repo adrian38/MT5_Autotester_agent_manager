@@ -75,6 +75,7 @@ td.audit-analysis-empty { display: table-cell; min-height: 0; padding: 26px 16px
 .lots-table input { width: 100%; max-width: 230px; }
 .lots-caveat { margin: 14px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
 .audit-analysis-table-wrap { overflow-x: auto; }
+.audit-reconciliation-actions { padding: 0 20px 14px; }
 .audit-analysis-table { width: 100%; min-width: 820px; border-collapse: collapse; }
 .audit-analysis-table th, .audit-analysis-table td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .audit-analysis-table thead th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }

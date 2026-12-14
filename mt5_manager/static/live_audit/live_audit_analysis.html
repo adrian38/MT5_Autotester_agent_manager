@@ -23,13 +23,6 @@
     </div>
     <div class="header-actions">
       <button id="open-lots" type="button" class="secondary">Lotes por estrategia</button>
-      <!-- El texto va en su propio `span`: escribir en el `textContent` del
-           `label` borraría el `input`, que es hijo suyo, y la subida sólo
-           funcionaría una vez. -->
-      <label id="attribution-upload" class="button secondary" title="Excel con la columna que dice a qué estrategia pertenece cada real sin pareja"><span id="attribution-label">Atribuir reales sin pareja</span><input id="attribution-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
-      <!-- El que corrige al auditor, no el que lo completa: alcanza a las
-           filas ya emparejadas y un ticket vacío las deja sin real. -->
-      <label id="pairs-upload" class="button secondary" title="Excel con las columnas Fila, Ticket y Nota para corregir enlaces que el auditor hizo mal. Ticket vacío = esa fila no tiene real"><span id="pairs-label">Corregir enlaces</span><input id="pairs-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
       <!-- La tabla la aporta el usuario y sólo enlaza `.set` del portafolio. -->
       <label id="comment-links-upload" class="button secondary" title="Documento Word con la tabla «Nombre del setfile» / «EA_Comment»"><span id="comment-links-label">Enlazar por comentario</span><input id="comment-links-file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></label>
       <a id="result-link" class="button secondary" href="#">Ver detalle de operaciones</a>
@@ -69,6 +62,12 @@
     </section>
     <section class="panel-card audit-analysis-section">
       <div class="panel-title"><div><p class="eyebrow">CUADRE</p><h2>Reales que no cuentan en ninguna estrategia</h2><p class="subtitle">Cierres de la cuenta real que ninguna operación del tester reclamó y que tampoco has atribuido. El auditor no puede decidir de quién son: el magic del terminal real no tiene por qué coincidir con el del <code>.set</code> y aquí ni se publica, y el símbolo sólo basta cuando un único miembro del portafolio lo opera. Sube el Excel con la columna de estrategia y cada una pasa a su sitio; las que marques como ajenas salen también de la curva Real. También salen aquí los cierres que el filtro de lote descartó antes de comparar: ese filtro es una conjetura sobre el tamaño de la posición, así que la última palabra es tuya. Si descartó uno porque <strong>subiste el lote a mano</strong>, no hace falta el Excel ni cambiar la configuración: dile desde esa operación que la estrategia pasa a operar ese tamaño y el lote anterior se queda describiendo lo de antes.</p></div><span id="unaccounted-count" class="badge idle">—</span></div>
+      <div class="audit-reconciliation-actions">
+        <!-- El texto va en su propio `span`: escribir en el `textContent` del
+             `label` borraría el `input`, que es hijo suyo, y la subida sólo
+             funcionaría una vez. -->
+        <label id="attribution-upload" class="button secondary" title="Excel con la columna que dice a qué estrategia pertenece cada real sin pareja"><span id="attribution-label">Atribuir reales sin pareja</span><input id="attribution-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
+      </div>
       <div class="audit-analysis-table-wrap">
         <table class="audit-analysis-table">
           <thead><tr><th>Operación</th><th>Apertura</th><th>Cierre</th><th>PnL</th><th>Estado</th></tr></thead>
@@ -82,6 +81,11 @@
     </section>
     <section class="panel-card audit-analysis-section">
       <div class="panel-title"><div><p class="eyebrow">CUADRE · EJECUTADAS</p><h2>Ejecutadas en demo que la cuenta no ejecutó</h2><p class="subtitle">Operaciones que el <strong>Strategy Tester sí cerró</strong> y para las que el auditor no encontró ninguna real. No es el mismo hecho que la tabla de arriba —aquélla son cierres reales sin dueño y éstas son operaciones que la cuenta nunca llegó a abrir—, así que se cuentan aparte en <em>Portafolios activos</em>. Si crees que su real sí existe, emparejala a mano desde <strong>Ver resultado</strong>: eso le pone real a la fila y la vuelve a medir con las tolerancias de siempre. Marca <strong>Validada</strong> la que ya hayas mirado y no tenga real que buscar: deja de contar en <em>Portafolios activos</em> sin tocar el veredicto. Hasta ahora lo único que las callaba era validar la estrategia entera en <em>Demo contra real</em>, que dice algo mucho más fuerte. La marca es de la operación, no de la fila, así que sigue valiendo cuando el uso se vuelve a auditar.</p></div><span id="unlinked-tester-count" class="badge idle">—</span></div>
+      <div class="audit-reconciliation-actions">
+        <!-- El que corrige al auditor, no el que lo completa: alcanza a las
+             filas ya emparejadas y un ticket vacío las deja sin real. -->
+        <label id="pairs-upload" class="button secondary" title="Excel con las columnas Fila, Ticket y Nota para corregir enlaces que el auditor hizo mal. Ticket vacío = esa fila no tiene real"><span id="pairs-label">Corregir enlaces</span><input id="pairs-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
+      </div>
       <div class="audit-analysis-table-wrap">
         <table class="audit-analysis-table">
           <thead><tr><th>Operación</th><th>Apertura</th><th>Cierre</th><th>PnL del tester</th><th>Estado</th><th>Validada</th></tr></thead>

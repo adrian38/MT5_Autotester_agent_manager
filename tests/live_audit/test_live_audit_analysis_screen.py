@@ -343,6 +343,15 @@ class LiveAuditAnalysisScreenTests(unittest.TestCase):
         self.assertTrue(sections[1].xpath('.//tbody[@id="unlinked-tester-body"]'))
         self.assertTrue(sections[2].xpath('.//tbody[@id="reproduction-body"]'))
 
+    def test_reconciliation_uploads_are_next_to_their_tables(self) -> None:
+        for upload, body in (
+            ("attribution-upload", "unaccounted-body"), ("pairs-upload", "unlinked-tester-body"),
+        ):
+            with self.subTest(upload=upload):
+                matches = self.analysis_page.xpath(f'//*[@id="{upload}"]')
+                self.assertEqual(len(matches), 1)
+                self.assertTrue(matches[0].xpath(f'ancestor::section[.//tbody[@id="{body}"]]'))
+
     def test_every_closed_real_ends_up_accounted_or_said(self) -> None:
         # El objetivo es que cuadre: cada real cerrada acaba emparejada,
         # atribuida a una estrategia, o en la tabla de cuadre con su motivo.
