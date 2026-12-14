@@ -165,6 +165,22 @@ class AnnotatedRowsTests(unittest.TestCase):
     def row(self, **changes) -> dict:
         return {**alarm(), "evidence": {"crossed": True}, "rate": {}, **changes}
 
+    def test_tester_alert_reopens_an_old_review_and_reopens_again_if_it_worsens(self):
+        valley = {"lot": 5, "depth": 100, "exceeded": True}
+        row = self.row(verdict="normal", tester_valley=valley)
+        stored = {STRATEGY: mark("", None)}
+        reviews.annotate([row], stored)
+        self.assertFalse(row["reviewed"])
+        stored[STRATEGY]["findings"] = row["review_findings"]
+        stored = reviews.normalize_reviewed_degradation_strategies(stored)
+        self.assertTrue(reviews.reviewed_row(stored, row))
+        self.assertTrue(reviews.reviewed_row(stored, {
+            **row, "tester_valley": {**valley, "depth": 109},
+        }))
+        self.assertFalse(reviews.reviewed_row(stored, {
+            **row, "tester_valley": {**valley, "depth": 111},
+        }))
+
     def test_the_server_says_what_level_the_row_is_at(self):
         annotated = reviews.annotate([self.row()], {})
         self.assertEqual(annotated[0]["review_level"], "crossed")

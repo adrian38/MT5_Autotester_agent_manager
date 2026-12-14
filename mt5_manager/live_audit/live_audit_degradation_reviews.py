@@ -37,6 +37,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .live_audit_degradation import tester_findings
+
 DEGRADED = "degraded"
 """`DEGRADA`: hay evidencia de deterioro. Es lo que justifica retirarla."""
 
@@ -58,6 +60,10 @@ SAME_LEVEL_MARGIN_SIGMA = 0.5
 Es el equivalente de `SAME_VERDICT_MARGIN_PCT` de `live_audit_reproduction.js`
 en la unidad de esta tabla. Con tolerancia cero la primera re-ejecución
 retiraría validaciones que nadie ha empeorado."""
+
+
+FINDING_KEYS = {"record_drawdown", "unusual_drawdown", "unusual_loss", "recent_warning"}
+SAME_FINDING_MARGIN = 0.10
 
 
 def _sigma(value: Any) -> float | None:
@@ -132,6 +138,18 @@ def _mark_of(marks: Any, row: dict[str, Any]) -> Any:
     return marks.get(str(row.get("strategy") or ""))
 
 
+def _covers_findings(mark: dict[str, Any], findings: dict[str, float]) -> bool:
+    previous = mark.get("findings") or {}
+    for kind, current in findings.items():
+        before = previous.get(kind)
+        if before is None:
+            return False
+        margin = SAME_LEVEL_MARGIN_SIGMA if kind == "recent_warning" else before * SAME_FINDING_MARGIN
+        if current > before + margin:
+            return False
+    return True
+
+
 def reviewed_row(marks: Any, row: dict[str, Any]) -> bool:
     """Si esta fila entera está validada: su veredicto **y** su ritmo.
 
@@ -141,12 +159,12 @@ def reviewed_row(marks: Any, row: dict[str, Any]) -> bool:
     mantiene fuera, igual que en la tabla de reproducción.
     """
     mark = _mark_of(marks, row)
-    if mark is None:
+    if not isinstance(mark, dict):
         return False
     level = level_of(row)
     if level and not covers(mark, level, row.get("deviations")):
         return False
-    return not is_slow(row) or covers_slow(mark)
+    return (not is_slow(row) or covers_slow(mark)) and _covers_findings(mark, tester_findings(row))
 
 
 def annotate(rows: list[dict[str, Any]], marks: Any) -> list[dict[str, Any]]:
@@ -167,6 +185,7 @@ def annotate(rows: list[dict[str, Any]], marks: Any) -> list[dict[str, Any]]:
         row["review"] = dict(mark) if isinstance(mark, dict) else {}
         row["review_level"] = level_of(row)
         row["review_slow"] = is_slow(row)
+        row["review_findings"] = tester_findings(row)
     return rows
 
 
@@ -177,6 +196,18 @@ def _mark_text(value: Any, key: str, maximum: int) -> str:
     if len(result) > maximum:
         raise ValueError(f"{key} no puede superar {maximum} caracteres")
     return result
+
+
+def _normalize_findings(value: Any) -> dict[str, float]:
+    if not isinstance(value, dict) or value.keys() - FINDING_KEYS:
+        raise ValueError("Las señales de la estrategia no tienen un formato válido")
+    findings = {}
+    for kind, raw in value.items():
+        amount = _sigma(raw)
+        if amount is None or amount < 0:
+            raise ValueError(f"{kind} debe ser un número no negativo")
+        findings[kind] = amount
+    return findings
 
 
 def _normalized_mark(strategy: str, mark: Any) -> dict[str, Any]:
@@ -209,6 +240,8 @@ def _normalized_mark(strategy: str, mark: Any) -> dict[str, Any]:
         if deviations is None:
             raise ValueError(f"{field}[{strategy}].deviations debe ser un número")
         normalized["deviations"] = deviations
+    if "findings" in mark:
+        normalized["findings"] = _normalize_findings(mark["findings"])
     return normalized
 
 

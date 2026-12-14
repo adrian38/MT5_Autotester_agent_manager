@@ -134,6 +134,12 @@ margen es `SAME_LEVEL_MARGIN_SIGMA = 0.5`.
 
 ### Se esconde al leer, no al medir
 
+La casilla aparece en todas las estrategias de Análisis. La marca guarda
+también las señales del tester (`findings`). Una señal nueva o una caída o
+pérdida que crece más del 10 % por lote vuelve a abrir la revisión. Para la
+media de los últimos seis meses se conserva el margen de 0,5 sigmas.
+Las marcas antiguas cubren los avisos que pudieron revisar en su día.
+
 `live_audit_degradation_alerts.review` deja lo medido en el estado del cron con
 un candado de `execution_id@CRITERION`, así que filtrar ahí dejaría la
 validación sin efecto **hasta la auditoría siguiente**: una semana mirando una

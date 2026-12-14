@@ -1390,39 +1390,17 @@ function rateNote(row) {
 // ritmo o los dos— y también la fila que conserva su marca aunque haya
 // mejorado, o no habría forma de retirarla. Quién está tapado lo dice el
 // servidor en `reviewed`; aquí sólo se pinta.
-const DEGRADATION_LEVELS = {
-  degraded: 'DEGRADA', crossed: 'AVISO FUERTE', warning: 'AVISO',
-};
-
-function degradationMarkLabel(mark) {
-  const level = DEGRADATION_LEVELS[mark.verdict] || '';
-  const sigmas = mark.deviations === null || mark.deviations === undefined
-    ? '' : ` (${sigmaText(mark.deviations)})`;
-  if (level) return `${level}${sigmas}`;
-  return mark.slow ? 'cuando sólo operaba menos' : 'sin aviso';
-}
-
 function degradationReviewNote(row) {
   const mark = row.review && row.review.at ? row.review : null;
   if (row.reviewed) {
     const since = reviewDate(mark && mark.at);
-    return `<small>Fuera de Portafolios activos y del resumen del mes${
+    return `<small>Revisada${
       since ? ` desde el ${escapeHtml(since)}` : ''}.</small>`;
   }
-  if (mark) {
-    return `<small class="degradation-off">La validaste con ${
-      escapeHtml(degradationMarkLabel(mark))} y ha empeorado: vuelve a avisar `
-      + 'hasta que la mires otra vez.</small>';
-  }
-  return '<small>Márcala cuando la hayas revisado: deja de contar en '
-    + 'Portafolios activos y en el resumen del mes.</small>';
+  return mark ? '<small class="degradation-off">Hay una señal nueva o ha empeorado desde tu revisión.</small>' : '';
 }
 
 function degradationReviewCell(row) {
-  const marked = Boolean(row.review && row.review.at);
-  if (!row.review_level && !row.review_slow && !marked) {
-    return '<td class="audit-analysis-review audit-history-no-review"><small>—</small></td>';
-  }
   return `<td class="audit-analysis-review"><label><input type="checkbox"
     data-degradation-review="${escapeHtml(row.strategy)}"${
     row.reviewed ? ' checked' : ''}><span>Validada</span></label>${
@@ -1442,6 +1420,7 @@ async function toggleDegradationReview(row, checked) {
       deviations: row.deviations === null || row.deviations === undefined
         ? null : Number(row.deviations),
       slow: Boolean(row.review_slow),
+      findings: row.review_findings || {},
       at: new Date().toISOString(),
     };
   } else delete degradationReviews[row.strategy];
@@ -1568,11 +1547,13 @@ function renderHistoricalCounts(rows) {
   const counts = {bad: 0, warn: 0, info: 0, good: 0};
   rows.forEach(row => counts[historicalDecision(row)[1]]++);
   const badge = document.querySelector('#degradation-count');
+  const reviewed = rows.filter(row => row.reviewed).length;
   badge.textContent = [
     counts.bad ? `${counts.bad} PRIORITARIAS` : '',
     counts.warn ? `${counts.warn} EN VIGILANCIA` : '',
     counts.info ? `${counts.info} SIN CONCLUSIÓN` : '',
     counts.good ? `${counts.good} EN SEGUIMIENTO HABITUAL` : '',
+    reviewed ? `${reviewed} ${reviewed === 1 ? 'VALIDADA' : 'VALIDADAS'}` : '',
   ].filter(Boolean).join(' · ') || 'SIN DATOS';
   badge.className = `badge ${counts.bad ? 'failed' : counts.warn ? 'pending' : 'idle'}`;
 }

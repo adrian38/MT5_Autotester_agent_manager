@@ -294,32 +294,48 @@ def compare(
     return {**base, "verdict": _verdict_for(deviations)}
 
 
-def historical_decision(row: dict[str, Any]) -> str:
-    """Conclusión de Análisis a partir de las señales de su propia fila."""
-    verdict = row.get("verdict")
-    if verdict == "degraded":
-        return "degraded"
+def tester_findings(row: dict[str, Any]) -> dict[str, float]:
+    """Señales del tester y su magnitud por lote para revisar su evolución."""
+    findings = {}
     valley = row.get("tester_valley") or {}
+    lot = valley.get("lot") or 1.0
+    depth = valley.get("depth") or 0.0
     if valley.get("exceeded"):
-        return "record_drawdown"
+        findings["record_drawdown"] = depth / lot
+        findings["unusual_drawdown"] = depth / lot
     comparable = valley.get("comparable")
     if comparable:
         count = comparable["count"]
         # Es una frecuencia descriptiva de tramos solapados. El 5 % identifica
         # episodios poco frecuentes y no sustituye al contraste de degradación.
-        rare_loss = valley["net"] < 0 and comparable["net_at_least_as_low"] / count <= 0.05
-        rare_drawdown = valley["depth"] > 0 and comparable["depth_at_least_as_high"] / count <= 0.05
-        if rare_loss and rare_drawdown:
-            return "unusual_loss_and_drawdown"
-        if rare_drawdown:
-            return "unusual_drawdown"
-        if rare_loss:
-            return "unusual_loss"
+        if depth > 0 and comparable["depth_at_least_as_high"] / count <= 0.05:
+            findings["unusual_drawdown"] = depth / lot
+        if valley["net"] < 0 and comparable["net_at_least_as_low"] / count <= 0.05:
+            findings["unusual_loss"] = -valley["net"] / lot
+    recent = row.get("recent") or {}
+    if "tester_valley" in row and recent.get("verdict") == "warning":
+        findings["recent_warning"] = abs(recent.get("deviations") or 0.0)
+    return findings
+
+
+def historical_decision(row: dict[str, Any]) -> str:
+    """Conclusión de Análisis a partir de las señales de su propia fila."""
+    verdict = row.get("verdict")
+    if verdict == "degraded":
+        return "degraded"
+    findings = tester_findings(row)
+    if "record_drawdown" in findings:
+        return "record_drawdown"
+    if "unusual_drawdown" in findings and "unusual_loss" in findings:
+        return "unusual_loss_and_drawdown"
+    for kind in ("unusual_drawdown", "unusual_loss"):
+        if kind in findings:
+            return kind
     if (row.get("rate") or {}).get("flagged"):
         return "slow"
-    if verdict == "warning" or (row.get("recent") or {}).get("verdict") == "warning":
+    if verdict == "warning" or "recent_warning" in findings:
         return "watch_profit"
-    if verdict in {"normal", "better"} and comparable:
+    if verdict in {"normal", "better"} and (row.get("tester_valley") or {}).get("comparable"):
         return "within_history"
     return "insufficient"
 

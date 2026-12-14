@@ -100,7 +100,6 @@ td.audit-analysis-empty { display: table-cell; min-height: 0; padding: 26px 16px
   .audit-history-decisions tbody th, .audit-history-decisions td { border-bottom: 0; min-width: 0; padding: 8px; }
   .audit-history-decisions td[data-caption]::before { content: attr(data-caption); display: block; margin-bottom: 4px; color: var(--muted); font-size: 11px; }
   .audit-history-evidence[open] { min-width: 0; }
-  .audit-history-decisions .audit-history-no-review { display: none; }
 }
 .degradation-status { display: inline-block; padding: 5px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: .04em; }
 .degradation-status.good { color: #78f0d0; background: #2d8c7730; }
