@@ -167,7 +167,8 @@ def commented_payload() -> dict:
 
     El `audit-109` de `Christmas_Axi` reducido: la real huérfana abre un día
     antes que la operación del tester, fuera de la tolerancia de 120 s, así que
-    el reparto no las junta y sólo el comentario las ata.
+    el reparto no las junta y sólo el comentario las ata. Sigue viva cuando el
+    tester entra: si hubiera cerrado antes no podría ser la misma operación.
     """
     base = audit_payload()
     missed = datetime(2026, 9, 24, 9, 0, tzinfo=timezone.utc)
@@ -178,6 +179,7 @@ def commented_payload() -> dict:
         {**row, "comment": COMMENT if row["position_id"] == 111 else "[sl 4133.78]"}
         for row in base["real_trades"]
     ]
+    base["real_trades"][-1]["close_time"] = missed.replace(hour=10).isoformat()
     base["period_end"] = "2026-09-24T23:59:59+00:00"
     base["request"]["period_end_date"] = "2026-09-24"
     base["strategies"] = {STRATEGY: 2}
@@ -212,6 +214,16 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(row["status"], "deviation")
         self.assertIn("open_time", row["reasons"])
         self.assertEqual(result["missing_real_trades"], 0)
+
+    def test_the_comment_does_not_pair_a_real_that_closed_days_before(self) -> None:
+        # El comentario dice de qué `.set` es la real, no a qué fila corresponde.
+        base = commented_payload()
+        base["real_trades"][-1]["close_time"] = "2026-09-23T09:30:00+00:00"
+        links = imported([(f"{SET_STEM}.set", COMMENT)])
+        detail = analyze(base, profile(comment_links=links))["comparison_detail"]
+        self.assertEqual(detail["operation_comparisons"][1]["status"], "missing")
+        orphan, = detail["unmatched_real_operations"]
+        self.assertEqual(orphan["attribution"]["strategy"], STRATEGY)
 
     def test_it_never_pairs_a_real_of_the_opposite_side(self) -> None:
         # `_pair_cost` exige mismo lado, así que la fila emparejada no vuelve a

@@ -247,6 +247,8 @@ def attributed_assignment(
     assignment: dict[int, int],
     period_start: datetime | None = None,
     unpaired: frozenset[str] = frozenset(),
+    *,
+    time_tolerance_seconds: float,
 ) -> dict[int, int]:
     """Las parejas que el Excel de Análisis ya había decidido sin decirlo así.
 
@@ -254,9 +256,9 @@ def attributed_assignment(
     esa misma estrategia tiene además una operación del tester que se quedó sin
     pareja, pedir otra vez la correspondencia en el selector es pedir dos veces
     el mismo trabajo. Se empareja por cercanía de apertura, de la mejor pareja
-    a la peor y consumiendo cada real una sola vez, igual que el reparto del
-    auditor. **No afloja ninguna tolerancia**: la fila se mide igual y puede
-    salir con desviación.
+    a la peor y consumiendo cada real una sola vez. Las vidas de las dos
+    operaciones deben solaparse o quedar separadas por un hueco dentro de la
+    tolerancia temporal. La atribución conserva el dueño aunque no haya pareja.
 
     **El lado sí filtra.** `_pair_cost` exige mismo símbolo y mismo lado, así
     que nada de lo que empareja el auditor puede cruzarlos, y por eso la fila
@@ -291,6 +293,7 @@ def attributed_assignment(
         if strategy == str(tester[row].get("strategy") or "")
         and _same_market(real[index], tester[row])
         and _opened_inside_window(real[index], tester[row], period_start)
+        and _trade_gap_seconds(real[index], tester[row]) <= time_tolerance_seconds
     )
     derived: dict[int, int] = {}
     used: set[int] = set()
@@ -299,6 +302,12 @@ def attributed_assignment(
             derived[row] = index
             used.add(index)
     return derived
+
+
+def _trade_gap_seconds(actual: dict[str, Any], expected: dict[str, Any]) -> float:
+    latest_open = max(actual["open_time"], expected["open_time"])
+    earliest_close = min(actual["close_time"], expected["close_time"])
+    return max(0.0, (latest_open - earliest_close).total_seconds())
 
 
 def forced_assignment(

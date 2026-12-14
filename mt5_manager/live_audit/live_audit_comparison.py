@@ -510,6 +510,7 @@ class _ComparisonMixin:
             tester, real, attribution,
             state["assignment"], request.get("_period_start"),
             request["_unpaired_rows"],
+            time_tolerance_seconds=request["trade_time_tolerance_seconds"],
         )
         if state["attributed"]:
             state["assignment"] = _assign_real_trades(

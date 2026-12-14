@@ -172,7 +172,8 @@ peor que ninguno: quien lo lea creerá que ya ha visto lo que hay.
   REAL» con su real descartada por la banda de lote, y por qué la pareja que
   decide el usuario se mide con las mismas tolerancias en vez de darse por
   buena; también conserva como pareja el ticket correspondiente escrito en la
-  propia fila del Excel, sin pedir la misma decisión dos veces.
+  propia fila del Excel, sin pedir la misma decisión dos veces. Y por qué la
+  atribución sola no empareja una real que cerró antes de que el tester abriera.
 - `live_audit_reviewed_unpaired_tester.md`: por qué una fila «SIN REAL» se
   valida una a una y no validando su estrategia entera, qué huella la
   identifica entre reanálisis y cómo se ejecutó la pantalla de verdad sin

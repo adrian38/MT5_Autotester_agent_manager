@@ -255,6 +255,47 @@ La real atribuida que **no** encuentra pareja ya no desaparece en las
 descartadas: sale entre las que quedaron sin pareja, con su atribución, y el
 selector la sigue ofreciendo con la misma regla.
 
+## Dos operaciones que no coexistieron no son la misma (2026-12-14)
+
+El usuario señaló `#T330` en `audit-105` de AXI: el tester abre `ETHUSD` el
+11/11 a las 17:34 y salía emparejado con la real `47897068`, que había
+**cerrado** el 04/11 a las 17:01. El Excel sólo decía de qué estrategia era esa
+real; la segunda pasada ordenaba por cercanía de apertura pero no ponía ningún
+tope, así que la única real libre de la estrategia se llevaba la única fila
+libre, a una semana o a un mes.
+
+Es el mismo defecto que `#T19` de `audit-173`, que se cerró con
+`_opened_inside_window`, y aquella condición sólo mira el borde del periodo: con
+las dos aperturas dentro de la ventana no dice nada. Ahora `_trade_gap_seconds`
+mide el **hueco entre las dos vidas** y exige que quepa en
+`trade_time_tolerance_seconds`; si se solapan, el hueco es cero.
+
+- **Se mide el hueco y no la distancia entre aperturas**, porque limitar ésta
+  habría dejado la segunda pasada sin trabajo: lo que abre dentro de la
+  tolerancia ya lo empareja el reparto. Una real que abrió horas antes y seguía
+  viva cuando entró el tester se sigue emparejando, con su desviación.
+- **La atribución no se pierde.** La real vuelve a «reales sin tester» con su
+  dueño puesto y sigue sumando en el real de su estrategia.
+- **Vale igual para el comentario del EA**, que entra por la misma puerta: dice
+  de qué `.set` es la real, no a qué fila del tester corresponde.
+- **La pareja elegida a mano no pasa por aquí**: ahí decide una persona que está
+  mirando las dos fechas.
+
+Medido contra `HEAD` sobre las 17 ejecuciones analizables de los cuatro agentes,
+con su HTML nativo: 16 salen idénticas y sólo cambia `audit-105`, de seis
+parejas por atribución a una.
+
+| Fila | Tester | Real que tenía | Ahora |
+| --- | --- | --- | --- |
+| `#T80` | `NAS100.fs` 29/10 | `47322449`, cerrada el 23/10 | SIN REAL |
+| `#T137` | `USDJPY` 23/10 | `47145948`, cerrada el 22/10 | SIN REAL |
+| `#T177` | `Airbus+` 01/12 | `47703316`, cerrada el 20/11 | `49409583`, abierta en el mismo segundo y aún viva |
+| `#T247` | `Tesla+` 09/11 | `48999920`, abierta el 23/11 | SIN REAL |
+| `#T330` | `ETHUSD` 11/11 | `47897068`, cerrada el 04/11 | SIN REAL |
+
+`#T177` es la que enseña el coste: la pareja falsa no sólo metía un PnL ajeno,
+también tapaba la posición abierta que sí era la suya.
+
 ## Lo que esto no arregla
 
 La fila `AMZN` del principio sigue «SIN REAL» dentro del detalle, y debe seguir:

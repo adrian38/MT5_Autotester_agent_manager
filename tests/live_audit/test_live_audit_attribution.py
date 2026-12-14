@@ -329,17 +329,13 @@ class AnalysisTests(unittest.TestCase):
 
 
 def unpaired_payload() -> dict[str, object]:
-    """Una fila del tester sin pareja y una real libre atribuida a su estrategia.
-
-    Es el `#T6` de `Christmas_Axi` reducido: el tester cierra el 24 y la real
-    abrió el 23, un día fuera de la tolerancia de 120 s, así que el reparto no
-    las junta. El Excel ya dijo que esa real es de esa estrategia.
-    """
+    """Una real atribuida que estuvo abierta durante la operación del tester."""
     base = audit_payload()
     missed = datetime(2026, 9, 24, 9, 0, tzinfo=timezone.utc)
     base["tester_trades"] = [
         {**row, "strategy": STRATEGY} for row in base["tester_trades"]
     ] + [{**trade(missed, 0.02, 7.0, 2), "strategy": STRATEGY}]
+    base["real_trades"][-1]["close_time"] = missed.replace(hour=10).isoformat()
     base["period_end"] = "2026-09-24T23:59:59+00:00"
     base["request"]["period_end_date"] = "2026-09-24"
     base["strategies"] = {STRATEGY: 2}
@@ -423,6 +419,28 @@ class AttributedPairTests(unittest.TestCase):
         self.assertEqual(detail["operation_comparisons"][1]["status"], "missing")
         self.assertEqual(detail["attributed_pairs"], 0)
 
+    def test_attribution_needs_temporally_compatible_trades(self) -> None:
+        # T330 de AXI: la real cerró días antes, con ambas aperturas en la ventana.
+        for close_time, expected_status in (
+            ("2026-09-23T09:30:00+00:00", "missing"),
+            ("2026-09-24T08:57:59+00:00", "missing"),
+            ("2026-09-24T08:58:00+00:00", "deviation"),
+        ):
+            with self.subTest(close_time=close_time):
+                base = unpaired_payload()
+                base["real_trades"][-1]["close_time"] = close_time
+                detail = analyze(base, profile(real_attribution=imported(ATTRIBUTED_ORPHAN)))[
+                    "comparison_detail"
+                ]
+                row = detail["operation_comparisons"][1]
+                self.assertEqual(row["status"], expected_status)
+                if expected_status == "missing":
+                    orphan, = detail["unmatched_real_operations"]
+                    self.assertEqual(str(orphan["real"]["position_id"]), "111")
+                    self.assertEqual(orphan["attribution"]["strategy"], STRATEGY)
+                else:
+                    self.assertEqual(row["attributed_pair"], "manual")
+
     def test_a_real_that_opened_before_the_window_is_never_paired(self) -> None:
         # RoboForex `audit-173`: `769632478` está en la materia prima porque
         # cerró dentro del periodo, pero abrió tres días antes y su operación
@@ -451,10 +469,7 @@ class AttributedPairTests(unittest.TestCase):
     def discarded_payload(self, volume: float = 0.06) -> dict[str, object]:
         """La real atribuida, con un lote que la banda del portafolio aparta."""
         base = unpaired_payload()
-        orphan = datetime(2026, 9, 23, 9, 0, tzinfo=timezone.utc)
-        base["real_trades"] = base["real_trades"][:-1] + [
-            trade(orphan, volume, -11.0, 111),
-        ]
+        base["real_trades"][-1]["volume"] = volume
         return base
 
     def test_the_lot_band_no_longer_hides_a_real_whose_owner_the_excel_named(self) -> None:
