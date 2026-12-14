@@ -209,7 +209,7 @@ class ReviewedStrategiesScreenTests(unittest.TestCase):
         )
         self.assertIn("/reviewed-strategies`", self.analysis)
         self.assertIn("saveReview(reviewsUrl, strategy, mark, 'reviewed_strategies')", self.analysis)
-        self.assertIn("setValidatedRows('review', done)", self.analysis)
+        self.assertIn("ranked.map(group => reproductionRow(group, currency))", self.analysis)
         self.assertIn("No se pudo guardar la validación", self.analysis)
 
     def test_the_dashboard_hides_what_was_validated_and_says_how_many(self) -> None:
@@ -405,7 +405,7 @@ class ReviewedHistoryStrategiesTests(unittest.TestCase):
         )
         self.assertIn("reviewsUrl, strategy, mark, 'reviewed_history_strategies'", self.history)
         self.assertIn("/reviewed-history-strategies`", self.history)
-        self.assertIn("setValidatedRows('history-review', done)", self.history)
+        self.assertIn("ranked.map(group => row(group, currency))", self.history)
         self.assertIn("No se pudo guardar la validación", self.history)
 
     def test_the_dashboard_hides_the_validated_series_and_says_how_many(self) -> None:

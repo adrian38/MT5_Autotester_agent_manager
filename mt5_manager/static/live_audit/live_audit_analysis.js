@@ -16,35 +16,27 @@ let unpairedReviews = {};
 let degradationReport = null;
 let currentResult = null;
 const VALIDATED_LABELS = {
+  real: 'Cuadre · cierre real',
   'unpaired-review': 'Cuadre · tester sin pareja',
-  review: 'Demo contra real · periodo',
-  'history-review': 'Demo contra real · acumulado',
-  'degradation-review': 'Contra el histórico',
 };
 const validatedRows = new Map();
 
 function setValidatedRows(kind, rows) {
   validatedRows.set(kind, rows);
   const contents = Object.entries(VALIDATED_LABELS).flatMap(([attribute, label]) => (
-    (validatedRows.get(attribute) || []).map(({key, title, detail, verdict, mark}) => `<tr>
+    (validatedRows.get(attribute) || []).map(({key, title, detail, verdict, mark, resolution}) => `<tr>
       <td>${label}</td>
       <th scope="row"><strong>${escapeHtml(title)}</strong><small>${escapeHtml(detail)}</small></th>
       <td>${escapeHtml(verdict)}</td>
       <td>${escapeHtml(reviewDate(mark?.at) || '—')}</td>
       <td class="audit-analysis-review">${mark ? `<label><input type="checkbox" data-${attribute}="${escapeHtml(key)}" checked><span>Validada</span></label>`
-        : '<small>Excel de enlaces</small>'}</td>
+        : `<small>${escapeHtml(resolution || 'Excel de enlaces')}</small>`}</td>
     </tr>`)
   ));
   document.querySelector('#validated-body').innerHTML = contents.length
     ? contents.join('')
     : '<tr><td colspan="5" class="audit-analysis-empty">No hay filas validadas ni resueltas.</td></tr>';
   document.querySelector('#validated-count').textContent = String(contents.length);
-}
-
-function reviewedStrategy(group, mark, verdict) {
-  const set = group.strategy_set || group.label;
-  const detail = set && set !== group.strategy ? `${set} · ${group.strategy}` : group.strategy;
-  return {key: group.strategy, title: group.symbol || group.strategy, detail, verdict, mark};
 }
 
 // El escalado aplicado se guarda en el perfil del uso, no en este navegador.
@@ -895,18 +887,15 @@ function renderReproduction() {
   const ranked = [...strategyRows].sort((a, b) => (
     LiveAuditReproduction.compare(reproductionShortfall(a), reproductionShortfall(b))
   ));
-  const pending = [], done = [];
-  ranked.forEach(group => {
+  const pending = ranked.filter(group => {
     const numbers = reproductionShortfall(group);
     const [label] = reproductionVerdict(numbers);
-    if (LiveAuditReproduction.reviewed(reviews, group.strategy, label, numbers.pct)) {
-      done.push(reviewedStrategy(group, reviews[group.strategy], label));
-    } else pending.push(group);
+    return !LiveAuditReproduction.reviewed(reviews, group.strategy, label, numbers.pct);
   });
-  setValidatedRows('review', done);
-  document.querySelector('#reproduction-body').innerHTML = pending.length
-    ? pending.map(group => reproductionRow(group, currency)).join('')
-    : '<tr><td colspan="8" class="audit-analysis-empty">No quedan estrategias en esta tabla.</td></tr>';
+  const reviewed = ranked.length - pending.length;
+  document.querySelector('#reproduction-body').innerHTML = ranked.length
+    ? ranked.map(group => reproductionRow(group, currency)).join('')
+    : '<tr><td colspan="8" class="audit-analysis-empty">No hay estrategias en este resultado.</td></tr>';
   // Grave y aviso no se suman en un único «a revisar»: si lo hicieran, dos
   // estrategias que no reproducen quedarían escondidas entre seis que sólo
   // rinden menos, y el badge dejaría de decir con qué urgencia mirarlo.
@@ -917,7 +906,7 @@ function renderReproduction() {
   badge.textContent = [
     broken ? `${broken} NO REPRODUCE${broken === 1 ? '' : 'N'}` : '',
     warnings ? `${warnings} AVISO${warnings === 1 ? '' : 'S'}` : '',
-    done.length ? `${done.length} EN VALIDADAS` : '',
+    reviewed ? `${reviewed} ${reviewed === 1 ? 'VALIDADA' : 'VALIDADAS'}` : '',
   ].filter(Boolean).join(' · ') || `${pending.length} SIN AVISOS`;
   badge.className = `badge ${broken ? 'failed' : warnings ? 'pending' : 'idle'}`;
   const criterion = `Perder algo al pasar de backtest a real es lo normal, así que hasta el ${number(REPRODUCTION_EXPECTED_PCT, 0)} % de déficit se da por bueno; entre ahí y el ${number(REPRODUCTION_BROKEN_PCT, 0)} % avisa, y por encima —o si la cuenta pierde donde el tester ganaba— se marca NO REPRODUCE. Son valores por defecto tomados de las bandas de deterioro publicadas (10-20 % para una estrategia bien construida, 20-60 % habitual), no un umbral canónico: conviene recalibrarlos contra tus propias estrategias. Antes de graduar nada se miran dos cosas: si la cuenta no ejecutó ninguna operación del tester es NO REPRODUCE aunque el tester perdiera dinero —no hay deterioro que medir, no hay nada ejecutado—, y si las dos partes mueven menos de ${number(REPRODUCTION_MEANINGFUL_AMOUNT, 0)} US$ se marca POCO IMPORTE y no se gradúa, porque ahí un céntimo mueve el porcentaje decenas de puntos. El porcentaje sólo se enseña con las dos partes del mismo signo; cruzadas, lo dice el veredicto con palabras. Con menos de ${number(REPRODUCTION_FEW_PAIRS, 0)} operaciones de respaldo —parejas, o las del tester sin ejecutar— una sola mueve el total más que esa banda, así que el veredicto se da igual pero marcado POCAS OPERACIONES: sirve para mirarlo, no para concluir.`;
@@ -1027,11 +1016,6 @@ function renderLotSchedule() {
   target.innerHTML = `<span>Lotes declarados</span>${chips.join('')}`;
 }
 
-const unaccountedStates = {
-  excluded: ['FUERA DEL PORTAFOLIO', 'info'],
-  pending: ['PENDIENTE DE INVESTIGACIÓN', 'warn'],
-};
-
 function discardedHelp(row) {
   const band = row.portfolio_lot_band;
   const lote = `${number(row.real.volume, 4)} lotes`;
@@ -1064,24 +1048,22 @@ function scheduleControl(row) {
 }
 
 function unaccountedRow(row, currency) {
-  const {state, reason} = attributionOf(row);
-  const discarded = row.status === 'discarded' && state === 'pending';
-  const [label, tone] = discarded ? ['DESCARTADA POR LOTE', 'warn'] : unaccountedStates[state];
+  const discarded = row.status === 'discarded';
+  const label = discarded ? 'DESCARTADA POR LOTE' : 'PENDIENTE DE INVESTIGACIÓN';
   const trade = row.real;
   const help = discarded ? discardedHelp(row)
-    : state === 'excluded'
-      ? (reason || 'Marcada como ajena al portafolio en el Excel.')
-      : 'El Excel no dice nada de esta operación: no suma en ninguna estrategia y sigue en la curva Real.';
+    : 'El Excel no dice nada de esta operación: no suma en ninguna estrategia y sigue en la curva Real.';
   return `<tr>
     <th><strong>${escapeHtml(trade.symbol)} · ${escapeHtml(number(trade.volume, 4))} lotes</strong><small>${escapeHtml(trade.side)}</small>${trade.position_id ? `<small>ticket ${escapeHtml(trade.position_id)}</small>` : ''}</th>
     <td>${escapeHtml(dateTime(trade.open_time))}</td>
     <td>${escapeHtml(dateTime(trade.close_time))}</td>
     <td><strong>${escapeHtml(money(trade.profit, currency))}</strong></td>
-    <td><span class="degradation-status ${tone}">${escapeHtml(label)}</span><small>${escapeHtml(help)}</small>${discarded ? scheduleControl(row) : ''}</td>
+    <td><span class="degradation-status warn">${escapeHtml(label)}</span><small>${escapeHtml(help)}</small>${discarded ? scheduleControl(row) : ''}</td>
   </tr>`;
 }
 
 function renderUncomparedUnaccounted() {
+  setValidatedRows('real', []);
   document.querySelector('#unaccounted-body').innerHTML =
     '<tr><td colspan="5" class="audit-analysis-empty">Esta ejecución no llegó a comparar, '
     + 'así que no hay reales emparejadas ni sin pareja que cuadrar.</td></tr>';
@@ -1103,22 +1085,27 @@ function renderUnaccounted() {
   // Sin comparación no hay nada que cuadrar, y decir «todo cuadrado» por una
   // lista vacía es la misma mentira que pintar de verde un uso sin medir.
   if (!currentResult?.comparison_detail) return renderUncomparedUnaccounted();
-  const rows = unaccountedRows(currentResult)
-    .filter(row => attributionOf(row).state !== 'attributed')
-    .sort((a, b) => new Date(a.real.open_time) - new Date(b.real.open_time));
-  document.querySelector('#unaccounted-body').innerHTML = rows.length
-    ? rows.map(row => unaccountedRow(row, currency)).join('')
-    : '<tr><td colspan="5" class="audit-analysis-empty">Todas las reales del portafolio están emparejadas o atribuidas a su estrategia.</td></tr>';
+  const rows = unaccountedRows(currentResult).sort(
+    (a, b) => new Date(a.real.open_time) - new Date(b.real.open_time),
+  );
   const pending = rows.filter(row => attributionOf(row).state === 'pending');
   const excluded = rows.filter(row => attributionOf(row).state === 'excluded');
+  const attributed = rows.filter(row => attributionOf(row).state === 'attributed');
+  setValidatedRows('real', rows.filter(row => attributionOf(row).state !== 'pending').map(
+    row => resolvedRealRow(row, currency),
+  ));
+  document.querySelector('#unaccounted-body').innerHTML = pending.length
+    ? pending.map(row => unaccountedRow(row, currency)).join('')
+    : '<tr><td colspan="5" class="audit-analysis-empty">No quedan operaciones reales pendientes de cuadre.</td></tr>';
   const sum = list => list.reduce((total, row) => total + Number(row.real.profit || 0), 0);
   const badge = document.querySelector('#unaccounted-count');
-  badge.textContent = pending.length
-    ? `${pending.length} POR INVESTIGAR` : rows.length ? `${rows.length} FUERA` : 'TODO CUADRADO';
+  const resolved = excluded.length + attributed.length;
+  badge.textContent = [
+    pending.length ? `${pending.length} POR INVESTIGAR` : '',
+    resolved ? `${resolved} EN LA TABLA FINAL` : '',
+  ].filter(Boolean).join(' · ') || 'TODO CUADRADO';
   badge.className = `badge ${pending.length ? 'pending' : 'idle'}`;
-  const attributed = unaccountedRows(currentResult)
-    .filter(row => attributionOf(row).state === 'attributed');
-  const discarded = rows.filter(row => row.status === 'discarded');
+  const discarded = pending.filter(row => row.status === 'discarded');
   // El recuento guardado puede ser mayor que el de esta auditoría: la
   // atribución se acumula y conserva lo dicho de ejecuciones anteriores.
   const stored = Object.keys(storedAttribution().rules || {}).length;
@@ -1138,6 +1125,21 @@ function renderUnaccounted() {
     discarded.length
       ? `De ellas, ${discarded.length} (${money(sum(discarded), currency)}) las descartó el filtro de lote antes de comparar: ésas no están en la curva Real hasta que el Excel diga que son del portafolio.` : '',
   ].filter(Boolean).join(' ');
+}
+
+function resolvedRealRow(row, currency) {
+  const trade = row.real;
+  const resolution = row.attribution.source === 'comment' ? 'Comentario del EA' : 'Excel de atribución';
+  const {state, strategy, reason} = attributionOf(row);
+  const detail = [
+    trade.position_id ? `Ticket ${trade.position_id}` : '',
+    dateTime(trade.close_time), money(trade.profit, currency),
+    state === 'attributed' ? row.attribution.strategy_set || strategy : reason,
+  ].filter(Boolean).join(' · ');
+  return {
+    title: `${trade.symbol} · ${number(trade.volume, 4)} lotes`, detail, resolution,
+    verdict: state === 'attributed' ? 'ATRIBUIDA' : 'FUERA DEL PORTAFOLIO',
+  };
 }
 
 // Por qué esta fila no tiene real. El auditor deja escrito si había una
@@ -1549,17 +1551,13 @@ function renderDegradation(report) {
   const rank = row => priority.indexOf(Object.hasOwn(HISTORICAL_DECISIONS, row.decision) ? row.decision : 'insufficient');
   const rows = [...(report.strategies || [])].sort((a, b) => rank(a) - rank(b));
   const pending = rows.filter(row => !row.reviewed);
-  const done = rows.filter(row => row.reviewed);
-  setValidatedRows('degradation-review', done.map(row => (
-    reviewedStrategy(row, row.review, historicalDecision(row)[0])
-  )));
   const currency = chartContext.currency;
   document.querySelector('#minimum-trades').textContent = number(report.minimum_trades, 0);
   renderAccumulatedNote(report.accumulated);
-  document.querySelector('#degradation-body').innerHTML = pending.length
-    ? pending.map(row => degradationRow(row, currency)).join('')
-    : '<tr><td colspan="7" class="audit-analysis-empty">No quedan estrategias en esta tabla.</td></tr>';
-  renderHistoricalCounts(pending, done.length);
+  document.querySelector('#degradation-body').innerHTML = rows.length
+    ? rows.map(row => degradationRow(row, currency)).join('')
+    : '<tr><td colspan="7" class="audit-analysis-empty">No hay estrategias que comparar en este resultado.</td></tr>';
+  renderHistoricalCounts(pending, rows.length - pending.length);
 }
 
 function renderHistoricalCounts(rows, reviewed) {
@@ -1571,7 +1569,7 @@ function renderHistoricalCounts(rows, reviewed) {
     counts.warn ? `${counts.warn} EN VIGILANCIA` : '',
     counts.info ? `${counts.info} SIN CONCLUSIÓN` : '',
     counts.good ? `${counts.good} EN SEGUIMIENTO HABITUAL` : '',
-    reviewed ? `${reviewed} EN VALIDADAS` : '',
+    reviewed ? `${reviewed} ${reviewed === 1 ? 'VALIDADA' : 'VALIDADAS'}` : '',
   ].filter(Boolean).join(' · ') || 'SIN DATOS';
   badge.className = `badge ${counts.bad ? 'failed' : counts.warn ? 'pending' : 'idle'}`;
 }
@@ -1599,7 +1597,6 @@ function renderAccumulatedNote(accumulated) {
 }
 
 function degradationUnavailable(message) {
-  setValidatedRows('degradation-review', []);
   document.querySelector('#degradation-body').innerHTML =
     '<tr><td colspan="7" class="audit-analysis-empty">No se pudo leer el histórico de las estrategias.</td></tr>';
   const warning = document.querySelector('#degradation-warning');

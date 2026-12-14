@@ -168,24 +168,20 @@
     const ranked = LiveAuditHistoryVerdicts.summary(
       series.executions || [], options(),
     ).ranked;
-    const pending = [], done = [];
-    ranked.forEach(group => {
-      if (LiveAuditReproduction.reviewed(reviews, group.strategy, group.verdict, group.shortfall_pct)) {
-        done.push(reviewedStrategy(group, reviews[group.strategy], group.verdict));
-      } else pending.push(group);
-    });
-    setValidatedRows('history-review', done);
-    const empty = done.length ? 'No quedan estrategias en esta tabla.'
-      : 'Todavía no hay auditorías archivadas. Cada una que termine se guardará aquí, también las lanzadas a mano.';
-    body.innerHTML = pending.length
-      ? pending.map(group => row(group, currency)).join('')
-      : `<tr><td colspan="9" class="audit-analysis-empty">${empty}</td></tr>`;
+    const pending = ranked.filter(group => !LiveAuditReproduction.reviewed(
+      reviews, group.strategy, group.verdict, group.shortfall_pct,
+    ));
+    const reviewed = ranked.length - pending.length;
+    body.innerHTML = ranked.length
+      ? ranked.map(group => row(group, currency)).join('')
+      : '<tr><td colspan="9" class="audit-analysis-empty">Todavía no hay auditorías archivadas. '
+        + 'Cada una que termine se guardará aquí, también las lanzadas a mano.</td></tr>';
     const broken = pending.filter(group => group.verdict === 'NO REPRODUCE').length;
     const warnings = pending.filter(group => group.verdict === 'AVISO').length;
     badge.textContent = [
       broken ? `${broken} NO REPRODUCE${broken === 1 ? '' : 'N'}` : '',
       warnings ? `${warnings} AVISO${warnings === 1 ? '' : 'S'}` : '',
-      done.length ? `${done.length} EN VALIDADAS` : '',
+      reviewed ? `${reviewed} ${reviewed === 1 ? 'VALIDADA' : 'VALIDADAS'}` : '',
     ].filter(Boolean).join(' · ') || `${pending.length} SIN AVISOS`;
     badge.className = `badge ${broken ? 'failed' : warnings ? 'pending' : 'idle'}`;
     const note = document.querySelector('#history-note');
@@ -207,7 +203,6 @@
       render();
       listen();
     } catch (error) {
-      setValidatedRows('history-review', []);
       const body = document.querySelector('#history-body');
       if (body) {
         body.innerHTML = '<tr><td colspan="9" class="audit-analysis-empty">'

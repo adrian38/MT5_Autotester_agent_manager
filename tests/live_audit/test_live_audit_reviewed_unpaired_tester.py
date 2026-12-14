@@ -319,7 +319,7 @@ class ReviewedUnpairedTesterScreenTests(unittest.TestCase):
         self.assertEqual(unlinked_tester(rows, set(), {}), 0)
         self.assertIn("resolvedByExcel.has(key) ? 'RESUELTA EN EL EXCEL'", self.analysis)
         self.assertIn("pending.map(row => unpairedTesterRow", self.analysis)
-        self.assertIn(": '<small>Excel de enlaces</small>'", self.analysis)
+        self.assertIn("resolution || 'Excel de enlaces'", self.analysis)
 
 
 if __name__ == "__main__":

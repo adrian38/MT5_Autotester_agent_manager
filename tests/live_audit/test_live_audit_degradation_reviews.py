@@ -404,7 +404,7 @@ class DegradationReviewPlumbingTests(unittest.TestCase):
         self.assertIn("data-degradation-review=", self.analysis)
         self.assertIn("/reviewed-degradation-strategies`", self.analysis)
         self.assertIn("degradationReviewsUrl, row.strategy, mark, 'reviewed_degradation_strategies'", self.analysis)
-        self.assertIn("setValidatedRows('degradation-review', done.map", self.analysis)
+        self.assertIn("rows.map(row => degradationRow(row, currency))", self.analysis)
 
     def test_the_screen_does_not_recompute_who_is_covered(self) -> None:
         # El criterio vive en Python. La pantalla pinta `reviewed` y guarda el

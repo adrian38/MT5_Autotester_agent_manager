@@ -341,6 +341,10 @@ class LiveAuditAnalysisScreenTests(unittest.TestCase):
         self.assertNotIn("hidden", panel.attrib)
         self.assertEqual(panel.xpath('./summary/span[@id="validated-count"]/text()'), ["0"])
         self.assertTrue(panel.xpath('.//tbody[@id="validated-body"]'))
+        self.assertIn("setValidatedRows('real', rows.filter(row => attributionOf(row).state !== 'pending')", self.analysis_script)
+        self.assertIn("setValidatedRows('unpaired-review', reviewedUnpairedRows(rows))", self.analysis_script)
+        self.assertNotIn("setValidatedRows('review',", self.analysis_script)
+        self.assertNotIn("setValidatedRows('degradation-review',", self.analysis_script)
 
     def test_reconciliation_tables_follow_the_strategy_chart(self) -> None:
         sections = self.analysis_page.xpath(

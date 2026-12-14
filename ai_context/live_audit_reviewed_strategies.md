@@ -162,7 +162,7 @@ avisos» que además calla tres filas afirma más de lo que sabe. Y por eso
 `monthly_summary_notices.CRITERION_VERSION` subió a
 `seasonal-bands-profit-and-drawdown-v6`.
 
-## Análisis reúne las filas validadas al final
+## Análisis reúne al final sólo las operaciones de Cuadre resueltas
 
 Las casillas guardan o quitan una sola marca. Antes cada pestaña enviaba su
 copia completa del campo y podía sobrescribir las revisiones de otra página
@@ -170,14 +170,12 @@ del mismo uso. El manager combina el cambio con lo que tiene guardado dentro
 del mismo candado. El contrato de guardar el campo completo sigue disponible
 para los llamantes anteriores.
 
-La tabla final «Validadas y resueltas» muestra las operaciones sin real revisadas
-o resueltas por el Excel de enlaces y las estrategias revisadas del periodo,
-la serie y el contraste histórico. Las operaciones resueltas sólo por el Excel
-no tienen casilla allí: su resolución pertenece al archivo de enlaces. Identifica
-el origen de cada fila y permite desmarcarla. Las marcas de operaciones se
-pueden consultar aunque la auditoría vigente ya no las muestre como «SIN REAL».
-Si una estrategia vuelve a aparecer en su tabla
-por empeorar, la marca anterior sigue en el perfil y explica el cambio.
+La tabla final «Validadas y resueltas» muestra sólo operaciones de Cuadre:
+cierres reales atribuidos o excluidos y operaciones del tester revisadas o
+resueltas por el Excel de enlaces. Una resolución de archivo no tiene casilla.
+Las marcas de operaciones del tester siguen visibles aunque la auditoría
+vigente ya no las muestre como «SIN REAL». Las estrategias y sus validaciones
+se ven siempre en sus tablas de periodo, acumulado y contraste histórico.
 
 ## Nada que portar a los agentes
 
