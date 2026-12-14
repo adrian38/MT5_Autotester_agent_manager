@@ -240,6 +240,18 @@ def _opened_inside_window(
     return not (actual["open_time"] < period_start <= expected["open_time"])
 
 
+def _could_be_same_trade(
+    actual: dict[str, Any], expected: dict[str, Any],
+    period_start: datetime | None, time_tolerance_seconds: float,
+) -> bool:
+    """Lo que la atribución no contesta: si esas dos filas pueden ser la misma."""
+    return (
+        _same_market(actual, expected)
+        and _opened_inside_window(actual, expected, period_start)
+        and _trade_gap_seconds(actual, expected) <= time_tolerance_seconds
+    )
+
+
 def attributed_assignment(
     tester: list[dict[str, Any]],
     real: list[dict[str, Any]],
@@ -291,9 +303,7 @@ def attributed_assignment(
         if row not in assignment and tester_pair_key(tester[row]) not in unpaired
         for index, strategy in owners.items()
         if strategy == str(tester[row].get("strategy") or "")
-        and _same_market(real[index], tester[row])
-        and _opened_inside_window(real[index], tester[row], period_start)
-        and _trade_gap_seconds(real[index], tester[row]) <= time_tolerance_seconds
+        and _could_be_same_trade(real[index], tester[row], period_start, time_tolerance_seconds)
     )
     derived: dict[int, int] = {}
     used: set[int] = set()
@@ -305,6 +315,7 @@ def attributed_assignment(
 
 
 def _trade_gap_seconds(actual: dict[str, Any], expected: dict[str, Any]) -> float:
+    """El hueco entre las dos vidas; cero si llegaron a coexistir."""
     latest_open = max(actual["open_time"], expected["open_time"])
     earliest_close = min(actual["close_time"], expected["close_time"])
     return max(0.0, (latest_open - earliest_close).total_seconds())
