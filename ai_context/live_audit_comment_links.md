@@ -1,5 +1,21 @@
 # Enlazar las reales por el comentario del EA (2026-10-22)
 
+## Originales descargables en Análisis (2026-12-14)
+
+El cuadre guarda los originales de los Excel de atribución y del Word de
+comentarios junto al almacén de perfiles del manager, en el directorio
+`live_audit_settings.uploads` con la configuración por defecto. El enlace
+usa el nodo, el uso y la huella registrada en el perfil. La fecha es la
+del primer guardado del original vigente. Retirar un Excel, limpiar la
+atribución o sustituir o quitar el Word retira también sus originales.
+Para recuperar el original de una subida anterior hay que volver a subir
+el archivo, porque el perfil antiguo sólo guardaba las reglas y el nombre.
+
+**Volver a subir un Excel que ya consta sólo guarda su original.** No reaplica
+sus reglas, que pisarían la corrección de un Excel posterior, ni sus parejas
+`Tn`, que nombran filas de la ejecución que había al exportarlo. Para
+reaplicarlo hay que quitarlo antes.
+
 El usuario llegó con el emparejamiento automático por atribución recién hecho y
 una frase corta: «no funciona tan bien como esperaba». Para Tesla y **sólo en
 AXI** hay una prueba mejor que el tiempo, el lote y el Excel: el EA escribe en

@@ -217,6 +217,19 @@ class LiveAuditProfileFieldsMixin:
             stored = (profiles.get(str(audit_id)) or {}).get("comment_links")
         return normalize_comment_links(stored)
 
+    def reconciliation_sources(self, node_id: str, audit_id: str) -> dict[str, dict[str, str]]:
+        """Identifica los originales activos de ese uso por su huella."""
+        with self.lock:
+            profiles = (self.records.get(node_id) or {}).get("profiles") or {}
+            profile = profiles.get(audit_id) or {}
+            attribution = (profile.get("real_attribution") or {}).get("sources") or {}
+            links = profile.get("comment_links") or {}
+            digest = links.get("source_sha256")
+            return {
+                "attribution": {key: source["name"] for key, source in attribution.items()},
+                "comment-links": {digest: links["source_name"]} if digest and links.get("rules") else {},
+            }
+
     def set_comment_links(
         self, node_id: str, audit_id: str, links: Any,
     ) -> dict[str, Any]:
@@ -262,8 +275,9 @@ class LiveAuditProfileFieldsMixin:
         with self.lock:
             record = self.records.get(node_id) or {}
             profiles = rewrite_profile_attribution(record, audit_id, rewrite)
-            self.records[node_id] = {**record, "profiles": profiles, "updated_at": utc_now()}
-            save_json(self.path, self.records)
+            updated = {**record, "profiles": profiles, "updated_at": utc_now()}
+            save_json(self.path, {**self.records, node_id: updated})
+            self.records[node_id] = updated
             return dict(profiles[str(audit_id)]["real_attribution"])
 
     def set_real_attribution(
@@ -290,8 +304,9 @@ class LiveAuditProfileFieldsMixin:
                 record, audit_id, lambda stored: merge_attribution(stored, attribution),
             )
             profiles[str(audit_id)]["manual_pairs"] = normalized_pairs
-            self.records[node_id] = {**record, "profiles": profiles, "updated_at": utc_now()}
-            save_json(self.path, self.records)
+            updated = {**record, "profiles": profiles, "updated_at": utc_now()}
+            save_json(self.path, {**self.records, node_id: updated})
+            self.records[node_id] = updated
             return dict(profiles[str(audit_id)])
 
     def drop_real_attribution(

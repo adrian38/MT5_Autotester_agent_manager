@@ -116,7 +116,7 @@ class RouteHandler:
     def _node(self, node_id: str) -> dict:
         return {"id": node_id}
 
-    def _body(self) -> object:
+    def _body(self, maximum: int = 1_000_000) -> object:
         return self.body
 
     def _send_json(self, status: int, payload: object) -> None:

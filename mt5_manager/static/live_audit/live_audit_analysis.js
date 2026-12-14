@@ -15,6 +15,7 @@ let reviews = {};
 let unpairedReviews = {};
 let degradationReport = null;
 let currentResult = null;
+let reconciliationUploads = {};
 const VALIDATED_LABELS = {
   real: 'Cuadre · cierre real',
   'unpaired-review': 'Cuadre · tester sin pareja',
@@ -962,11 +963,41 @@ function attributionSources() {
   });
   const named = Object.entries(stored.sources || {}).map(([sha256, source]) => ({
     sha256, name: source?.name || 'Excel sin nombre', operations: counts.get(sha256) || 0,
+    uploadedAt: reconciliationUploads.attribution?.[sha256] || '',
   }));
   if (counts.get('')) {
     named.push({sha256: '', name: 'Subidas anteriores', operations: counts.get('')});
   }
-  return named.sort((a, b) => b.operations - a.operations || a.name.localeCompare(b.name, 'es'));
+  return named.sort((a, b) => (b.uploadedAt || '').localeCompare(a.uploadedAt || '')
+    || a.name.localeCompare(b.name, 'es'));
+}
+
+function reconciliationDownload(kind, digest, name) {
+  const url = `/api/nodes/${encodeURIComponent(nodeId)}/live-audits/${encodeURIComponent(auditId)}/reconciliation-files/${kind}/${encodeURIComponent(digest)}`;
+  return `<a class="reconciliation-download" href="${escapeHtml(url)}" download
+    aria-label="Descargar ${escapeHtml(name)}">Descargar</a>`;
+}
+
+function reconciliationFileRow(kind, source, details, removeAttribute) {
+  const name = escapeHtml(source.name);
+  const date = source.uploadedAt
+    ? `Subido el <time datetime="${escapeHtml(source.uploadedAt)}">${escapeHtml(dateTime(source.uploadedAt))}</time>`
+    : 'Sin fecha registrada';
+  return `<li class="reconciliation-row">
+    <strong>${name}</strong>
+    <span class="reconciliation-detail">${escapeHtml(details)}</span>
+    <span class="reconciliation-date">${date}</span>
+    <div class="reconciliation-row-actions">
+      ${source.uploadedAt ? reconciliationDownload(kind, source.sha256, source.name)
+        : '<span title="Se subió antes de guardar los originales. Vuelve a subir el mismo archivo para poder descargarlo: lo ya atribuido no cambia.">Original no disponible</span>'}
+      <button type="button" class="reconciliation-remove" ${removeAttribute}
+        aria-label="Quitar ${name}">Quitar</button>
+    </div>
+  </li>`;
+}
+
+function reconciliationList(title, rows) {
+  return `<h3>${title}</h3><ul aria-label="${title}">${rows.join('')}</ul>`;
 }
 
 function renderAttributionSources() {
@@ -975,10 +1006,10 @@ function renderAttributionSources() {
   target.hidden = !sources.length;
   document.querySelector('[data-clear-attribution]').hidden = target.hidden;
   if (target.hidden) return;
-  const chips = sources.map(source => `<span class="attribution-source">${escapeHtml(source.name)}
-    <small>${escapeHtml(number(source.operations, 0))} op</small>
-    <button type="button" data-remove-source="${escapeHtml(source.sha256)}" title="Quitar este Excel y sólo lo que dijo">✕</button></span>`).join('');
-  target.innerHTML = `<span>Excel subidos</span>${chips}`;
+  target.innerHTML = reconciliationList('Excel subidos', sources.map(source => reconciliationFileRow(
+    'attribution', source, `${number(source.operations, 0)} ${source.operations === 1 ? 'operación' : 'operaciones'}`,
+    `data-remove-source="${escapeHtml(source.sha256)}"`,
+  )));
 }
 
 // Declarar un lote con la fecha equivocada es el error fácil de este botón,
@@ -996,24 +1027,33 @@ function renderCommentLinks() {
   const rules = Object.keys(links.rules || {}).length;
   target.hidden = !rules;
   if (target.hidden) return;
-  target.innerHTML = '<span>Comentarios del EA</span>'
-    + `<span class="attribution-source">${escapeHtml(links.source_name || 'Documento sin nombre')}
-      <small>${escapeHtml(number(rules, 0))} setfiles</small>
-      <button type="button" data-clear-comment-links title="Quitar la tabla: las reales vuelven a enlazarse sólo por tiempo y lote">✕</button></span>`;
+  const source = {
+    name: links.source_name || 'Documento sin nombre',
+    sha256: links.source_sha256,
+    uploadedAt: reconciliationUploads['comment-links']?.[links.source_sha256],
+  };
+  target.innerHTML = reconciliationList('Comentarios del EA', [reconciliationFileRow(
+    'comment-links', source, `${number(rules, 0)} ${rules === 1 ? 'enlace' : 'enlaces'}`,
+    'data-clear-comment-links',
+  )]);
 }
 
 function renderLotSchedule() {
   const target = document.querySelector('#lot-schedule-sources');
   const schedule = storedLotSchedule();
-  const chips = Object.entries(schedule).flatMap(([strategy, steps]) => (steps || []).map(
-    (step, index) => `<span class="attribution-source">${escapeHtml(strategyLabel(strategy))}
-      <small>${escapeHtml(number(step.lot, 4))} desde ${escapeHtml(dateTime(step.from))}</small>
-      <button type="button" data-remove-step="${escapeHtml(strategy)}" data-remove-index="${index}"
-        title="Quitar este tramo: la estrategia vuelve al lote anterior desde esa fecha">✕</button></span>`,
+  const rows = Object.entries(schedule).flatMap(([strategy, steps]) => (steps || []).map(
+    (step, index) => `<li class="reconciliation-row">
+      <strong>${escapeHtml(strategyLabel(strategy))}</strong>
+      <span class="reconciliation-detail">${escapeHtml(number(step.lot, 4))} lotes</span>
+      <span class="reconciliation-date">Desde ${escapeHtml(dateTime(step.from))}</span>
+      <div class="reconciliation-row-actions"><button type="button" class="reconciliation-remove"
+        data-remove-step="${escapeHtml(strategy)}" data-remove-index="${index}"
+        aria-label="Quitar tramo de ${escapeHtml(strategyLabel(strategy))} desde ${escapeHtml(dateTime(step.from))}">Quitar</button></div>
+    </li>`,
   ));
-  target.hidden = !chips.length;
+  target.hidden = !rows.length;
   if (target.hidden) return;
-  target.innerHTML = `<span>Lotes declarados</span>${chips.join('')}`;
+  target.innerHTML = reconciliationList('Lotes declarados', rows);
 }
 
 function discardedHelp(row) {
@@ -1645,6 +1685,7 @@ async function loadAnalysis() {
   lotOverrides = storedLots;
   reviews = storedReviews;
   unpairedReviews = storedUnpaired;
+  reconciliationUploads = data.reconciliation_uploads || {};
   render(result);
   // La tabla del histórico carga por su cuenta al abrir la página, así que
   // llega antes que los lotes guardados y los pintaría sin la casilla que
@@ -1814,6 +1855,7 @@ async function changeCriterion(criterion, change) {
     throw new Error((state.audit || state).analysis_error
       || 'El manager no devolvió el análisis recalculado.');
   }
+  reconciliationUploads = state.reconciliation_uploads || {};
   render(result);
   await loadDegradation();
   showAnalysisError('');
@@ -1930,6 +1972,7 @@ async function uploadAttribution(file) {
     const importedPairs = parsed.manual_pair_rows || {};
     await changeAttribution({
       real_attribution: parsed.real_attribution,
+      content_base64: content,
       ...(Object.keys(importedPairs).length
         ? {manual_pairs: manualPairsFromImport(importedPairs)} : {}),
     });
@@ -1961,7 +2004,10 @@ async function uploadCommentLinks(file) {
        body: JSON.stringify({filename: file.name, content_base64: content})},
     ));
     label.textContent = 'Recalculando la auditoría…';
-    await changeCriterion('comment-links', {comment_links: parsed.comment_links});
+    await changeCriterion('comment-links', {
+      comment_links: parsed.comment_links,
+      content_base64: content,
+    });
   } finally {
     label.textContent = previous;
     button.classList.remove('is-busy');

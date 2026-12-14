@@ -240,12 +240,16 @@ class ManagerHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _send_artifact(self, status: int, body: bytes, content_type: str) -> None:
+    def _send_artifact(
+        self, status: int, body: bytes, content_type: str, *, disposition: str = "",
+    ) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type or "application/octet-stream")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if disposition:
+            self.send_header("Content-Disposition", disposition)
         if (content_type or "").casefold().startswith("text/html"):
             self.send_header(
                 "Content-Security-Policy",

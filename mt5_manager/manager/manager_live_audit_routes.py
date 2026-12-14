@@ -15,7 +15,7 @@ from typing import Any
 
 from ..live_audit import live_audit_attribution, live_audit_autolot, live_audit_comment_links
 from ..live_audit import live_audit_degradation_alerts, live_audit_executions, live_audit_manual_memory
-from . import manager_http
+from . import manager_http, manager_live_audit_uploads
 from ..common import safe_int
 # Lo que deriva de una ejecución guardada vive en su propio módulo desde que
 # éste pasó de 600 líneas. Se reexporta porque es API: `manager_schedule_routes`
@@ -202,9 +202,33 @@ def _handle_saved_password(handler, parts: list[str]) -> bool:
     return True
 
 
+def _handle_audit_get(handler, parts: list[str]) -> bool:
+    """Un uso analizado, con las fechas de los originales que conserva."""
+    if len(parts) != 5 or parts[:2] != ["api", "nodes"] or parts[3] != "live-audits":
+        return False
+    try:
+        node_id = urllib.parse.unquote(parts[2])
+        node = handler._node(node_id)
+        audit_id = urllib.parse.unquote(parts[4])
+        status, value = manager_http.node_request(
+            node, "GET", f"/api/v1/live-audits/{urllib.parse.quote(audit_id, safe='')}", timeout=10
+        )
+        analysed = analysed_live_audit(handler, node_id, audit_id, value, node)
+        handler._send_json(status, manager_live_audit_uploads.with_metadata(
+            handler, node_id, audit_id, analysed,
+        ))
+    except (KeyError, ValueError, urllib.error.URLError, TimeoutError) as exc:
+        handler._send_json(502, {"error": str(exc)})
+    return True
+
+
 def handle_get(handler, parsed: Any, parts: list[str]) -> bool:
     """Configuracion de la auditoria en vivo, sus informes y sus artefactos."""
-    if handle_dashboard_get(handler, parts) or _handle_view_field(handler, parts, write=False):
+    if (
+        handle_dashboard_get(handler, parts)
+        or _handle_view_field(handler, parts, write=False)
+        or manager_live_audit_uploads.handle_get(handler, parts)
+    ):
         return True
     if len(parts) == 4 and parts[:2] == ["api", "nodes"] and parts[3] == "live-audit-config":
         try:
@@ -247,19 +271,7 @@ def handle_get(handler, parsed: Any, parts: list[str]) -> bool:
         except (KeyError, ValueError, urllib.error.URLError, TimeoutError, OSError) as exc:
             handler._send_json(502, {"error": str(exc)})
         return True
-    if len(parts) == 5 and parts[:2] == ["api", "nodes"] and parts[3] == "live-audits":
-        try:
-            node_id = urllib.parse.unquote(parts[2])
-            node = handler._node(node_id)
-            audit_id = urllib.parse.unquote(parts[4])
-            status, value = manager_http.node_request(
-                node, "GET", f"/api/v1/live-audits/{urllib.parse.quote(audit_id, safe='')}", timeout=10
-            )
-            handler._send_json(status, analysed_live_audit(handler, node_id, audit_id, value, node))
-        except (KeyError, ValueError, urllib.error.URLError, TimeoutError) as exc:
-            handler._send_json(502, {"error": str(exc)})
-        return True
-    return _handle_saved_password(handler, parts)
+    return _handle_audit_get(handler, parts) or _handle_saved_password(handler, parts)
 
 
 def run_payload(handler, node_id: str, node: dict[str, Any], audit_id: str) -> dict[str, Any]:
@@ -361,27 +373,6 @@ def _handle_workbook_import(handler, parts: list[str]) -> bool:
     return True
 
 
-def _apply_attribution_change(handler, node_id: str, audit_id: str, body: Any) -> None:
-    """Suma un Excel, retira uno, o los retira todos.
-
-    Las tres operaciones por la misma puerta: lo que importa del endpoint es
-    que deje la atribución guardada y devuelva el análisis rehecho, y eso es
-    igual se añada o se quite.
-    """
-    settings = handler.server.live_audit_settings
-    change = body if isinstance(body, dict) else {}
-    if change.get("clear"):
-        settings.drop_real_attribution(node_id, audit_id, None)
-    elif "remove_source" in change:
-        settings.drop_real_attribution(node_id, audit_id, str(change["remove_source"] or ""))
-    elif "manual_pairs" in change:
-        settings.set_real_attribution_with_manual_pairs(
-            node_id, audit_id, change.get("real_attribution"), change.get("manual_pairs"),
-        )
-    else:
-        settings.set_real_attribution(node_id, audit_id, change.get("real_attribution"))
-
-
 def _apply_manual_pairs_change(handler, node_id: str, audit_id: str, body: Any) -> None:
     """Sustituye las parejas manuales del uso por las que manda la pantalla.
 
@@ -408,21 +399,12 @@ def _apply_lot_schedule_change(handler, node_id: str, audit_id: str, body: Any) 
     )
 
 
-def _apply_comment_links_change(handler, node_id: str, audit_id: str, body: Any) -> None:
-    """Guarda la tabla del `.docx`, o la retira si llega vacía."""
-    handler._node(node_id)
-    change = body if isinstance(body, dict) else {}
-    handler.server.live_audit_settings.set_comment_links(
-        node_id, audit_id, change.get("comment_links"),
-    )
-
-
 # Lo que una pantalla cambia del criterio del manager y obliga a reanalizar.
 _SAVED_CRITERION = {
-    "attribution": _apply_attribution_change,
+    "attribution": manager_live_audit_uploads.apply_attribution_change,
     "manual-pairs": _apply_manual_pairs_change,
     "real-lot-schedule": _apply_lot_schedule_change,
-    "comment-links": _apply_comment_links_change,
+    "comment-links": manager_live_audit_uploads.apply_comment_links_change,
 }
 
 
@@ -442,12 +424,20 @@ def _handle_saved_criterion(handler, parts: list[str]) -> bool:
         node_id = urllib.parse.unquote(parts[2])
         audit_id = urllib.parse.unquote(parts[4])
         node = handler._node(node_id)
-        _SAVED_CRITERION[parts[5]](handler, node_id, audit_id, handler._body())
+        criterion = parts[5]
+        body = (
+            handler._body(2_000_000) if criterion in {"attribution", "comment-links"}
+            else handler._body()
+        )
+        _SAVED_CRITERION[criterion](handler, node_id, audit_id, body)
         status, value = manager_http.node_request(
             node, "GET", f"/api/v1/live-audits/{urllib.parse.quote(audit_id, safe='')}",
             timeout=10,
         )
-        handler._send_json(status, analysed_live_audit(handler, node_id, audit_id, value, node))
+        analysed = analysed_live_audit(handler, node_id, audit_id, value, node)
+        handler._send_json(status, manager_live_audit_uploads.with_metadata(
+            handler, node_id, audit_id, analysed,
+        ))
     except (KeyError, ValueError, OSError, json.JSONDecodeError) as exc:
         handler._send_json(400, {"error": str(exc)})
     except (urllib.error.URLError, TimeoutError) as exc:
