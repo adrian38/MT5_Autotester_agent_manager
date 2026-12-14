@@ -31,7 +31,8 @@ function setValidatedRows(kind, rows) {
       <th scope="row"><strong>${escapeHtml(title)}</strong><small>${escapeHtml(detail)}</small></th>
       <td>${escapeHtml(verdict)}</td>
       <td>${escapeHtml(reviewDate(mark?.at) || '—')}</td>
-      <td class="audit-analysis-review"><label><input type="checkbox" data-${attribute}="${escapeHtml(key)}" checked><span>Validada</span></label></td>
+      <td class="audit-analysis-review">${mark ? `<label><input type="checkbox" data-${attribute}="${escapeHtml(key)}" checked><span>Validada</span></label>`
+        : '<small>Excel de enlaces</small>'}</td>
     </tr>`)
   ));
   document.querySelector('#validated-body').innerHTML = contents.join('');
@@ -1144,9 +1145,6 @@ function renderUnaccounted() {
 // resultado. El lote esperado se escribe aunque no exista la real, porque es
 // lo que habría llevado.
 function unpairedTesterHelp(row) {
-  if (row.manual_unpaired) {
-    return 'Dijiste tú que esta operación no tiene real, así que el auditor dejó de buscarla.';
-  }
   const esperado = Number(row.limits?.volume_expected_real);
   const lote = Number.isFinite(esperado) && esperado > 0
     ? ` La real habría llevado ${number(esperado, 4)} lotes.` : '';
@@ -1172,33 +1170,19 @@ function unpairedTesterHelp(row) {
 
 function unpairedReviewCell(row) {
   const key = testerPairKey(row.tester || {});
-  const mark = unpairedReviews[key];
-  // Si el Excel de enlace ya dijo que esta operación no tiene real, la
-  // decisión está tomada: no se vuelve a pedir, y si además la validaste a
-  // mano la casilla sigue ahí para que puedas retirarla.
-  if (row.manual_unpaired && !mark) {
-    return '<td class="audit-analysis-review"><small>Resuelta en el Excel de enlace: '
-      + 'no cuenta en Portafolios activos.</small></td>';
-  }
-  const since = mark ? reviewDate(mark.at) : '';
-  const note = mark
-    ? `<small>Fuera de Portafolios activos${since ? ` desde el ${escapeHtml(since)}` : ''}.</small>`
-    : '<small>Márcala cuando la hayas mirado: deja de contar en Portafolios activos.</small>';
   return `<td class="audit-analysis-review"><label><input type="checkbox"
-    data-unpaired-review="${escapeHtml(key)}"${mark ? ' checked' : ''}><span>Validada</span></label>${note}</td>`;
+    data-unpaired-review="${escapeHtml(key)}"><span>Validada</span></label>
+    <small>Márcala cuando la hayas mirado: deja de contar en Portafolios activos.</small></td>`;
 }
 
 function unpairedTesterRow(row, currency) {
   const tester = row.tester || {};
-  const validated = LiveAuditReproduction.unpairedReviewed(unpairedReviews, row);
-  const [label, tone] = row.manual_unpaired ? ['RESUELTA EN EL EXCEL', 'info']
-    : validated ? ['VALIDADA', 'info'] : ['SIN REAL', 'warn'];
   return `<tr>
     <th><strong>${escapeHtml(tester.symbol)} · ${escapeHtml(number(tester.volume, 4))} lotes</strong><small>${escapeHtml(tester.side)}</small><small>${escapeHtml(row.strategy_set || row.strategy)}</small>${row.strategy_set ? `<small>${escapeHtml(row.strategy)}</small>` : ''}</th>
     <td>${escapeHtml(dateTime(tester.open_time))}</td>
     <td>${escapeHtml(dateTime(tester.close_time))}</td>
     <td>${escapeHtml(money(tester.profit, currency))}</td>
-    <td><span class="degradation-status ${tone}">${escapeHtml(label)}</span><small>${escapeHtml(unpairedTesterHelp(row))}</small></td>
+    <td><span class="degradation-status warn">SIN REAL</span><small>${escapeHtml(unpairedTesterHelp(row))}</small></td>
     ${unpairedReviewCell(row)}
   </tr>`;
 }
@@ -1207,22 +1191,26 @@ function reviewedUnpairedRows(unpaired) {
   const operations = LiveAuditReproduction.comparisonRows(currentResult.comparison_detail);
   const byKey = new Map(operations.map(row => [testerPairKey(row.tester || {}), row]));
   const counts = new Map();
+  const resolvedByExcel = new Set();
   unpaired.forEach(row => {
     const key = testerPairKey(row.tester || {});
     byKey.set(key, row);
     counts.set(key, (counts.get(key) || 0) + 1);
+    if (row.manual_unpaired) resolvedByExcel.add(key);
   });
-  return Object.entries(unpairedReviews).map(([key, mark]) => {
+  const reviewedKeys = new Set([...Object.keys(unpairedReviews), ...resolvedByExcel]);
+  return [...reviewedKeys].map(key => {
+    const mark = unpairedReviews[key];
     const row = byKey.get(key);
     const parts = key.split('|');
     const symbol = row?.tester?.symbol || parts.at(-4) || 'Operación del tester';
     const opened = row?.tester?.open_time || parts.at(-2);
     const strategy = row?.strategy || parts.slice(0, -4).join('|');
     const count = counts.get(key) || 0;
-    const detail = [row?.strategy_set, strategy, count > 1 ? `${count} cierres con esta marca` : ''];
+    const detail = [row?.strategy_set, strategy, count > 1 ? `${count} cierres con esta resolución` : ''];
     const verdict = !row ? 'FUERA DEL RESULTADO ACTUAL'
       : row.status !== 'missing' ? 'FUERA DEL CUADRE ACTUAL'
-      : row.manual_unpaired ? 'RESUELTA EN EL EXCEL' : 'SIN REAL';
+      : resolvedByExcel.has(key) ? 'RESUELTA EN EL EXCEL' : 'SIN REAL';
     return {key, title: [symbol, opened ? dateTime(opened) : ''].filter(Boolean).join(' · '),
       detail: detail.filter(Boolean).join(' · '), verdict, mark};
   });
@@ -1237,17 +1225,16 @@ function renderUnlinkedTester() {
     (left, right) => new Date(left.tester?.open_time) - new Date(right.tester?.open_time),
   );
   const pending = rows.filter(row => !LiveAuditReproduction.unpairedAnswered(unpairedReviews, row));
-  const visible = rows.filter(row => !LiveAuditReproduction.unpairedReviewed(unpairedReviews, row));
-  const done = rows.filter(row => LiveAuditReproduction.unpairedReviewed(unpairedReviews, row));
+  const done = rows.length - pending.length;
   setValidatedRows('unpaired-review', reviewedUnpairedRows(rows));
-  document.querySelector('#unlinked-tester-body').innerHTML = visible.length
-    ? visible.map(row => unpairedTesterRow(row, currency)).join('')
+  document.querySelector('#unlinked-tester-body').innerHTML = pending.length
+    ? pending.map(row => unpairedTesterRow(row, currency)).join('')
     : '<tr><td colspan="6" class="audit-analysis-empty">No quedan operaciones sin revisar en esta tabla.</td></tr>';
   const badge = document.querySelector('#unlinked-tester-count');
   badge.textContent = [
     pending.length ? `${pending.length} POR MIRAR` : '',
-    done.length ? `${done.length} EN VALIDADAS` : '',
-  ].filter(Boolean).join(' · ') || (rows.length ? 'RESUELTAS' : 'TODO ENLAZADO');
+    done ? `${done} EN LA TABLA FINAL` : '',
+  ].filter(Boolean).join(' · ') || 'TODO ENLAZADO';
   badge.className = `badge ${pending.length ? 'pending' : 'idle'}`;
   const suma = rows.reduce((total, row) => total + Number(row.tester?.profit || 0), 0);
   document.querySelector('#unlinked-tester-note').textContent = rows.length

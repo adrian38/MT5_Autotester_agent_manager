@@ -317,8 +317,9 @@ class ReviewedUnpairedTesterScreenTests(unittest.TestCase):
             "manual_unpaired": True,
         }]
         self.assertEqual(unlinked_tester(rows, set(), {}), 0)
-        self.assertIn("['RESUELTA EN EL EXCEL', 'info']", self.analysis)
-        self.assertIn("if (row.manual_unpaired && !mark) {", self.analysis)
+        self.assertIn("resolvedByExcel.has(key) ? 'RESUELTA EN EL EXCEL'", self.analysis)
+        self.assertIn("pending.map(row => unpairedTesterRow", self.analysis)
+        self.assertIn(": '<small>Excel de enlaces</small>'", self.analysis)
 
 
 if __name__ == "__main__":

@@ -170,8 +170,10 @@ del mismo uso. El manager combina el cambio con lo que tiene guardado dentro
 del mismo candado. El contrato de guardar el campo completo sigue disponible
 para los llamantes anteriores.
 
-La tabla final «Validadas» muestra las operaciones sin real revisadas y las
-estrategias revisadas del periodo, la serie y el contraste histórico. Identifica
+La tabla final «Validadas y resueltas» muestra las operaciones sin real revisadas
+o resueltas por el Excel de enlaces y las estrategias revisadas del periodo,
+la serie y el contraste histórico. Las operaciones resueltas sólo por el Excel
+no tienen casilla allí: su resolución pertenece al archivo de enlaces. Identifica
 el origen de cada fila y permite desmarcarla. Las marcas de operaciones se
 pueden consultar aunque la auditoría vigente ya no las muestre como «SIN REAL».
 Si una estrategia vuelve a aparecer en su tabla
