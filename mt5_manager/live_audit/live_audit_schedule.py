@@ -41,7 +41,7 @@ MANAGER_ONLY_PROFILE_KEYS = frozenset({
     "autolot", "real_attribution", "live_trading",
     "view_lot_overrides", "reviewed_strategies", "reviewed_unpaired_tester",
     "reviewed_history_strategies", "reviewed_degradation_strategies",
-    "manual_pairs",
+    "manual_pairs", "manual_pair_sources",
 })
 """Lo que es criterio del manager y no viaja al nodo.
 

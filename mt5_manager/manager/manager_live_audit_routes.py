@@ -307,7 +307,7 @@ def run_payload(handler, node_id: str, node: dict[str, Any], audit_id: str) -> d
             "autolot", "real_attribution", "live_trading",
             "view_lot_overrides", "reviewed_strategies", "reviewed_unpaired_tester",
             "reviewed_history_strategies",
-            "manual_pairs", "comment_links",
+            "manual_pairs", "manual_pair_sources", "comment_links",
         }
     }
     return {
@@ -373,18 +373,6 @@ def _handle_workbook_import(handler, parts: list[str]) -> bool:
     return True
 
 
-def _apply_manual_pairs_change(handler, node_id: str, audit_id: str, body: Any) -> None:
-    """Sustituye las parejas manuales del uso por las que manda la pantalla.
-
-    Sustituir y no acumular, al revés que la atribución: la pantalla tiene el
-    mapa entero delante y deshacer una pareja es mandarlo sin ella.
-    """
-    change = body if isinstance(body, dict) else {}
-    handler.server.live_audit_settings.set_manual_pairs(
-        node_id, audit_id, change.get("manual_pairs"),
-    )
-
-
 def _apply_lot_schedule_change(handler, node_id: str, audit_id: str, body: Any) -> None:
     """Sustituye los tramos de lote del uso por los que manda la pantalla.
 
@@ -402,7 +390,7 @@ def _apply_lot_schedule_change(handler, node_id: str, audit_id: str, body: Any) 
 # Lo que una pantalla cambia del criterio del manager y obliga a reanalizar.
 _SAVED_CRITERION = {
     "attribution": manager_live_audit_uploads.apply_attribution_change,
-    "manual-pairs": _apply_manual_pairs_change,
+    "manual-pairs": manager_live_audit_uploads.apply_manual_pairs_change,
     "real-lot-schedule": _apply_lot_schedule_change,
     "comment-links": manager_live_audit_uploads.apply_comment_links_change,
 }
@@ -426,7 +414,7 @@ def _handle_saved_criterion(handler, parts: list[str]) -> bool:
         node = handler._node(node_id)
         criterion = parts[5]
         body = (
-            handler._body(2_000_000) if criterion in {"attribution", "comment-links"}
+            handler._body(2_000_000) if criterion in {"attribution", "comment-links", "manual-pairs"}
             else handler._body()
         )
         _SAVED_CRITERION[criterion](handler, node_id, audit_id, body)

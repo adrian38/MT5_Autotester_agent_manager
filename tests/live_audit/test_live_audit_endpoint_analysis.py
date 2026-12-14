@@ -184,7 +184,7 @@ class LiveAuditEndpointAnalysisTests(unittest.TestCase):
         for manager_only in (
             "autolot", "real_attribution", "live_trading",
             "view_lot_overrides", "reviewed_strategies", "reviewed_unpaired_tester",
-            "manual_pairs",
+            "manual_pairs", "manual_pair_sources",
         ):
             self.assertNotIn(manager_only, request)
 

@@ -9,7 +9,9 @@ from .live_audit_autolot import empty_autolot, normalize_autolot
 from .live_audit_comment_links import empty_comment_links, normalize_comment_links
 from .live_audit_degradation_reviews import normalize_reviewed_degradation_strategies
 from .live_audit_lot_schedule import empty_lot_schedule, normalize_lot_schedule
-from .live_audit_manual_pairs import empty_manual_pairs, normalize_manual_pairs
+from .live_audit_manual_pairs import (
+    empty_manual_pairs, normalize_manual_pairs, normalize_pair_sources,
+)
 
 
 DEFAULT_LIVE_AUDIT_PROFILE: dict[str, Any] = {
@@ -50,6 +52,9 @@ DEFAULT_LIVE_AUDIT_PROFILE: dict[str, Any] = {
     # encontró ninguna. Sí cambian el veredicto, porque la fila deja de ser
     # «SIN REAL» y pasa a medirse con las tolerancias de siempre.
     "manual_pairs": empty_manual_pairs(),
+    # Los Excel de los que salieron. No es criterio, es procedencia: sirve para
+    # descargarlos y para retirar uno sin perder las demás parejas.
+    "manual_pair_sources": {},
     # La tabla «comentario del EA → .set» que el usuario sube para los usos de
     # AXI. También cambia el veredicto: una real que el comentario reclama deja
     # de ser ajena y puede emparejar una fila que estaba «SIN REAL».
@@ -428,6 +433,7 @@ def _normalize_scalar_fields(value: dict[str, Any]) -> dict[str, Any]:
     normalized["autolot"] = normalize_autolot(value.get("autolot"))
     normalized["real_attribution"] = normalize_attribution(value.get("real_attribution"))
     normalized["manual_pairs"] = normalize_manual_pairs(value.get("manual_pairs"))
+    normalized["manual_pair_sources"] = normalize_pair_sources(value.get("manual_pair_sources"))
     normalized["comment_links"] = normalize_comment_links(value.get("comment_links"))
     normalized["real_lot_schedule"] = normalize_lot_schedule(value.get("real_lot_schedule"))
     return normalized

@@ -64,6 +64,29 @@ columnas. Tres, y por nombre de cabecera para que se puedan reordenar:
   `test_live_audit_pair_sheet.py` la pasa por el importador de verdad. Una
   plantilla que el importador no lee es peor que no darla.
 
+## El Excel se guarda y se lista (2026-12-14)
+
+Era el único archivo del cuadre que se aplicaba y se perdía: Análisis mandaba
+sólo el mapa de parejas resultante. Ahora aparece bajo «Correcciones de
+enlaces» con su fecha, «Descargar» y «Quitar», como los de atribución.
+
+- **Cada pareja recuerda su Excel** en `source`, y `manual_pair_sources` guarda
+  el nombre por huella. Va aparte porque un Excel cuyas filas corrigió otro
+  posterior se queda con 0 enlaces, y su original tiene que seguir ahí.
+- **«Quitar» retira sólo los enlaces que siguen siendo suyos.** Esas filas
+  vuelven al reparto del auditor, no a lo que dijera un Excel anterior: la
+  pareja pisada no se conserva.
+- **El mismo fichero no se reaplica** mientras conste, igual que la atribución:
+  sus `Tn` nombran filas de la ejecución que había al escribirlo. La pantalla lo
+  dice y pide quitarlo antes.
+- **Los enlaces sin `source` no se listan**: son los elegidos a mano en «Ver
+  resultado» y los subidos antes de este cambio, que no se distinguen. Siguen
+  aplicados y se deshacen desde su fila.
+
+Los «Lotes declarados» de la misma tarjeta no llevan descarga porque no salen
+de ningún archivo: los crea el botón «Desde aquí opero…»
+(`live_audit_manual_lot_change.md`).
+
 ## Lo que esto no cambia
 
 El reparto automático sigue siendo el mismo criterio, con el arreglo de

@@ -21,6 +21,10 @@ _FORMATS = {
         MAX_WORKBOOK_BYTES, "atribucion.xlsx",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ),
+    "manual-pairs": (
+        MAX_WORKBOOK_BYTES, "enlaces.xlsx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ),
     "comment-links": (
         MAX_DOCUMENT_BYTES, "comentarios.docx",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -96,7 +100,8 @@ def with_metadata(handler, node_id: str, audit_id: str, value):
     settings = handler.server.live_audit_settings
     metadata = {}
     with settings.lock:
-        for kind, sources in settings.reconciliation_sources(node_id, audit_id).items():
+        stored = settings.reconciliation_sources(node_id, audit_id)
+        for kind, sources in stored.items():
             directory = _directory(settings, node_id, audit_id, kind)
             if not sources or not directory.is_dir():
                 continue
@@ -110,32 +115,39 @@ def with_metadata(handler, node_id: str, audit_id: str, value):
                     continue
                 dates[digest] = datetime.fromtimestamp(modified, timezone.utc).isoformat()
             metadata[kind] = dates
-    return {**value, "reconciliation_uploads": metadata}
+    return {
+        **value, "reconciliation_uploads": metadata,
+        # Los otros dos viajan dentro de su criterio; las parejas no llevan el
+        # nombre de su Excel, así que se publica aquí.
+        "reconciliation_pair_sources": stored["manual-pairs"],
+    }
 
 
-def _already_applied(settings, node_id: str, audit_id: str, change: dict[str, Any]) -> bool:
+def _already_applied(
+    settings, node_id: str, audit_id: str, kind: str, source: Any, content: Any,
+) -> bool:
     """El mismo Excel otra vez: sólo falta guardar su original.
 
     Reaplicarlo pisaría lo que corrigió un Excel posterior, y sus `Tn` nombran
     filas de la ejecución que había al exportarlo, no las de la actual.
     """
-    if change.get("content_base64") is None:
+    if content is None:
         return False
-    digest = (change.get("real_attribution") or {}).get("source_sha256")
-    return digest in settings.reconciliation_sources(node_id, audit_id)["attribution"]
+    digest = (source or {}).get("source_sha256")
+    return digest in settings.reconciliation_sources(node_id, audit_id)[kind]
 
 
 def apply_attribution_change(handler, node_id: str, audit_id: str, body: Any) -> None:
     """Suma un Excel, retira uno, o los retira todos."""
     settings = handler.server.live_audit_settings
     change = body if isinstance(body, dict) else {}
-    source = change.get("real_attribution")
-    with updating(settings, node_id, audit_id, "attribution", source, change.get("content_base64")):
+    source, content = change.get("real_attribution"), change.get("content_base64")
+    with updating(settings, node_id, audit_id, "attribution", source, content):
         if change.get("clear"):
             settings.drop_real_attribution(node_id, audit_id, None)
         elif "remove_source" in change:
             settings.drop_real_attribution(node_id, audit_id, str(change["remove_source"] or ""))
-        elif _already_applied(settings, node_id, audit_id, change):
+        elif _already_applied(settings, node_id, audit_id, "attribution", source, content):
             return
         elif "manual_pairs" in change:
             settings.set_real_attribution_with_manual_pairs(
@@ -143,6 +155,29 @@ def apply_attribution_change(handler, node_id: str, audit_id: str, body: Any) ->
             )
         else:
             settings.set_real_attribution(node_id, audit_id, source)
+
+
+def apply_manual_pairs_change(handler, node_id: str, audit_id: str, body: Any) -> None:
+    """Sustituye las parejas manuales del uso por las que manda la pantalla.
+
+    Sustituir y no acumular, al revés que la atribución: la pantalla tiene el
+    mapa entero delante y deshacer una pareja es mandarlo sin ella. Retirar un
+    Excel sí se resuelve aquí, porque quién puso cada pareja lo sabe el perfil.
+    """
+    settings = handler.server.live_audit_settings
+    change = body if isinstance(body, dict) else {}
+    source, content = change.get("pair_source"), change.get("content_base64")
+    with updating(settings, node_id, audit_id, "manual-pairs", source, content):
+        if "remove_source" in change:
+            settings.drop_manual_pair_source(node_id, audit_id, str(change["remove_source"] or ""))
+        elif _already_applied(settings, node_id, audit_id, "manual-pairs", source, content):
+            return
+        elif source is not None:
+            settings.set_manual_pairs_from_workbook(
+                node_id, audit_id, change.get("manual_pairs"), source,
+            )
+        else:
+            settings.set_manual_pairs(node_id, audit_id, change.get("manual_pairs"))
 
 
 def apply_comment_links_change(handler, node_id: str, audit_id: str, body: Any) -> None:

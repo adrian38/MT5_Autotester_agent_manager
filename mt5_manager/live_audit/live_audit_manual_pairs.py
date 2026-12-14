@@ -29,6 +29,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from .live_audit_attribution import _normalize_sources, _sha256
+
 
 MAX_MANUAL_PAIRS = 2000
 _MAX_KEY_LENGTH = 256
@@ -85,9 +87,13 @@ def _normalize_pair(key: Any, raw: Any) -> tuple[str, dict[str, str]]:
     if len(marked_at) > 40 or any(c in marked_at for c in _FORBIDDEN):
         raise ValueError(f"La fecha de la pareja de {tester} no es válida")
     note = str(pair.get("note") or "").strip()[:_MAX_NOTE_LENGTH]
+    # De qué Excel salió. Vacío en las que se eligen en la pantalla y en las
+    # subidas antes de que el manager guardara el fichero.
+    source = _sha256(pair.get("source"), f"del origen de la pareja de {tester}")
     return tester, {
         "position_id": position, "at": marked_at,
         **({"note": "".join(c for c in note if c not in _FORBIDDEN)} if note else {}),
+        **({"source": source} if source else {}),
     }
 
 
@@ -116,6 +122,23 @@ def normalize_manual_pairs(value: Any) -> dict[str, dict[str, str]]:
             )
         pairs[tester] = pair
     return pairs
+
+
+def normalize_pair_sources(value: Any) -> dict[str, dict[str, str]]:
+    """Los Excel de «Corregir enlaces» subidos a un uso, por su huella.
+
+    Van aparte de las parejas y no dentro: un Excel cuyas filas corrigió otro
+    posterior ya no tiene ninguna pareja, y su original tiene que seguir ahí.
+    """
+    return _normalize_sources(value)
+
+
+def without_source(pairs: Any, sha256: str) -> dict[str, dict[str, str]]:
+    """Las parejas que quedan al retirar un Excel: sólo se van las suyas."""
+    return {
+        key: pair for key, pair in normalize_manual_pairs(pairs).items()
+        if pair.get("source") != sha256
+    }
 
 
 def unpaired_keys(pairs: Any) -> frozenset[str]:

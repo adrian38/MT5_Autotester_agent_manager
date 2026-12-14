@@ -16,6 +16,7 @@ let unpairedReviews = {};
 let degradationReport = null;
 let currentResult = null;
 let reconciliationUploads = {};
+let pairSources = {};
 const VALIDATED_LABELS = {
   real: 'Cuadre · cierre real',
   'unpaired-review': 'Cuadre · tester sin pareja',
@@ -1012,6 +1013,24 @@ function renderAttributionSources() {
   )));
 }
 
+// Las parejas elegidas en la pantalla no salen de ningún fichero y no se listan
+// aquí: se deshacen en su propia fila, en «Ver resultado».
+function renderPairSources() {
+  const target = document.querySelector('#pair-sources');
+  const pairs = Object.values(currentResult.analysis?.tolerances?.manual_pairs || {});
+  const sources = Object.entries(pairSources).map(([sha256, name]) => ({
+    sha256, name: name || 'Excel sin nombre',
+    links: pairs.filter(pair => pair.source === sha256).length,
+    uploadedAt: reconciliationUploads['manual-pairs']?.[sha256] || '',
+  })).sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt) || a.name.localeCompare(b.name, 'es'));
+  target.hidden = !sources.length;
+  if (target.hidden) return;
+  target.innerHTML = reconciliationList('Correcciones de enlaces', sources.map(source => reconciliationFileRow(
+    'manual-pairs', source, `${number(source.links, 0)} ${source.links === 1 ? 'enlace' : 'enlaces'}`,
+    `data-remove-pair-source="${escapeHtml(source.sha256)}"`,
+  )));
+}
+
 // Declarar un lote con la fecha equivocada es el error fácil de este botón,
 // así que cada tramo se enseña con su ✕. Sin esta lista sería una calle de un
 // solo sentido, igual que lo era la atribución antes de recordar su fichero.
@@ -1111,6 +1130,7 @@ function renderUncomparedUnaccounted() {
   badge.textContent = 'SIN COMPARACIÓN';
   badge.className = 'badge pending';
   renderAttributionSources();
+  renderPairSources();
   renderLotSchedule();
   renderCommentLinks();
   document.querySelector('#unaccounted-note').textContent =
@@ -1150,6 +1170,7 @@ function renderUnaccounted() {
   // atribución se acumula y conserva lo dicho de ejecuciones anteriores.
   const stored = Object.keys(storedAttribution().rules || {}).length;
   renderAttributionSources();
+  renderPairSources();
   renderLotSchedule();
   renderCommentLinks();
   document.querySelector('#unaccounted-note').textContent = [
@@ -1686,6 +1707,7 @@ async function loadAnalysis() {
   reviews = storedReviews;
   unpairedReviews = storedUnpaired;
   reconciliationUploads = data.reconciliation_uploads || {};
+  pairSources = data.reconciliation_pair_sources || {};
   render(result);
   // La tabla del histórico carga por su cuenta al abrir la página, así que
   // llega antes que los lotes guardados y los pintaría sin la casilla que
@@ -1856,6 +1878,7 @@ async function changeCriterion(criterion, change) {
       || 'El manager no devolvió el análisis recalculado.');
   }
   reconciliationUploads = state.reconciliation_uploads || {};
+  pairSources = state.reconciliation_pair_sources || {};
   render(result);
   await loadDegradation();
   showAnalysisError('');
@@ -1890,7 +1913,7 @@ function manualPairsFromImport(rows) {
 // importador de la atribución no llega porque exige que sea «SIN REAL». Un
 // ticket vacío deja la fila sin real, que es lo que no se podía expresar ni por
 // aquí ni por el selector.
-function manualPairsFromLinkSheet(rows) {
+function manualPairsFromLinkSheet(rows, source) {
   const pairs = {...(currentResult?.analysis?.tolerances?.manual_pairs || {})};
   const indexed = new Map(
     comparisonRows(currentResult).map(row => [String(row.tester_index), row]),
@@ -1914,7 +1937,7 @@ function manualPairsFromLinkSheet(rows) {
         }
       });
     }
-    pairs[key] = {position_id: ticket, at, note: String(cell.note || '')};
+    pairs[key] = {position_id: ticket, at, note: String(cell.note || ''), source};
   });
   return pairs;
 }
@@ -1933,9 +1956,18 @@ async function uploadPairs(file) {
       {method: 'POST', headers: {'Content-Type': 'application/json'},
        body: JSON.stringify({filename: file.name, content_base64: content})},
     ));
+    const digest = parsed.source_sha256;
+    // Sus `Tn` nombran filas de la ejecución que había al escribirlo, así que
+    // el mismo fichero no se reaplica: antes hay que quitarlo.
+    const known = digest in pairSources;
+    if (known && reconciliationUploads['manual-pairs']?.[digest]) {
+      throw new Error('Ese Excel ya está aplicado. Para volver a aplicarlo, quítalo antes de la lista.');
+    }
     label.textContent = 'Recalculando la auditoría…';
     await changeCriterion('manual-pairs', {
-      manual_pairs: manualPairsFromLinkSheet(parsed.rows),
+      ...(known ? {} : {manual_pairs: manualPairsFromLinkSheet(parsed.rows, digest)}),
+      pair_source: {source_sha256: digest, source_name: parsed.source_name},
+      content_base64: content,
     });
   } finally {
     label.textContent = previous;
@@ -2041,6 +2073,19 @@ document.querySelector('#attribution-file').addEventListener('change', event => 
 document.querySelector('#pairs-file').addEventListener('change', event => {
   const file = event.target.files?.[0];
   if (file) uploadPairs(file).catch(error => showAnalysisError(error.message));
+});
+
+document.querySelector('#pair-sources').addEventListener('click', event => {
+  const remove = event.target.closest('[data-remove-pair-source]');
+  if (!remove) return;
+  if (!window.confirm(
+    'Se quitará ese Excel y los enlaces que puso: esas filas vuelven a lo que decida el auditor. ¿Seguir?',
+  )) return;
+  remove.disabled = true;
+  changeCriterion('manual-pairs', {remove_source: remove.dataset.removePairSource}).catch(error => {
+    remove.disabled = false;
+    showAnalysisError(error.message);
+  });
 });
 
 // Delegado: la lista se repinta con cada recálculo, así que escuchar en los

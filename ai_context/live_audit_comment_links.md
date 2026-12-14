@@ -2,8 +2,8 @@
 
 ## Originales descargables en Análisis (2026-12-14)
 
-El cuadre guarda los originales de los Excel de atribución y del Word de
-comentarios junto al almacén de perfiles del manager, en el directorio
+El cuadre guarda los originales de los Excel de atribución, de los de
+«Corregir enlaces» (`live_audit_pair_sheet.md`) y del Word de comentarios junto al almacén de perfiles del manager, en el directorio
 `live_audit_settings.uploads` con la configuración por defecto. El enlace
 usa el nodo, el uso y la huella registrada en el perfil. La fecha es la
 del primer guardado del original vigente. Retirar un Excel, limpiar la

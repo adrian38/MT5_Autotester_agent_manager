@@ -11,8 +11,10 @@ from mt5_manager.live_audit.live_audit_settings import LiveAuditSettingsStore
 from mt5_manager.manager.manager_live_audit_routes import handle_get, handle_post
 from tests.live_audit.test_live_audit_attribution import EXPORTED_ROWS, workbook_bytes
 from tests.live_audit.test_live_audit_comment_links import document_bytes
+from tests.live_audit.test_live_audit_pair_sheet import sheet
 from tests.live_audit.test_live_audit_settings import profile
 from tests.live_audit.test_live_audit_view_lots import RouteHandler
+from tools.package_layout import static_source
 
 
 class DownloadHandler(RouteHandler):
@@ -118,6 +120,67 @@ class LiveAuditUploadTests(unittest.TestCase):
         self.assertEqual(self.get(kind, other_digest)[1][0], replacement)
         self.save(kind, {"comment_links": None})
         self.assertEqual(self.get(kind, other_digest)[0], 404)
+
+    def link_upload(self, filename, ticket, pairs):
+        """Lo que manda la pantalla: el mapa entero, con las suyas marcadas."""
+        content = base64.b64encode(sheet([("T1", ticket, "")])).decode("ascii")
+        handler = RouteHandler(self.store, {"filename": filename, "content_base64": content})
+        self.assertTrue(handle_post(handler, None, [*self.BASE[:3], "live-audit-pairs-import"]))
+        parsed = handler.sent[1]
+        digest = parsed["source_sha256"]
+        return digest, {
+            "manual_pairs": {**pairs, f"{ticket}|b|c|d|e": {"position_id": ticket, "source": digest}},
+            "pair_source": {"source_sha256": digest, "source_name": parsed["source_name"]},
+            "content_base64": content,
+        }
+
+    def test_link_workbooks_are_kept_and_removing_one_only_takes_its_own_links(self) -> None:
+        kind = "manual-pairs"
+        by_hand = {"mano|b|c|d|e": {"position_id": "999"}}
+        first, body = self.link_upload("Enlaces noviembre.xlsx", "111", by_hand)
+        self.save(kind, body)
+        second, body = self.link_upload("Enlaces diciembre.xlsx", "222", self.store.manual_pairs("nodo", "uso"))
+        state = self.save(kind, body)
+        self.assertEqual(state["reconciliation_pair_sources"], {
+            first: "Enlaces noviembre.xlsx", second: "Enlaces diciembre.xlsx",
+        })
+        self.assertEqual(set(state["reconciliation_uploads"][kind]), {first, second})
+        self.store = LiveAuditSettingsStore(self.settings_path)
+        status, (content, _, disposition) = self.get(kind, first)
+        self.assertEqual((status, content), (200, sheet([("T1", "111", "")])))
+        self.assertIn("Enlaces%20noviembre.xlsx", disposition)
+
+        self.save(kind, {"remove_source": first})
+        self.assertEqual(
+            {pair["position_id"] for pair in self.store.manual_pairs("nodo", "uso").values()},
+            {"999", "222"},
+        )
+        self.assertEqual(self.get(kind, first)[0], 404)
+        self.assertEqual(self.get(kind, second)[0], 200)
+        self.save(kind, {"remove_source": first}, status=400)
+
+    def test_a_link_workbook_survives_losing_its_links_but_is_not_reapplied(self) -> None:
+        kind = "manual-pairs"
+        digest, body = self.link_upload("Enlaces.xlsx", "111", {})
+        self.save(kind, body)
+        # Deshacer el enlace desde su fila manda el mapa sin él y sin fichero.
+        self.save(kind, {"manual_pairs": {}})
+        self.assertEqual(self.get(kind, digest)[0], 200)
+        self.save(kind, body)
+        self.assertEqual(self.store.manual_pairs("nodo", "uso"), {})
+
+    def test_a_refused_link_workbook_leaves_no_file_behind(self) -> None:
+        digest, body = self.link_upload("Enlaces.xlsx", "111", {"otra|b|c|d|e": {"position_id": "111"}})
+        self.save("manual-pairs", body, status=400)
+        self.assertEqual(self.get("manual-pairs", digest)[0], 404)
+        self.assertFalse(any(path.is_file() for path in self.settings_path.with_suffix(".uploads").rglob("*")))
+
+    def test_the_screen_lists_the_link_workbooks_and_marks_their_links(self) -> None:
+        script = static_source("live_audit_analysis.js")
+        self.assertIn('id="pair-sources"', static_source("live_audit_analysis.html"))
+        self.assertEqual(script.count("  renderPairSources();\n"), 2)
+        self.assertIn("note: String(cell.note || ''), source}", script)
+        self.assertIn("{remove_source: remove.dataset.removePairSource}", script)
 
     def test_a_mismatched_original_leaves_the_previous_document_intact(self) -> None:
         kind = "comment-links"

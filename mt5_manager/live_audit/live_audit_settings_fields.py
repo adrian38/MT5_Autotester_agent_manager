@@ -25,7 +25,9 @@ from .live_audit_degradation_reviews import (
 )
 from .live_audit_lot_schedule import normalize_lot_schedule
 from .live_audit_comment_links import normalize_comment_links
-from .live_audit_manual_pairs import normalize_manual_pairs
+from .live_audit_manual_pairs import (
+    normalize_manual_pairs, normalize_pair_sources, without_source,
+)
 from .live_audit_settings_schema import (
     normalize_reviewed_history_strategies,
     normalize_reviewed_strategies,
@@ -46,6 +48,13 @@ class LiveAuditProfileFieldsMixin:
         conoce el resto de la configuración del uso: un guardado completo
         borraría lo que esa pantalla no tenía que enviar.
         """
+        self._set_profile_fields(node_id, audit_id, {field: value})
+        return value
+
+    def _set_profile_fields(
+        self, node_id: str, audit_id: str, fields: dict[str, Any],
+    ) -> None:
+        """Lo mismo para campos que no pueden guardarse el uno sin el otro."""
         with self.lock:
             record = self.records.get(node_id) or {}
             profiles = {
@@ -54,11 +63,10 @@ class LiveAuditProfileFieldsMixin:
             }
             if str(audit_id) not in profiles:
                 raise KeyError(f"El uso {audit_id} no tiene configuración guardada")
-            profiles[str(audit_id)][field] = value
+            profiles[str(audit_id)].update(fields)
             updated = {**record, "profiles": profiles, "updated_at": utc_now()}
             save_json(self.path, {**self.records, node_id: updated})
             self.records[node_id] = updated
-        return value
 
     def update_review_item(
         self, node_id: str, audit_id: str, field: str, change: Any,
@@ -210,6 +218,39 @@ class LiveAuditProfileFieldsMixin:
             node_id, audit_id, "manual_pairs", normalize_manual_pairs(pairs),
         )
 
+    def manual_pair_sources(self, node_id: str, audit_id: str) -> dict[str, dict[str, str]]:
+        """Los Excel de «Corregir enlaces» que siguen aplicados en un uso."""
+        with self.lock:
+            profiles = (self.records.get(node_id) or {}).get("profiles") or {}
+            stored = (profiles.get(str(audit_id)) or {}).get("manual_pair_sources")
+        return normalize_pair_sources(stored)
+
+    def set_manual_pairs_from_workbook(
+        self, node_id: str, audit_id: str, pairs: Any, source: Any,
+    ) -> None:
+        """Guarda las parejas y el Excel que las trae en una sola escritura."""
+        source = source if isinstance(source, dict) else {}
+        normalized = normalize_manual_pairs(pairs)
+        with self.lock:
+            sources = normalize_pair_sources({
+                **self.manual_pair_sources(node_id, audit_id),
+                str(source.get("source_sha256") or ""): {"name": source.get("source_name")},
+            })
+            self._set_profile_fields(node_id, audit_id, {
+                "manual_pairs": normalized, "manual_pair_sources": sources,
+            })
+
+    def drop_manual_pair_source(self, node_id: str, audit_id: str, sha256: str) -> None:
+        """Retira un Excel de enlaces y sólo las parejas que siguen siendo suyas."""
+        with self.lock:
+            sources = self.manual_pair_sources(node_id, audit_id)
+            if sources.pop(sha256, None) is None:
+                raise ValueError("Ese Excel no está entre los subidos para este uso")
+            self._set_profile_fields(node_id, audit_id, {
+                "manual_pairs": without_source(self.manual_pairs(node_id, audit_id), sha256),
+                "manual_pair_sources": sources,
+            })
+
     def comment_links(self, node_id: str, audit_id: str) -> dict[str, Any]:
         """La tabla «comentario del EA → `.set`» guardada en un uso."""
         with self.lock:
@@ -227,6 +268,10 @@ class LiveAuditProfileFieldsMixin:
             digest = links.get("source_sha256")
             return {
                 "attribution": {key: source["name"] for key, source in attribution.items()},
+                "manual-pairs": {
+                    key: source["name"]
+                    for key, source in (profile.get("manual_pair_sources") or {}).items()
+                },
                 "comment-links": {digest: links["source_name"]} if digest and links.get("rules") else {},
             }
 
