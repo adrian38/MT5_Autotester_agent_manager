@@ -61,6 +61,36 @@ def payload(**overrides) -> dict:
 
 
 class LiveAuditAnalysisTests(unittest.TestCase):
+    def test_exclusion_day_keeps_only_the_previous_part_of_the_audit(self) -> None:
+        base = payload()
+        tester = base["tester_trades"][0]
+        strategy = tester["strategy"]
+        member = {
+            "candidate_id": strategy, "set_name": "excluded.set", "symbol": "EURUSD",
+            "lot": .08, "excluded_since": "2026-09-23",
+        }
+        later = {**tester, "open_time": "2026-09-23T00:00:00+00:00", "close_time": "2026-09-23T01:00:00+00:00"}
+        after = {**later, "strategy": "real-magic", "comment": "excluded EA", "position_id": 41}
+        base.update(
+            selected_members=[member], tester_trades=[tester, later],
+            real_trades=[base["real_trades"][0], after],
+        )
+        current_profile = profile(
+            real_strategy_lots={strategy: .04}, comment_links={"rules": {"excluded EA": "excluded.set"}},
+        )
+        result = analyze(base, current_profile)
+        self.assertEqual(result["excluded_strategies"][0]["excluded_since"], "2026-09-23")
+        self.assertEqual(result["comparison_detail"]["retired_strategies"], [strategy])
+        self.assertEqual(result["matched_trades"], 1)
+        self.assertEqual(len(result["comparison_detail"]["operation_comparisons"]), 1)
+        self.assertEqual(result["comparison_detail"]["unmatched_real_operations"], [])
+
+        base["period_start"] = "2026-09-23T00:00:00+00:00"
+        base["real_trades"] = [after]
+        result = analyze(base, current_profile)
+        self.assertEqual(result["comparison_detail"]["strategy_summary"], [])
+        self.assertEqual(result["comparison_detail"]["unmatched_real_operations"], [])
+
     def test_the_verdict_uses_the_tolerances_configured_now(self) -> None:
         # Es el motivo del cambio: cambiar una tolerancia y volver a aplicarla
         # sobre una ejecución guardada, sin abrir un terminal ni repetir nada.

@@ -7,6 +7,7 @@ const reviewsUrl = `/api/nodes/${encodeURIComponent(nodeId)}/live-audits/${encod
 const unpairedReviewsUrl = `/api/nodes/${encodeURIComponent(nodeId)}/live-audits/${encodeURIComponent(auditId)}/reviewed-unpaired-tester`;
 const degradationReviewsUrl = `/api/nodes/${encodeURIComponent(nodeId)}/live-audits/${encodeURIComponent(auditId)}/reviewed-degradation-strategies`;
 let strategyRows = [];
+let excludedStrategies = new Map();
 let strategySummaries = {};
 let chartContext = {currency: 'EUR', window: []};
 let portfolioValleys = null;
@@ -843,8 +844,10 @@ function reproductionRow(group, currency) {
   const partial = counts.caveats.length
     ? `<small class="degradation-off">Comparación parcial: ${counts.caveats.join(' · ')}</small>`
     : '';
-  return `<tr>
-    <th><strong>${escapeHtml(group.symbol)}</strong><small>${escapeHtml(name)}</small></th>
+  const exclusion = excludedStrategies.get(String(group.strategy));
+  const note = exclusion ? `<small>${escapeHtml(LiveAuditReproduction.exclusionLabel(exclusion))}</small>` : '';
+  return `<tr${exclusion ? ' class="member-excluded"' : ''}>
+    <th><strong>${escapeHtml(group.symbol)}</strong><small>${escapeHtml(name)}</small>${note}</th>
     <td><strong>${escapeHtml(money(numbers.demo, currency))}</strong></td>
     ${reproductionRealCell(group, numbers.real, currency)}
     ${portfolioValleyCell(group, currency, currentResult?.period_start)}
@@ -895,9 +898,14 @@ function renderReproduction() {
     return !LiveAuditReproduction.reviewed(reviews, group.strategy, label, numbers.pct);
   });
   const reviewed = ranked.length - pending.length;
-  document.querySelector('#reproduction-body').innerHTML = ranked.length
-    ? ranked.map(group => reproductionRow(group, currency)).join('')
-    : '<tr><td colspan="8" class="audit-analysis-empty">No hay estrategias en este resultado.</td></tr>';
+  const measured = new Set(ranked.map(group => String(group.strategy)));
+  const excludedRows = [...excludedStrategies.values()].filter(row => !measured.has(row.strategy)).map(row => `<tr class="member-excluded">
+    <th><strong>${escapeHtml(row.symbol || '—')}</strong><small>${escapeHtml(row.set_name || row.strategy)}</small></th>
+    <td colspan="7">${escapeHtml(LiveAuditReproduction.exclusionLabel(row))}</td>
+  </tr>`);
+  const rows = [...ranked.map(group => reproductionRow(group, currency)), ...excludedRows];
+  document.querySelector('#reproduction-body').innerHTML = rows.join('')
+    || '<tr><td colspan="8" class="audit-analysis-empty">No hay estrategias en este resultado.</td></tr>';
   // Grave y aviso no se suman en un único «a revisar»: si lo hicieran, dos
   // estrategias que no reproducen quedarían escondidas entre seis que sólo
   // rinden menos, y el badge dejaría de decir con qué urgencia mirarlo.
@@ -1697,12 +1705,13 @@ async function loadAnalysis() {
   // Todo lo que dibuja esta pantalla sale de la comparación operación por
   // operación. Sin ella saldrían curvas planas y un PnL de cero, que se leería
   // como «la cuenta no ganó nada» en vez de «no hay con qué dibujarlo».
-  if (!comparisonRows(result).length) {
+  const [storedLots, storedReviews, storedUnpaired, exclusions] = await Promise.all([
+    readOverrides(), readReviews(), readUnpairedReviews(), LiveAuditReproduction.portfolioExclusions(nodeId, result),
+  ]);
+  if (!comparisonRows(result).length && !exclusions.size) {
     throw new Error('Esta ejecución no guardó la comparación operación por operación, así que no hay con qué derivar las curvas. Vuelve a ejecutar la auditoría con el motor actual.');
   }
-  const [storedLots, storedReviews, storedUnpaired] = await Promise.all([
-    readOverrides(), readReviews(), readUnpairedReviews(),
-  ]);
+  excludedStrategies = exclusions;
   lotOverrides = storedLots;
   reviews = storedReviews;
   unpairedReviews = storedUnpaired;

@@ -1,6 +1,7 @@
 const params = new URLSearchParams(location.search);
 const nodeId = params.get('node') || '';
 const auditId = params.get('audit') || '';
+let excludedStrategies = new Map();
 const modeLabels = {aggressive: 'Agresivo', balanced: 'Moderado', conservative: 'Conservador'};
 const reasonLabels = {
   close_time: 'Cierre fuera de tolerancia',
@@ -530,6 +531,7 @@ function renderVerdict(result, minimum) {
 }
 
 function testerTerminalValidation(testerExecution) {
+  if (testerExecution.set_count === 0) return ['Sin sets activos en el periodo', ''];
   const rows = testerExecution.terminal_validations;
   if (!Array.isArray(rows) || !rows.length) {
     return ['NO REGISTRADA · ejecución anterior a esta comprobación', ''];
@@ -553,21 +555,23 @@ function renderSummary(result, minimum) {
   const period = `${marketDateTime(result.period_start)} → ${marketDateTime(result.period_end)} · hora MT5`;
   const quality = result.history_quality_pct;
   const qualityFails = quality == null || Number(quality) < minimum;
+  const noActiveSets = testerExecution.set_count === 0;
   document.querySelector('#summary-grid').innerHTML = [
     metric('Periodo auditado', period),
     metric('Modo', modeLabels[result.portfolio_type] || result.portfolio_type),
     metric('Ejecución del tester', testerExecution.workers
       ? `${testerExecution.set_count} sets · ${testerExecution.workers} terminales · ${(testerExecution.terminal_profiles || []).join(' · ')}`
         + `${testerExecution.use_multiterminal === false ? ' · multiterminal desmarcado: sólo la principal' : ''}`
-      : 'NO REGISTRADA · ejecución anterior'),
+      : noActiveSets ? '0 sets · todos excluidos en el periodo' : 'NO REGISTRADA · ejecución anterior'),
     metric('Cuenta tester confirmada por terminal', ...testerTerminalValidation(testerExecution)),
     metric('Cuenta real verificada', account.connected ? `${account.login} · ${account.server}` : 'NO VERIFICADA', account.connected ? '' : 'bad'),
     metric('Terminal devuelto a la cuenta final configurada', ...terminalRestore(result)),
     metric(
       'Calidad tick',
-      quality == null ? `NO INFORMADA · mínimo ${number(minimum)} %`
+      noActiveSets ? 'Sin ejecución del tester'
+        : quality == null ? `NO INFORMADA · mínimo ${number(minimum)} %`
         : `${number(quality)} %${qualityFails ? ` · por debajo del mínimo ${number(minimum)} %` : ''}`,
-      qualityFails ? 'bad' : 'good',
+      noActiveSets ? '' : qualityFails ? 'bad' : 'good',
     ),
   ].join('');
 }
@@ -728,26 +732,35 @@ function renderStrategies(result, minimum) {
   const detail = result.comparison_detail || {};
   const rows = detail.strategy_summary || [];
   const artifacts = new Map((result.strategy_artifacts || []).map(row => [String(row.strategy), row]));
-  document.querySelector('#strategy-body').innerHTML = rows.length ? rows.map(row => `<tr>
+  const measured = new Set(rows.map(row => String(row.strategy)));
+  const excludedRows = [...excludedStrategies.values()].filter(row => !measured.has(row.strategy)).map(row => `<tr class="member-excluded">
+    <th><strong>${escapeHtml(row.symbol || '—')}</strong><small>${escapeHtml(row.set_name || row.strategy)}</small></th>
+    <td colspan="7">${escapeHtml(LiveAuditReproduction.exclusionLabel(row))}</td>
+  </tr>`);
+  const auditedRows = rows.map(row => `<tr${excludedStrategies.has(String(row.strategy)) ? ' class="member-excluded"' : ''}>
     ${(() => {
       const artifact = artifacts.get(String(row.strategy)) || {};
+      const exclusion = excludedStrategies.get(String(row.strategy));
+      const note = exclusion ? `<small>${escapeHtml(LiveAuditReproduction.exclusionLabel(exclusion))}</small>` : '';
       const diagnosis = Number(row.missing_real) === Number(row.tester_trades) ? ['SIN CONTINUIDAD', 'bad']
         : Number(row.with_deviations) || Number(row.missing_real) ? ['REVISAR', 'warn']
           : Number(row.open_real) ? ['REAL ABIERTA', 'info'] : ['CORRECTA', 'good'];
       // La estrategia cuyo historial de ticks no llega al mínimo se marca, pero
       // sus operaciones se comparan igual que las demás.
       if (row.quality_ok === false) {
-        return `<th><strong>${escapeHtml(artifact.symbol || row.strategy)}</strong><small class="bad-text">Calidad tick ${escapeHtml(qualityLabel(row))}</small><small>${escapeHtml(row.strategy_set || row.strategy)}</small></th>
+        return `<th><strong>${escapeHtml(artifact.symbol || row.strategy)}</strong><small class="bad-text">Calidad tick ${escapeHtml(qualityLabel(row))}</small><small>${escapeHtml(row.strategy_set || row.strategy)}</small>${note}</th>
         <td>${escapeHtml(row.tester_trades)}</td><td>${escapeHtml(row.aligned)}</td>
         <td class="good-text">${escapeHtml(row.within_tolerance)}</td><td>${escapeHtml(row.open_real || 0)}</td><td class="warn-text">${escapeHtml(row.with_deviations)}</td><td class="bad-text">${escapeHtml(row.missing_real)}</td>
         <td><span class="audit-status bad">CALIDAD INSUFICIENTE</span><small>${escapeHtml(diagnosis[0])} con el historial que había</small></td>`;
       }
-      return `<th><strong>${escapeHtml(artifact.symbol || row.strategy)}</strong><small>Lote real ${escapeHtml(number(artifact.real_account_lot ?? artifact.tester_lot ?? artifact.configured_lot, 8))} · tester ${escapeHtml(number(artifact.tester_lot ?? artifact.configured_lot, 8))}</small><small>${escapeHtml(row.strategy_set || row.strategy)}</small>${row.strategy_set ? `<small>${escapeHtml(row.strategy)}</small>` : ''}</th>
+      return `<th><strong>${escapeHtml(artifact.symbol || row.strategy)}</strong><small>Lote real ${escapeHtml(number(artifact.real_account_lot ?? artifact.tester_lot ?? artifact.configured_lot, 8))} · tester ${escapeHtml(number(artifact.tester_lot ?? artifact.configured_lot, 8))}</small><small>${escapeHtml(row.strategy_set || row.strategy)}</small>${row.strategy_set ? `<small>${escapeHtml(row.strategy)}</small>` : ''}${note}</th>
         <td>${escapeHtml(row.tester_trades)}</td><td>${escapeHtml(row.aligned)}</td>
         <td class="good-text">${escapeHtml(row.within_tolerance)}</td><td>${escapeHtml(row.open_real || 0)}</td><td class="warn-text">${escapeHtml(row.with_deviations)}</td><td class="bad-text">${escapeHtml(row.missing_real)}</td>
         <td><span class="audit-status ${diagnosis[1]}">${diagnosis[0]}</span></td>`;
     })()}
-  </tr>`).join('') : qualityBlockedStrategies(result, minimum);
+  </tr>`);
+  document.querySelector('#strategy-body').innerHTML = [...auditedRows, ...excludedRows].join('')
+    || qualityBlockedStrategies(result, minimum);
 }
 
 function comparisonMarkup(row) {
@@ -925,6 +938,7 @@ async function loadResult() {
     throw new Error(`El manager no pudo analizar esta ejecución: ${state.analysis_error}`);
   }
   if (!result) throw new Error('Esta configuración todavía no tiene una auditoría terminada.');
+  excludedStrategies = await LiveAuditReproduction.portfolioExclusions(nodeId, result);
   renderResult(result, config, portfolios, state);
 }
 

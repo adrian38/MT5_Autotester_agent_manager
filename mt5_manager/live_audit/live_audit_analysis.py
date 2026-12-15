@@ -36,6 +36,10 @@ from .live_audit_engine import (
     LiveAuditController, _lot_bands, _member_set_name, _member_strategy_id,
     _trade_view, _within_lot_bands,
 )
+from .live_audit_exclusions import (
+    before_exclusion, exclusion_rows, filter_excluded_reals, member_in_period, strategy_exclusions,
+    tester_trades_in_window,
+)
 from .live_audit_lot_schedule import normalize_lot_schedule, scheduled_lots
 from .live_audit_manual_pairs import (
     normalize_manual_pairs, real_pair_id, rescued_position_ids,
@@ -322,32 +326,6 @@ def _analysis_request(payload: dict[str, Any], profile: dict[str, Any]) -> dict[
     return request
 
 
-def tester_trades_in_window(
-    trades: list[dict[str, Any]], period_start: datetime, period_end: datetime,
-) -> list[dict[str, Any]]:
-    """Las operaciones del tester que pertenecen a la ventana auditada.
-
-    El lado real son los cierres de la ventana más las posiciones abiertas al
-    final; el lado tester tiene que ser lo mismo, o no se comparan las mismas
-    operaciones. Con el reporte que ejecuta el propio nodo da igual -MT5 corre
-    exactamente la ventana: en las 444 operaciones de las once ejecuciones
-    guardadas en los tres agentes no había ni una fuera-, pero es lo que
-    permite aprovechar un backtest **más
-    ancho** que la ventana: el usuario no tiene que rehacerlo cada noche, basta
-    con que cubra las fechas, porque al final se aterriza en operaciones.
-    """
-    kept = []
-    for trade in trades:
-        opened, closed = trade.get("open_time"), trade.get("close_time")
-        if not isinstance(opened, datetime) or not isinstance(closed, datetime):
-            continue
-        closed_inside = period_start <= closed <= period_end
-        open_at_end = opened <= period_end < closed
-        if closed_inside or open_at_end:
-            kept.append(trade)
-    return kept
-
-
 def _counted_by_strategy(
     counted: Counter[str], declared: dict[str, Any],
 ) -> dict[str, int]:
@@ -358,6 +336,14 @@ def _counted_by_strategy(
     }
 
 
+def _counted_artifacts(payload: dict[str, Any], counted: Counter[str]) -> list[dict[str, Any]]:
+    return [
+        {**artifact, "tester_trades": int(counted.get(str(artifact.get("strategy") or ""), 0))}
+        if isinstance(artifact, dict) and artifact.get("strategy") else artifact
+        for artifact in payload.get("strategy_artifacts") or []
+    ]
+
+
 def _analysis_inputs(payload: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
     request["_autolot_volume_rules"] = _volume_rules(payload)
     period_start = datetime.fromisoformat(str(payload["period_start"]))
@@ -365,15 +351,19 @@ def _analysis_inputs(payload: dict[str, Any], request: dict[str, Any]) -> dict[s
     # La ventana es criterio para `attributed_assignment`: una real que abrió
     # antes del periodo cerró dentro, pero su tester está en el backtest previo.
     request["_period_start"] = period_start
-    tester_trades = tester_trades_in_window(
+    exclusions = strategy_exclusions(payload)
+    declared = {
+        strategy: count for strategy, count in (payload.get("strategies") or {}).items()
+        if strategy not in exclusions or period_start.date() < exclusions[strategy]
+    }
+    in_window = tester_trades_in_window(
         _revive_all(payload.get("tester_trades")), period_start, period_end,
     )
-    counted = Counter(str(trade.get("strategy") or "") for trade in tester_trades)
-    artifacts = [
-        {**artifact, "tester_trades": int(counted.get(str(artifact.get("strategy") or ""), 0))}
-        if isinstance(artifact, dict) and artifact.get("strategy") else artifact
-        for artifact in payload.get("strategy_artifacts") or []
+    tester_trades = [
+        trade for trade in in_window if before_exclusion(trade, str(trade.get("strategy") or ""), exclusions)
     ]
+    counted = Counter(str(trade.get("strategy") or "") for trade in tester_trades)
+    artifacts = _counted_artifacts(payload, counted)
     aliases = _symbol_aliases(
         list(payload.get("selected_members") or []), tester_trades, artifacts,
     )
@@ -391,6 +381,8 @@ def _analysis_inputs(payload: dict[str, Any], request: dict[str, Any]) -> dict[s
     open_positions = _apply_symbol_aliases(
         _revive_all(payload.get("open_positions_at_period_end")), aliases,
     )
+    real_trades = filter_excluded_reals(real_trades, request, exclusions)
+    open_positions = filter_excluded_reals(open_positions, request, exclusions, as_of=period_end)
     request["real_positions_open_at_period_end"] = open_positions
     history_detail = dict(payload.get("real_history_detail") or {})
     history_detail["open_positions_at_period_end"] = [
@@ -405,7 +397,7 @@ def _analysis_inputs(payload: dict[str, Any], request: dict[str, Any]) -> dict[s
             str(symbol): float(point or 0.0)
             for symbol, point in (payload.get("symbol_points") or {}).items()
         },
-        "strategies": _counted_by_strategy(counted, payload.get("strategies") or {}),
+        "strategies": _counted_by_strategy(counted, declared),
         "strategy_artifacts": artifacts,
         "symbol_aliases": aliases,
         "history_detail": history_detail,
@@ -441,7 +433,10 @@ def _filter_portfolio_trades(
 ) -> dict[str, Any]:
     real_trades = inputs["real_trades"]
     bands = portfolio_lot_bands(
-        list(payload.get("selected_members") or []),
+        [
+            member for member in payload.get("selected_members") or []
+            if member_in_period(member, inputs["period_start"])
+        ],
         _volume_rules(payload),
         _symbols_by_strategy(inputs["tester_trades"], inputs["strategy_artifacts"]),
         request.get("real_strategy_lots") or {},
@@ -557,6 +552,12 @@ def _attach_evidence(
     result["real_history_detail"] = inputs["history_detail"]
     result["portfolio_filter"] = inputs["filter_detail"]
     result["strategy_artifacts"] = inputs["strategy_artifacts"]
+    result["excluded_strategies"] = exclusion_rows(payload)
+    if result["excluded_strategies"]:
+        result["comparison_detail"]["retired_strategies"] = [
+            strategy for strategy, cutoff in strategy_exclusions(payload).items()
+            if cutoff <= inputs["period_end"].date()
+        ]
     result["tester_execution"] = dict(payload.get("tester_execution") or {})
     result["real_account_report"] = dict(payload.get("real_account_report") or {})
     result["terminal_restore"] = list(payload.get("terminal_restore") or [])

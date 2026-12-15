@@ -256,6 +256,7 @@ class PortfolioSourceSavedMixin:
             path = str(member.get("set_path") or member.get("set_id") or "")
             row = quarantine.get(self._path_key(_resolve_source_path(path, self.project)))
             member["excluded"] = row is not None
+            member["excluded_since"] = str((row or {}).get("quarantined_at") or "")[:10]
             member["reason_code"] = str((row or {}).get("reason_code") or "")
             member["reason_label"] = str((row or {}).get("reason_label") or "")
             member["quarantine_key"] = str((row or {}).get("quarantine_key") or (row or {}).get("id") or "")

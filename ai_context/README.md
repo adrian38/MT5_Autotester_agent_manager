@@ -168,6 +168,8 @@ peor que ninguno: quien lo lea creerá que ya ha visto lo que hay.
 - `live_audit_sets_every_tick.md`: por qué todo set que la auditoría manda al
   tester sale con `UseEveryTick=true`, dónde se marca en cada copia del agente
   y qué cuesta en tiempo de corrida.
+- `live_audit_excluded_strategies.md`: fecha visible de cuarentena UBS y corte
+  por estrategia en las auditorías de AXI.
 - `live_audit_manual_pairs.md`: el censo que encontró tres de cuatro filas «SIN
   REAL» con su real descartada por la banda de lote, y por qué la pareja que
   decide el usuario se mide con las mismas tolerancias en vez de darse por

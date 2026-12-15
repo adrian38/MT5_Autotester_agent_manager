@@ -442,12 +442,38 @@
     });
   }
 
+  async function portfolioExclusions(nodeId, result) {
+    const excluded = new Map((result.excluded_strategies || []).map(row => [String(row.strategy), row]));
+    if (!result.portfolio_id || !result.portfolio_type) return excluded;
+    try {
+      const url = `/api/nodes/${encodeURIComponent(nodeId)}/portfolios/${encodeURIComponent(result.portfolio_id)}?scope=full_history`;
+      const response = await fetch(url, {cache: 'no-store'});
+      if (!response.ok) return excluded;
+      const detail = (await response.json()).portfolio || {};
+      const members = detail.members || [];
+      const multipleVariants = members.some(member => member.variant_key);
+      for (const member of members) {
+        if (!member.excluded_since || (multipleVariants && member.variant_key !== result.portfolio_type)) continue;
+        const source = String(member.set_id || member.set_path || '').split(/[\\/]/).pop();
+        const strategy = String(member.candidate_id || source.replace(/\.[^.]+$/, ''));
+        excluded.set(strategy, {...member, strategy});
+      }
+    } catch {
+      // Si la cartera ya no está disponible, queda el corte registrado por la ejecución.
+    }
+    return excluded;
+  }
+
+  function exclusionLabel(row) {
+    return `Excluida desde el ${row.excluded_since.split('-').reverse().join('/')}`;
+  }
+
   const api = {
     EXPECTED_SHORTFALL_PCT, BROKEN_SHORTFALL_PCT, MEANINGFUL_AMOUNT, FEW_PAIRS,
     SAME_VERDICT_MARGIN_PCT,
     attributedOwner, autolotMode, compare, comparisonRows, discardedRows,
-    fewTrades, latestRealLot, numbers, overrideFor,
-    pairedReal, realLotTimeline, reviewDegradation, reviewed, strategyGroups,
+    exclusionLabel, fewTrades, latestRealLot, numbers, overrideFor,
+    pairedReal, portfolioExclusions, realLotTimeline, reviewDegradation, reviewed, strategyGroups,
     unaccountedRows, unmatchedRows,
     scaleTarget, scaledProfit, scaledSide, sideSeries, storedHistoryReviews,
     storedOverrides, storedReviews,

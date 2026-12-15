@@ -239,6 +239,8 @@ def degradation_report(
         days = _period_days(result)
     if valleys is not None:
         grouped = _include_untraded(result, grouped)
+    retired = set((result.get("comparison_detail") or {}).get("retired_strategies") or [])
+    grouped = {strategy: trades for strategy, trades in grouped.items() if strategy not in retired}
     labels = _labels(result, grouped)
     market_experts = {
         str(row["strategy"]): str(row["market_expert"])

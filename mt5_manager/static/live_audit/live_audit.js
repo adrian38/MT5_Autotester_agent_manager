@@ -224,6 +224,10 @@ function strategyLotsMarkup(profile) {
     const realLot = declared ? Number(configured[strategy]) : portfolioLot;
     const identity = member.set_name || strategy;
     const pending = declared ? '' : '<small>Sin declarar: hereda el lote del portafolio.</small>';
+    if (member.excluded_since) {
+      const date = member.excluded_since.split('-').reverse().join('/');
+      return `<tr class="member-excluded"><td><strong>${escapeHtml(member.symbol || '?')}</strong><small>${escapeHtml(member.timeframe || '')}</small></td><td><span>${escapeHtml(identity)}</span><small>Excluida desde el ${escapeHtml(date)}</small></td><td>${escapeHtml(portfolioLot)}</td><td>${escapeHtml(realLot)}</td></tr>`;
+    }
     return `<tr><td><strong>${escapeHtml(member.symbol || '?')}</strong><small>${escapeHtml(member.timeframe || '')}</small></td><td><span>${escapeHtml(identity)}</span><small>${escapeHtml(strategy)}</small></td><td>${escapeHtml(portfolioLot)}</td><td><input data-strategy-lot="${escapeHtml(strategy)}" type="number" min="0.00000001" max="1000000" step="any" value="${escapeHtml(realLot)}" required aria-label="Lote real de ${escapeHtml(identity)}">${pending}</td></tr>`;
   }).join('');
   return `<div class="live-audit-lots-table"><table><thead><tr><th>Símbolo</th><th>Estrategia</th><th>Lote del portafolio</th><th>Lote en cuenta real</th></tr></thead><tbody>${rows}</tbody></table></div>`;
