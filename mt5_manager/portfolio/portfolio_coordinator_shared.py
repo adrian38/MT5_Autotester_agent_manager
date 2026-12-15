@@ -17,7 +17,7 @@ from . import candidate_verdict
 from ..common import safe_int
 from .portfolio_job_notices import notice_link
 from .portfolio_scope import normalize_portfolio_scope
-from .portfolio_shared import excluded_elsewhere, portfolio_labels, shared_copies
+from .portfolio_shared import excluded_elsewhere, portfolio_labels, shared_copies, shared_exclusions
 from .portfolio_source import PortfolioSource
 
 READ_ERRORS = (ValueError, OSError, sqlite3.Error)
@@ -52,6 +52,13 @@ class PortfolioCoordinatorSharedMixin:
         return [
             row for row in shared_copies(PortfolioSource(node), paths, origin) if row["portfolios"]
         ]
+
+    def shared_exclusions(self, node_id: str) -> list[dict[str, Any]]:
+        """Lo excluido en ese bróker que está en más de un portafolio."""
+        node = self._node(node_id)
+        if not str(node.get("portfolio_project_dir") or "").strip():
+            raise ValueError("El manager no tiene acceso a los portafolios de este bróker")
+        return shared_exclusions(PortfolioSource(node))
 
     def shared_plan(self, node_id: str, scope: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Lo que habrá que propagar, leído **antes** de excluir.

@@ -252,7 +252,7 @@ cinco módulos.
 | --- | --- | --- |
 | `mt5_manager/portfolio/` | 53 | portafolios: generación, mejora, importación y persistencia |
 | `mt5_manager/live_audit/` | 42 | auditoría de cuentas reales: emparejado, degradación y lotes |
-| `mt5_manager/manager/` | 20 | proceso manager: configuración, rutas HTTP, servidor y arranque |
+| `mt5_manager/manager/` | 21 | proceso manager: configuración, rutas HTTP, servidor y arranque |
 | `mt5_manager/live_account/` | 17 | cuentas reales: ingesta, inventario, series, patrimonio y presentación |
 | `mt5_manager/node/` | 11 | el nodo de **este** repositorio, que ningún agente ejecuta |
 | `mt5_manager/monthly_summary/` | 8 | resumen mensual: construcción, cobertura y evidencia |

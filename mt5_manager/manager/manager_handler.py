@@ -36,6 +36,7 @@ from . import manager_push_routes
 from . import manager_schedule_routes
 from . import manager_summary_routes
 from . import manager_tls
+from . import shared_exclusion_routes
 from ..prop import prop_experiment_routes
 from ..common import json_bytes, safe_int, utc_now
 from .manager_http import NODE_CONTROL_ACTIONS, NODE_CONTROL_TIMEOUT, submit_guided_to_node, submit_repair_request
@@ -412,6 +413,9 @@ class ManagerHandler(BaseHTTPRequestHandler):
         # Comparador de correlación: GET de solo lectura, aislado de las rutas
         # operativas y capaz de usar los mounts especiales de dev.
         if correlation_routes.handle_get(self, parsed):
+            return
+        # Resumen de excluidas compartidas: pantalla y lectura, en su módulo.
+        if shared_exclusion_routes.handle_get(self, parsed):
             return
         # Laboratorio «Experimenta»: pantalla y endpoints propios, en su módulo.
         if experiment_routes.handle_get(self, parsed):

@@ -8,7 +8,8 @@
 /* El primero de la fila: el patrimonio es la pregunta de la que cuelgan las
    demas, asi que es el unico con el dorado y no se confunde con los verdes. */
 .wealth-link{border:1px solid #8a6d2f;background:linear-gradient(135deg,#3b2d10,#123c33);color:#ffd99b}
-.dashboard-link:hover,.generation-link:hover,.experiment-link:hover,.correlation-link:hover,.wealth-link:hover{filter:brightness(1.25)}
+.shared-exclusions-link{border:1px solid #7a3a44;background:linear-gradient(135deg,#3a1a21,#1f2233);color:#ffb3ba}
+.shared-exclusions-link:hover,.dashboard-link:hover,.generation-link:hover,.experiment-link:hover,.correlation-link:hover,.wealth-link:hover{filter:brightness(1.25)}
 
 /* La chapa del resumen del mes viaja con su boton, y su boton esta desde el
    2026-11-13 en las diecinueve pantallas: vivia en `monthly_summary.css`, que

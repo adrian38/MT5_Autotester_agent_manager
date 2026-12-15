@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Excluidas compartidas · MT5 Manager</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/shared_exclusions.css">
+  <link rel="stylesheet" href="/live_audit_schedule.css">
+</head>
+<body class="shared-exclusions-page">
+  <header>
+    <div>
+      <p class="eyebrow">PORTAFOLIOS</p>
+      <h1>Excluidas compartidas</h1>
+      <p class="subtitle">Estrategias excluidas que están en más de un portafolio del mismo bróker.</p>
+    </div>
+    <div class="header-actions">
+      <span id="refresh-state">Cargando…</span>
+      <button id="refresh" class="secondary" type="button">Actualizar</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="exclusion-toolbar">
+      <div class="exclusion-filter" role="group" aria-label="Filtrar por portafolio">
+        <button type="button" data-filter="all">Todos los portafolios <span></span></button>
+        <button type="button" data-filter="live">Portafolios activos <span></span></button>
+      </div>
+      <p id="exclusion-totals" aria-live="polite"></p>
+    </div>
+    <div id="exclusion-brokers"></div>
+  </main>
+  <div id="toast" role="status"></div>
+  <script src="/exclusion_reason.js"></script>
+  <script src="/shared_exclusions.js"></script>
+  <script src="/manager_restart.js"></script>
+  <script src="/main_nav.js"></script>
+  <script src="/live_audit_schedule.js"></script>
+</body>
+</html>

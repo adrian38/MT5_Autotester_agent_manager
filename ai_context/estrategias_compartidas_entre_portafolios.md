@@ -61,6 +61,19 @@ Grid queda fuera en los dos sentidos: su cuarentena es propia.
   recuperar: enseñan sólo la fecha. Un portafolio borrado sale como
   `#105 (borrado)`.
 
+## El resumen
+
+«Resumen excluidas compartidas», en el menú de Portafolios activos, abre
+`/shared_exclusions.html` (`shared_exclusion_routes`, sólo lectura). Lista por
+bróker lo excluido que está en más de un portafolio guardado, con su fecha, su
+origen y en cuáles está. «Portafolios activos» deja las que tiene alguno
+marcado operando en real, con el criterio de `live_trading_uses`, y sigue
+enseñando el resto de carteras de cada una.
+
+«Sin excluir» señala la copia que sigue viva. Sale en lo excluido antes del
+2026-12-15, cuando una cartera manual no avisaba a las demás; abrir esa copia
+y excluirla la pone al día.
+
 ## Trampas
 
 - `_resolve_source_path` aplana las rutas manuales a `<proyecto>/sets/x.set`.

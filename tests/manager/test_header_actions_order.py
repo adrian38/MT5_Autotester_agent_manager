@@ -217,7 +217,8 @@ class HeaderActionsOrderTests(unittest.TestCase):
             "Cargando…", "Actualizar", *NAV, BACK_ARROW, BELL, RESTART_LABEL,
         ],
         "dashboard.html": [
-            "Actualizando…", "Actualizar", *NAV, "Correlación", CRON,
+            "Actualizando…", "Actualizar", *NAV, "Correlación",
+            "Resumen excluidas compartidas", CRON,
             BACK_ARROW, BELL, RESTART_LABEL,
         ],
         "experiment.html": [
@@ -278,6 +279,10 @@ class HeaderActionsOrderTests(unittest.TestCase):
         "portfolios.html": ["Actualizar", *NAV, BACK_ARROW, BELL, RESTART_LABEL],
         "portfolios_grid.html": ["Actualizar", *NAV, BACK_ARROW, BELL, RESTART_LABEL],
         "portfolios_monthly.html": ["Actualizar", *NAV, BACK_ARROW, BELL, RESTART_LABEL],
+        # Se abre desde «Portafolios activos» y sólo lee.
+        "shared_exclusions.html": [
+            "Cargando…", "Actualizar", *NAV, BACK_ARROW, BELL, RESTART_LABEL,
+        ],
         "universe.html": ["Actualizar", *NAV, BACK_ARROW, BELL, RESTART_LABEL],
     }
 
@@ -314,7 +319,7 @@ class HeaderActionsOrderTests(unittest.TestCase):
         shared = static_source("live_audit_schedule.css")
         selectors = (
             ".dashboard-link", ".generation-link",
-            ".experiment-link", ".correlation-link",
+            ".experiment-link", ".correlation-link", ".shared-exclusions-link",
             # La chapa del resumen se mudó aquí con su botón (2026-11-13):
             # vivía en `monthly_summary.css`, que sólo cargan tres pantallas.
             ".summary-link",

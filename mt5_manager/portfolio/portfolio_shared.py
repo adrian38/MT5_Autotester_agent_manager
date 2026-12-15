@@ -242,6 +242,50 @@ def shared_copies(
     return result
 
 
+def _by_strategy(copies: list[SavedCopy]) -> list[list[SavedCopy]]:
+    """Las copias juntas por estrategia: mismo fichero o misma huella."""
+    groups: dict[str, list[SavedCopy]] = {}
+    key_of_file: dict[str, str] = {}
+    for copy in copies:
+        key = key_of_file.setdefault(copy.file_key, copy.signature or copy.file_key)
+        groups.setdefault(key, []).append(copy)
+    return list(groups.values())
+
+
+def shared_exclusions(source: "PortfolioSource") -> list[dict[str, Any]]:
+    """Las estrategias excluidas que están en más de un portafolio guardado.
+
+    Manda la exclusión más antigua: es la que decidió, y las demás copias
+    cayeron detrás. Una copia sin fecha sigue viva en su cartera; pasa con lo
+    excluido antes de que la exclusión alcanzara a todas.
+    """
+    result: list[dict[str, Any]] = []
+    for group in _by_strategy(saved_copies(source)):
+        excluded = sorted(
+            (copy for copy in group if copy.excluded_since), key=lambda copy: copy.excluded_since,
+        )
+        if not excluded or len({copy.portfolio_id for copy in group}) < 2:
+            continue
+        first = excluded[0]
+        # La manual no guarda motivo: si cayó también en UBS, el de allí.
+        reason = next((copy.reason_code for copy in excluded if copy.reason_code), "")
+        result.append({
+            "set_name": first.set_name, "symbol": first.symbol, "timeframe": first.timeframe,
+            "excluded_since": first.excluded_since,
+            "source_portfolio_id": first.source_portfolio_id, "reason_code": reason,
+            "portfolios": [
+                {
+                    "portfolio_id": copy.portfolio_id, "label": copy.label, "scope": copy.scope,
+                    "manual": copy.manual, "excluded_since": copy.excluded_since,
+                }
+                for copy in group
+            ],
+        })
+    result.sort(key=lambda row: row["set_name"])
+    result.sort(key=lambda row: row["excluded_since"], reverse=True)
+    return with_origin_labels(source, result)
+
+
 def _quarantined_signatures(source: "PortfolioSource") -> dict[str, dict[str, Any]]:
     """Las excluidas de UBS por identidad, estén o no en un portafolio guardado."""
     return {

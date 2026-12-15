@@ -14,6 +14,7 @@ import unittest
 from mt5_manager.manager.correlation_routes import STATIC_FILES as CORRELATION_FILES
 from mt5_manager.experiment.experiment_routes import STATIC_FILES as EXPERIMENT_FILES
 from mt5_manager.manager.manager_handler import STATIC_DIR, STATIC_FILES
+from mt5_manager.manager.shared_exclusion_routes import STATIC_FILES as SHARED_EXCLUSION_FILES
 from mt5_manager.experiment.seed_experiment_routes import STATIC_FILES as SEED_FILES
 from mt5_manager.prop.prop_experiment_routes import STATIC_FILES as PROP_EXPERIMENT_FILES
 from tools.package_layout import static_matching, static_path
@@ -21,9 +22,9 @@ from tools.package_layout import static_matching, static_path
 
 SERVED = (
     STATIC_FILES | CORRELATION_FILES | EXPERIMENT_FILES | SEED_FILES
-    | PROP_EXPERIMENT_FILES
+    | PROP_EXPERIMENT_FILES | SHARED_EXCLUSION_FILES
 )
-"""Lista general y las cuatro pantallas de laboratorio con ruta propia.
+"""Lista general y las pantallas con ruta propia.
 
 «Experimenta Seeds» sólo sirve su HTML: carga el `.js` y el `.css` del
 laboratorio hermano, que ya están en `EXPERIMENT_FILES`.
