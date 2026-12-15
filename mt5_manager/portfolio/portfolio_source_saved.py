@@ -35,6 +35,7 @@ from .portfolio_saved import (
     _blank_recalculated_portfolio,
     _migrated_asset_groups,
     _recalculated_metrics,
+    _saved_member_rows,
     _saved_portfolio_row,
     _saved_portfolio_type,
     _saved_risk_targets,
@@ -174,14 +175,7 @@ class PortfolioSourceSavedMixin:
                 metrics = parsed if isinstance(parsed, dict) else {}
             except json.JSONDecodeError:
                 metrics = {}
-            members = [dict(item) for item in conn.execute(
-                "select * from portfolio_allocations where portfolio_id=? order by variant_key,set_id,units desc",
-                (portfolio_id,),
-            ).fetchall()] if _table_exists(conn, "portfolio_allocations") else []
-            if not members and _table_exists(conn, "portfolio_members"):
-                for item in conn.execute("select * from portfolio_members where portfolio_id=? order by lot desc", (portfolio_id,)).fetchall():
-                    raw = dict(item)
-                    members.append({"variant_key": raw.get("variant_key") or "", "variant_label": raw.get("variant_label") or "", "set_id": raw.get("set_path") or "", "candidate_id": raw.get("candidate_id") or "", "symbol": raw.get("symbol") or "", "timeframe": raw.get("period") or "", "units": int(round(float(raw.get("lot") or 0) / .01)), "lot": float(raw.get("lot") or 0), "lot_size_step": float(raw.get("lot_size_step") or .01), "net_profit_contribution": float(raw.get("combined_net_profit") or 0), "standalone_valley_dd": float(raw.get("standalone_dd") or 0), "standalone_point_dd": 0.0, "set_path": raw.get("set_path") or "", "margin_required": 0.0, "margin_pct": 0.0})
+            members = _saved_member_rows(conn, portfolio_id)
         selected["metrics"] = metrics
         selected["members"] = self._mark_excluded_members(self._detail_members(members, metrics))
         if selected.get("manual_portfolio"):
