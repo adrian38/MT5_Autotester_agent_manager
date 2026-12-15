@@ -24,6 +24,15 @@ def market_fields_for_set(metrics: dict[str, Any], set_reference: Any) -> dict[s
     return {"market_expert": expert} if isinstance(expert, str) and expert else {}
 
 
+def mark_manual_audit_exclusions(members: list[dict[str, Any]], metrics: dict[str, Any]) -> None:
+    inputs = metrics.get("inputs")
+    dates = inputs.get("manual_audit_exclusions") if isinstance(inputs, dict) else None
+    if isinstance(dates, dict):
+        for member in members:
+            if stamp := dates.get(member["set_path"]):
+                member["excluded_since"] = stamp
+
+
 def _maximum_drawdown(report: StrategyReport) -> float:
     balance = float(report.initial_deposit or 0)
     peak = balance

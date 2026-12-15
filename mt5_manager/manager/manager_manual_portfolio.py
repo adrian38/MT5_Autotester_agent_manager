@@ -29,6 +29,7 @@ VALID_TIMEFRAMES = {
     "M1", "M2", "M3", "M4", "M5", "M6", "M10", "M12", "M15", "M20", "M30",
     "H1", "H2", "H3", "H4", "H6", "H8", "H12", "D1", "W1", "MN1",
 }
+AUDIT_MEMBER_OPERATIONS = {"exclude", "reinstate"}
 
 
 def _document_label(value: str) -> str:
@@ -151,6 +152,12 @@ def live_trading_change_warning(uses: list[str], operation: str) -> str:
     menos estrategias de las que la cuenta opera. Es el mismo aviso que la
     pantalla ya deja fijo tras un alta, dicho antes de hacerla.
     """
+    if operation in AUDIT_MEMBER_OPERATIONS:
+        effect = (
+            "La estrategia dejará de auditarse desde la fecha de exclusión."
+            if operation == "exclude" else "La estrategia se incluirá en las próximas ejecuciones del auditor."
+        )
+        return f"El portafolio está operando en real en {', '.join(uses)}. {effect}"
     consequence = (
         "La cuenta conserva las operaciones que esa estrategia ya ejecutó y la "
         "auditoría se quedará sin su lado tester, así que saldrán como ajenas."
@@ -197,7 +204,7 @@ def guard_manual_members(handler, node_id: str, body: dict[str, Any]) -> int:
     confirmed = body.pop("live_trading_ack", None) is True
     uses = live_trading_uses(handler, node_id, portfolio_id)
     if uses and not confirmed:
-        raise LiveTradingChangeNeedsAck(uses, str(body.get("operation") or ""))
+        raise LiveTradingChangeNeedsAck(uses, str(body.get("operation") or "").strip().lower())
     return portfolio_id
 
 
@@ -209,6 +216,7 @@ def manual_portfolio_action(handler, node: dict, action: str, body: dict[str, An
     }
     endpoint = endpoints[action]
     node_id = str(node.get("id") or "")
+    audit_change = action == "manual-members" and str(body.get("operation") or "").strip().lower() in AUDIT_MEMBER_OPERATIONS
     try:
         portfolio_id = (
             guard_manual_members(handler, node_id, body) if action == "manual-members" else 0
@@ -225,7 +233,10 @@ def manual_portfolio_action(handler, node: dict, action: str, body: dict[str, An
     )
     if status == 404:
         raise ValueError("El nodo necesita actualizarse y reiniciarse para gestionar este portafolio manual.")
+    if audit_change and status == 400 and isinstance(value, dict) and value.get("error") == "La operacion debe ser add o remove":
+        raise ValueError("Reinicia el agente actualizado para gestionar las exclusiones del portafolio manual.")
     if portfolio_id and 200 <= status < 300:
         handler.server.portfolios._invalidate_node_snapshots(node_id)
-        handler.server.live_accounts.discard_expectation(node_id, portfolio_id)
+        if not audit_change:
+            handler.server.live_accounts.discard_expectation(node_id, portfolio_id)
     handler._send_json(status, value)

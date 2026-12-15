@@ -24,3 +24,17 @@ En Análisis, la fecha y el rojo aparecen en las tres tablas: «Demo contra
 real», «Demo contra real · Todo el histórico» y «Contra el histórico».
 Si una tabla ya tiene métricas de la estrategia, la misma fila muestra la
 fecha. Si no tiene métricas, aparece una fila con la fecha de exclusión.
+
+## Portafolios manuales
+
+`Excluir de auditoría` y `Reintegrar` están en cada fila del inventario
+manual. Usan la edición de miembros del nodo, bajo el mismo candado que
+protege una auditoría en curso. El nodo guarda la fecha en
+`inputs.manual_audit_exclusions`, por ruta de set dentro de la cartera, y
+publica `excluded_since` en el detalle. El auditor aplica ese campo igual
+que en UBS y las tres tablas lo muestran. Repetir una exclusión conserva su
+fecha. Eliminar un set retira su marca junto con la asignación.
+
+La exclusión manual conserva los archivos, la composición guardada y el
+histórico OHLC. Los perfiles marcados como operando en real reutilizan la
+confirmación de cambios para avisar qué cobertura cambia en la auditoría.

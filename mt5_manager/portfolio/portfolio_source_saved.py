@@ -27,7 +27,7 @@ from .portfolio_manual_files import (
     discard_manual_portfolio_folders,
     manual_portfolio_folders_only_for,
 )
-from .portfolio_manual_reports import manual_history_summary, market_fields_for_set
+from .portfolio_manual_reports import manual_history_summary, mark_manual_audit_exclusions, market_fields_for_set
 from .portfolio_saved import (
     SAVED_INPUT_FALLBACKS,
     _allocation_source_rows,
@@ -185,9 +185,8 @@ class PortfolioSourceSavedMixin:
         selected["metrics"] = metrics
         selected["members"] = self._mark_excluded_members(self._detail_members(members, metrics))
         if selected.get("manual_portfolio"):
-            selected["history"] = manual_history_summary(
-                self.project, selected["members"], portfolio_id,
-            )
+            mark_manual_audit_exclusions(selected["members"], metrics)
+            selected["history"] = manual_history_summary(self.project, selected["members"], portfolio_id)
         with self.connect() as conn:
             versions = [dict(item) for item in conn.execute(
                 "select id,version_no,created_at,reason from portfolio_versions where portfolio_id=? order by version_no desc",

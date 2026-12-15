@@ -4,6 +4,7 @@ import unittest
 import tempfile
 import base64
 import io
+import json
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -15,6 +16,7 @@ from mt5_manager.manager.manager_portfolio_routes import parse_timeframe_documen
 from mt5_manager.portfolio.portfolio_saved import _saved_portfolio_row
 from mt5_manager.portfolio.portfolio_manual_reports import manual_history_summary, report_for_set
 from mt5_manager.portfolio.portfolio_coordinator_saved import PortfolioCoordinatorSavedMixin
+from tests.portfolio.exclusion_memory_fixture import broker_project
 from tools.package_layout import static_source
 
 
@@ -135,7 +137,8 @@ class ManualPortfolioScreenTests(unittest.TestCase):
         script = static_source("manual_portfolios.js")
         self.assertIn("response.status===409&&data.needs_live_trading_ack", script)
         self.assertIn("live_trading_ack:true", script)
-        self.assertEqual(2, script.count("await changeMembers("))
+        self.assertIn("{operation, portfolio_id: portfolioId, set_path: setPath}", script)
+        self.assertEqual(3, script.count("await changeMembers("))
 
     def test_a_set_without_history_leaves_the_regeneration_pending_on_screen(self) -> None:
         # El aviso sale de los datos del detalle —`expected` son los miembros y
@@ -287,6 +290,29 @@ class ManualPortfolioScreenTests(unittest.TestCase):
 
 
 class ManualPortfolioRouteTests(unittest.TestCase):
+    def test_manual_audit_exclusion_is_visible_in_the_manager_portfolio_detail(self) -> None:
+        with broker_project() as (source, _memory):
+            with source.connect(write=True) as conn:
+                portfolio = conn.execute(
+                    "insert into portfolios(created_at, metrics_json) values (?, ?)",
+                    ("2026-12-15", json.dumps({"inputs": {
+                        "manual_portfolio": True, "manual_audit_exclusions": {"sets/b.set": "2026-12-15"},
+                    }})),
+                ).lastrowid
+                conn.executemany(
+                    "insert into portfolio_allocations(portfolio_id,set_id,candidate_id,symbol,units,lot,"
+                    "net_profit_contribution,standalone_valley_dd,standalone_point_dd,set_path)"
+                    " values (?, ?, ?, 'XAUUSD', 2, 0.02, 0, 0, 0, ?)",
+                    [(portfolio, f"{set_id}.set", f"manual:{i}", f"sets/{set_id}.set")
+                     for i, set_id in enumerate(("a", "b"), 1)],
+                )
+                conn.commit()
+            detail = source.saved_portfolio_detail(portfolio, "full_history")["portfolio"]
+        self.assertEqual([(row["set_id"], row["excluded_since"]) for row in detail["members"]], [
+            ("a.set", ""), ("b.set", "2026-12-15"),
+        ])
+        self.assertEqual(detail["history"]["expected"], 2)
+
     def test_manager_forwards_the_upload_to_the_node_owner(self) -> None:
         class Handler:
             sent = None
@@ -434,6 +460,23 @@ class ManualPortfolioRouteTests(unittest.TestCase):
         )
         self.assertEqual(handler.sent, (200, {"removed": 1}))
         self.assertEqual((handler.invalidated, handler.discarded), (["axi"], [("axi", 7)]))
+
+    def test_live_audit_exclusion_warns_and_refreshes_the_snapshot(self) -> None:
+        handler = self._member_handler({"7-balanced": {"portfolio_id": 7, "live_trading": True}})
+        node = {"id": "axi", "url": "http://axi"}
+        body = {"operation": "exclude", "portfolio_id": 7, "set_path": "one.set"}
+        response = {"portfolio_id": 7, "excluded_since": "2026-12-15"}
+        with patch.object(manager_portfolio_routes.manager_http, "node_request", return_value=(200, response)) as request:
+            manager_portfolio_routes.manual_portfolio_action(handler, node, "manual-members", body)
+            request.assert_not_called()
+            self.assertEqual(handler.sent[0], 409)
+            self.assertIn("dejará de auditarse", handler.sent[1]["error"])
+            manager_portfolio_routes.manual_portfolio_action(
+                handler, node, "manual-members", {**body, "live_trading_ack": True},
+            )
+        request.assert_called_once_with(node, "POST", "/api/v1/portfolios/manual-members", body, timeout=120)
+        self.assertEqual(handler.sent, (200, response))
+        self.assertEqual((handler.invalidated, handler.discarded), (["axi"], []))
 
     def test_adding_to_a_live_portfolio_warns_about_the_history_it_still_lacks(self) -> None:
         # El alta tambien se admite confirmada, pero lo que queda descuadrado

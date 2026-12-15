@@ -33,13 +33,25 @@ function renderList() {
 
 const detailMetric=(value,label)=>`<div class="detail-metric"><strong>${value}</strong><span>${label}</span></div>`;
 
+function memberActions(member, exclusions) {
+  const attributes = `data-set-path="${esc(member.set_path)}" data-set-name="${esc(member.set_name)}"`;
+  const removal = `<button type="button" class="danger manual-remove-set" ${attributes}>Eliminar set</button>`;
+  const operation = exclusions?.[member.set_path] ? 'reinstate' : member.excluded_since ? '' : 'exclude';
+  const audit = operation ? `<button type="button" class="secondary" data-audit-operation="${operation}" ${attributes}>${
+    operation === 'exclude' ? 'Excluir de auditoría' : 'Reintegrar'}</button>` : '';
+  return `<div class="table-actions">${audit}${removal}</div>`;
+}
+
 function renderMembers(portfolio) {
   const reports=new Map((portfolio.history?.strategies||[]).map(item=>[String(item.set_id),item]));
+  const exclusions = portfolio.metrics?.inputs?.manual_audit_exclusions;
   document.querySelector('#manual-members').innerHTML=(portfolio.members||[]).map(member=>{
     const report=reports.get(String(member.set_id))||{};
     const period=report.period_start?`${esc(report.period_start)} – ${esc(report.period_end)}`:'Histórico pendiente';
     const expert=member.market_expert?.replace(/\.ex5$/i, '') || ManualSetDrafts.defaultExpert;
-    return `<tr><td><strong>${esc(member.set_name)}</strong></td><td>${esc(expert)}</td><td>${esc(report.symbol||member.symbol)}</td><td>${esc(report.timeframe||member.timeframe)}</td><td>${number(member.lot)}</td><td>${period}</td><td>${report.trades??'—'}</td><td>${report.net_profit==null?'—':number(report.net_profit)}</td><td>${report.max_drawdown==null?'—':number(report.max_drawdown)}</td><td>${report.win_rate==null?'—':`${number(report.win_rate)}%`}</td><td>${report.profit_factor==null?'—':number(report.profit_factor)}</td><td>${esc(report.history_quality||'—')}</td><td><button type="button" class="danger manual-remove-set" data-set-path="${esc(member.set_path)}" data-set-name="${esc(member.set_name)}">Eliminar set</button></td></tr>`;
+    const date = member.excluded_since?.split('-').reverse().join('/');
+    const badge = date ? `<small class="member-excluded-chip">Excluida desde el ${esc(date)}</small>` : '';
+    return `<tr${date ? ' class="member-excluded"' : ''}><td><strong>${esc(member.set_name)}</strong>${badge}</td><td>${esc(expert)}</td><td>${esc(report.symbol||member.symbol)}</td><td>${esc(report.timeframe||member.timeframe)}</td><td>${number(member.lot)}</td><td>${period}</td><td>${report.trades??'—'}</td><td>${report.net_profit==null?'—':number(report.net_profit)}</td><td>${report.max_drawdown==null?'—':number(report.max_drawdown)}</td><td>${report.win_rate==null?'—':`${number(report.win_rate)}%`}</td><td>${report.profit_factor==null?'—':number(report.profit_factor)}</td><td>${esc(report.history_quality||'—')}</td><td>${memberActions(member, exclusions)}</td></tr>`;
   }).join('');
 }
 
@@ -139,10 +151,10 @@ async function selectPortfolio(id) {
   }
 }
 
-async function refreshPortfolioResults() {
-  const response=await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/portfolios/${selectedId}?scope=full_history`,{cache:'no-store'});
+async function refreshPortfolioResults(portfolioId = selectedId) {
+  const response=await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/portfolios/${portfolioId}?scope=full_history`,{cache:'no-store'});
   const data=await response.json(); if(!response.ok) throw new Error(data.error||response.statusText);
-  renderDetail(data.portfolio);
+  if (Number(portfolioId) === selectedId) renderDetail(data.portfolio);
 }
 
 function closeUpload() {
@@ -234,6 +246,26 @@ async function removeSet(path,name) {
       ? `${name} se quitó del portafolio, pero el nodo no pudo retirar el fichero temporal.`
       : `${name} eliminado del portafolio.`,data.file_removed===false);
   } catch(error) { toast(error.message,true); }
+}
+
+async function changeAuditMembership(button) {
+  const {auditOperation: operation, setPath, setName} = button.dataset;
+  const portfolioId = selectedPortfolio.id;
+  const exclude = operation === 'exclude';
+  button.disabled = true;
+  try {
+    const result = await changeMembers(
+      {operation, portfolio_id: portfolioId, set_path: setPath},
+      `¿${exclude ? 'Excluir' : 'Reintegrar'} ${setName} de todas formas?`,
+    );
+    if (!result) return;
+    if (Number(portfolioId) === selectedId) await refreshPortfolioResults(portfolioId);
+    toast(`${setName}: ${exclude ? 'excluida de auditoría' : 'reintegrada a la auditoría'}.`);
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function loadInventory() {
@@ -373,7 +405,12 @@ uploadList.addEventListener('input',event=>{
     uploadList.querySelector(`[data-set-index="${index}"][data-set-field="expert"]`)?.focus();
   }
 });
-document.querySelector('#manual-members').addEventListener('click',event=>{const button=event.target.closest('.manual-remove-set');if(button)removeSet(button.dataset.setPath,button.dataset.setName);});
+document.querySelector('#manual-members').addEventListener('click', event => {
+  const button = event.target.closest('button[data-set-path]');
+  if (!button || button.disabled || !selectedPortfolio) return;
+  if (button.dataset.auditOperation) changeAuditMembership(button);
+  else removeSet(button.dataset.setPath, button.dataset.setName);
+});
 document.querySelector('#manual-history-button').addEventListener('click',()=>showHistoryControls().catch(error=>toast(error.message,true)));
 document.querySelector('#manual-history-start').addEventListener('click',startHistory);
 document.querySelector('#manual-strategy-tab').addEventListener('click',()=>showDetailView('strategy'));
