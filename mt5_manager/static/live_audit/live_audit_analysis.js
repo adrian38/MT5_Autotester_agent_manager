@@ -1571,21 +1571,7 @@ function testerNetCell(valley, currency) {
     + `<small>A ${number(valley.lot, 8)} ${valley.lot === 1 ? 'lote' : 'lotes'}</small>${reference}</td>`;
 }
 
-const HISTORICAL_DECISIONS = {
-  degraded: ['EVIDENCIA DE DETERIORO', 'bad', 'Reevalúa su continuidad. El beneficio por operación ha empeorado con evidencia suficiente.'],
-  record_drawdown: ['CAÍDA SIN PRECEDENTE', 'bad', 'Repite el test del tramo y comprueba su configuración. Si se confirma la caída, reevalúa la estrategia.'],
-  unusual_loss_and_drawdown: ['PÉRDIDA Y CAÍDA POCO HABITUALES', 'warn', 'Revisa el tramo con pérdidas y comprueba en la próxima auditoría si persisten.'],
-  unusual_drawdown: ['CAÍDA POCO HABITUAL', 'warn', 'Vigila si recupera su máximo y si la caída se repite en la próxima auditoría.'],
-  unusual_loss: ['PÉRDIDA POCO HABITUAL', 'warn', 'Repite la comparación en la próxima auditoría para ver si el mal resultado persiste.'],
-  slow: ['OPERA MENOS DE LO HABITUAL', 'warn', 'Comprueba que el tester cubre todo el periodo y que el horario y los datos sean correctos.'],
-  watch_profit: ['BENEFICIO POR OPERACIÓN BAJO', 'warn', 'Sigue su evolución en la próxima auditoría para ver si el deterioro persiste.'],
-  insufficient: ['FALTAN DATOS PARA DECIDIR', 'info', ''],
-  within_history: ['SIN DETERIORO DETECTADO', 'good', 'Continúa el seguimiento habitual.'],
-};
-
-function historicalDecision(row) {
-  return HISTORICAL_DECISIONS[row.decision] || HISTORICAL_DECISIONS.insufficient;
-}
+const {historicalDecision, historicalRank} = LiveAuditReproduction;
 
 function missingEvidenceAction(row) {
   if (!row.trades || row.verdict === 'insufficient') return 'Espera más operaciones del tester.';
@@ -1633,9 +1619,7 @@ function degradationRow(row, currency) {
 
 function renderDegradation(report) {
   degradationReport = report;
-  const priority = Object.keys(HISTORICAL_DECISIONS);
-  const rank = row => priority.indexOf(Object.hasOwn(HISTORICAL_DECISIONS, row.decision) ? row.decision : 'insufficient');
-  const rows = [...(report.strategies || [])].sort((a, b) => rank(a) - rank(b));
+  const rows = [...(report.strategies || [])].sort((a, b) => historicalRank(a) - historicalRank(b));
   const pending = rows.filter(row => !row.reviewed);
   const currency = chartContext.currency;
   document.querySelector('#minimum-trades').textContent = number(report.minimum_trades, 0);

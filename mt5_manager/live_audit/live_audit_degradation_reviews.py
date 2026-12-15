@@ -163,13 +163,35 @@ def reviewed_row(marks: Any, row: dict[str, Any]) -> bool:
     de operar. Y una fila que ya no avisa de nada sigue marcada: que mejore la
     mantiene fuera, igual que en la tabla de reproducción.
     """
-    mark = _mark_of(marks, row)
+    return _covered(
+        _mark_of(marks, row), level_of(row), is_slow(row), tester_findings(row),
+        row.get("deviations"),
+    )
+
+
+def _covered(
+    mark: Any, level: str, slow: bool, findings: dict[str, float], deviations: Any,
+) -> bool:
     if not isinstance(mark, dict):
         return False
-    level = level_of(row)
-    if level and not covers(mark, level, row.get("deviations")):
+    if level and not covers(mark, level, deviations):
         return False
-    return (not is_slow(row) or covers_slow(mark)) and _covers_findings(mark, tester_findings(row))
+    return (not slow or covers_slow(mark)) and _covers_findings(mark, findings)
+
+
+def pending_alerts(alerts: Any, marks: Any) -> tuple[list[dict[str, Any]], int]:
+    """Los avisos de la tabla que faltan por validar, y cuántos ya lo están.
+
+    Es la misma regla de `reviewed_row` sobre lo que guardó el vigilante, que
+    ya trae resueltos el nivel, el ritmo y las señales: la tarjeta esconde
+    exactamente lo que Análisis enseña con la casilla marcada.
+    """
+    rows = [row for row in alerts or [] if isinstance(row, dict)]
+    pending = [row for row in rows if not _covered(
+        _mark_of(marks, row), str(row.get("review_level") or ""), bool(row.get("review_slow")),
+        row.get("review_findings") or {}, row.get("deviations"),
+    )]
+    return pending, len(rows) - len(pending)
 
 
 def annotate(rows: list[dict[str, Any]], marks: Any) -> list[dict[str, Any]]:

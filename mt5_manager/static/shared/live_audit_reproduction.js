@@ -421,6 +421,30 @@
     return stored && typeof stored === 'object' ? stored : {};
   }
 
+  // Las conclusiones de «contra el histórico», de más a menos grave. Viven
+  // aquí porque las enseñan la tabla de Análisis y la tarjeta de la portada, y
+  // tienen que llamar igual a lo mismo. Cuál toca a cada fila lo decide el
+  // servidor en `decision`.
+  const HISTORICAL_DECISIONS = {
+    degraded: ['EVIDENCIA DE DETERIORO', 'bad', 'Reevalúa su continuidad. El beneficio por operación ha empeorado con evidencia suficiente.'],
+    record_drawdown: ['CAÍDA SIN PRECEDENTE', 'bad', 'Repite el test del tramo y comprueba su configuración. Si se confirma la caída, reevalúa la estrategia.'],
+    unusual_loss_and_drawdown: ['PÉRDIDA Y CAÍDA POCO HABITUALES', 'warn', 'Revisa el tramo con pérdidas y comprueba en la próxima auditoría si persisten.'],
+    unusual_drawdown: ['CAÍDA POCO HABITUAL', 'warn', 'Vigila si recupera su máximo y si la caída se repite en la próxima auditoría.'],
+    unusual_loss: ['PÉRDIDA POCO HABITUAL', 'warn', 'Repite la comparación en la próxima auditoría para ver si el mal resultado persiste.'],
+    slow: ['OPERA MENOS DE LO HABITUAL', 'warn', 'Comprueba que el tester cubre todo el periodo y que el horario y los datos sean correctos.'],
+    watch_profit: ['BENEFICIO POR OPERACIÓN BAJO', 'warn', 'Sigue su evolución en la próxima auditoría para ver si el deterioro persiste.'],
+    insufficient: ['FALTAN DATOS PARA DECIDIR', 'info', ''],
+    within_history: ['SIN DETERIORO DETECTADO', 'good', 'Continúa el seguimiento habitual.'],
+  };
+
+  function historicalDecision(row) {
+    return HISTORICAL_DECISIONS[row.decision] || HISTORICAL_DECISIONS.insufficient;
+  }
+
+  function historicalRank(row) {
+    return Object.values(HISTORICAL_DECISIONS).indexOf(historicalDecision(row));
+  }
+
   const reviewWrites = new Map();
 
   function saveReview(url, key, mark, field) {
@@ -478,7 +502,7 @@
     scaleTarget, scaledProfit, scaledSide, sideSeries, storedHistoryReviews,
     storedOverrides, storedReviews,
     storedUnpairedReviews, testerMode, testerPairKey, unpairedAnswered, unpairedKey,
-    unpairedReviewed, unpairedTester, verdict, saveReview,
+    unpairedReviewed, unpairedTester, verdict, saveReview, historicalDecision, historicalRank,
   };
   root.LiveAuditReproduction = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

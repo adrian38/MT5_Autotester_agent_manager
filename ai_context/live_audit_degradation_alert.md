@@ -32,6 +32,25 @@ degradada, la portada se quedaba **muda** mientras una estrategia cruzaba
 semana tras semana: exactamente lo que este aviso vino a arreglar. Al móvil
 sigue sin ir, que es la diferencia entre «vigila esto» y «cambia esto».
 
+**Desde el 2026-12-15 la tarjeta enseña todos los avisos de la tabla.** El
+usuario pidió que esta tabla tuviera su sección como las otras dos con casilla
+«Validada». Hasta entonces faltaban las pérdidas y caídas del tester y el
+`AVISO` que no cruza, que eran casi todos. `flagged()` guarda `alerts` con la
+misma `decision` que pinta Análisis, y `stored()` quita las validadas con la
+regla de la casilla (`pending_alerts`) y las excluidas en UBS. Los nombres de
+las conclusiones viven en `live_audit_reproduction.js` para las dos pantallas.
+El móvil y el resumen del mes no cambian: siguen con sus tres listas.
+
+`review()` pasa ahora al informe el portafolio, su modo y la divisa de la
+ejecución archivada. Sin ellos no había valles que medir y ninguna señal del
+tester podía salir. La tabla de arriba describe el móvil y las tres listas.
+
+Al comparar las dos pantallas apareció otro fallo: `strategy_history` analizaba
+la auditoría sin pasar el agente. Los usos que descargan su informe fallaban con
+«URL invalida para None» y la tabla salía vacía, sin error a la vista (#109 de
+AXI, #173 y #170 de RoboForex). Con el agente, las dos coinciden en los trece
+usos que operaban en real ese día.
+
 `AVISO` es, por el propio criterio, «mantener en vigilancia; aún no hay base
 suficiente para cambiarla». Llevarlo al móvil sería un aviso semanal sobre el
 que no se puede hacer nada, y eso vacía de sentido a los que sí importan.

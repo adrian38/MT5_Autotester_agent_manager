@@ -325,6 +325,21 @@ class DegradationReportTests(unittest.TestCase):
         self.assertEqual(row["verdict"], "degraded")
         self.assertEqual(row["decided"], "recent")
 
+    def test_the_table_analyses_the_audit_with_its_own_agent(self) -> None:
+        # Sin el agente, los usos que descargan su informe fallaban con «URL
+        # invalida» y la tabla salia vacia: #109 de AXI y #173 de RoboForex.
+        from types import SimpleNamespace
+        from unittest import mock
+        from mt5_manager.manager import manager_live_audit_reports as reports
+
+        node = {"id": "n", "url": "http://127.0.0.1:1"}
+        handler = SimpleNamespace(server=None, _node=lambda _node_id: node)
+        with mock.patch.object(
+            reports.manager_http, "node_request", return_value=(200, {"audit": {}}),
+        ), mock.patch.object(reports, "analysed_live_audit", return_value={}) as analysed:
+            reports.strategy_history(handler, "n", "audit-109")
+        self.assertIs(analysed.call_args.args[4], node)
+
     def test_a_warning_of_an_earlier_audit_is_remembered_after_it_recovers(self) -> None:
         # La casilla «Validada» se queda en la fila que aviso y se recupero, y
         # ningun registro guarda ese aviso: se mide la serie como estaba.

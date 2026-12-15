@@ -534,7 +534,7 @@ class LiveAuditAnalysisScreenTests(unittest.TestCase):
         self.assertIn("Opera mucho menos de lo que solía", self.analysis_script)
         self.assertIn("esperadas por su", self.analysis_script)
         self.assertIn("tramos de esa duración del propio backtest", self.analysis_script)
-        self.assertIn("slow: ['OPERA MENOS DE LO HABITUAL'", self.analysis_script)
+        self.assertIn("slow: ['OPERA MENOS DE LO HABITUAL'", self.reproduction_script)
 
 
 if __name__ == "__main__":

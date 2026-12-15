@@ -320,61 +320,50 @@ function sigma(value) {
   }).format(Number(value))} σ`;
 }
 
-// «DEGRADA» es el veredicto de la tabla «contra el histórico» de Análisis: la
-// estrategia ya no se parece a su propio backtest. Es el único que justifica
-// retirarla, y hasta ahora sólo salía abriendo esa pantalla uso por uso.
-// El `AVISO` que no llegó a cruzar sigue sin listarse: ahí no ha pasado nada
-// que mirar, y una lista llena de eso deja de leerse.
-function strategyAlert(row, tone, label, values) {
-  const name = row.strategy_set || row.strategy;
-  const shown = values || [sigma(row.deviations), `${row.trades} operaciones`];
-  return `<li><div><strong>${escapeHtml(row.symbol || '—')}</strong><small>${escapeHtml(name)}</small></div>`
-    + `<div class="strategy-values">${shown.map(value => `<span>${escapeHtml(value)}</span>`).join('')}</div>`
-    + `<div><span class="verdict ${tone}">${label}</span></div></li>`;
+// Las cifras que apoyan cada conclusión, las mismas que enseña su fila en
+// Análisis: el ritmo si opera menos, las sigmas si lo que baja es el beneficio
+// por operación, y el neto y la caída del tester en lo demás.
+function historicalValues(row, currency) {
+  if (row.decision === 'slow') {
+    return [
+      `${row.observed} operaciones`,
+      `${new Intl.NumberFormat('es-ES', {maximumFractionDigits: 1}).format(Number(row.expected || 0))} esperadas`,
+    ];
+  }
+  if (['degraded', 'watch_profit'].includes(row.decision)) {
+    return [sigma(row.deviations), `${row.trades} operaciones`];
+  }
+  return [`Neto ${money(row.net, currency)}`, `Caída ${money(row.depth, currency)}`];
 }
 
-// «Opera menos» no es lo mismo que «rinde menos», y se ve muchísimo antes: que
-// el beneficio medio baje pide cientos de operaciones para demostrarse, que el
-// recuento caiga a la mitad se ve en dos meses. Tampoco va al móvil.
-function slowAlert(row) {
-  return strategyAlert(row, 'warn', 'OPERA MENOS', [
-    `${row.observed} operaciones`,
-    `${new Intl.NumberFormat('es-ES', {maximumFractionDigits: 1}).format(Number(row.expected || 0))} esperadas`,
-  ]);
+function historicalAlert(row, currency) {
+  const [label, tone] = LiveAuditReproduction.historicalDecision(row);
+  return `<li><div><strong>${escapeHtml(row.symbol || '—')}</strong><small>${escapeHtml(row.strategy_set || row.strategy)}</small></div>`
+    + `<div class="strategy-values">${historicalValues(row, currency).map(value => `<span>${escapeHtml(value)}</span>`).join('')}</div>`
+    + `<div class="strategy-verdicts"><span class="verdict ${tone}">${escapeHtml(label)}</span></div></li>`;
 }
 
-// `AVISO FUERTE` es la que cruzó −2 σ sin que la evidencia lo confirmara.
-// También se nombra: el recuento a secas la escondía, y además sólo se pintaba
-// si había alguna degradada, así que una estrategia podía estar cruzando
-// semana tras semana sin que la portada dijera nada. Al móvil sigue sin ir:
-// no hay base para tocar nada hoy, y un push semanal sobre eso vacía de
-// sentido a los que sí importan.
-function degradationMarkup(entry) {
-  const rows = entry.degradation?.strategies || [];
-  const crossing = entry.degradation?.crossing || [];
-  const slow = entry.degradation?.slow || [];
-  // Lo validado en Análisis ya no llega: lo quita el servidor, que es el mismo
-  // punto del que lee el resumen del mes. Pero si lo que vació la sección
-  // fueron las validadas hay que decirlo, igual que en la del histórico:
-  // esconder tres avisos sin contarlos afirma más de lo que se sabe.
-  const reviewed = Number(entry.degradation?.reviewed || 0);
-  if (!rows.length && !crossing.length && !slow.length && !reviewed) return '';
-  const watching = Number(entry.degradation?.watching || 0);
-  const alerts = rows.map(row => strategyAlert(row, 'bad', 'DEGRADA'))
-    .concat(crossing.map(row => strategyAlert(row, 'warn', 'AVISO FUERTE')))
-    .concat(slow.map(slowAlert)).join('');
-  const counts = [
-    rows.length ? `${rows.length} degrada${rows.length === 1 ? '' : 'n'}` : '',
-    watching ? `${watching} en vigilancia` : '',
-    slow.length ? `${slow.length} opera${slow.length === 1 ? '' : 'n'} menos` : '',
-    reviewed ? `${reviewed} validada${reviewed === 1 ? '' : 's'}` : '',
-  ].filter(Boolean).join(' · ');
-  const body = alerts
-    ? `<ul class="strategy-alerts">${alerts}</ul>`
-    : `<p class="no-alerts">Sin alarmas pendientes. ${reviewed} validada${
-      reviewed === 1 ? '' : 's'} en Análisis.</p>`;
-  return `<section class="strategy-section"><div class="section-title"><strong>Contra el histórico</strong>`
-    + `<span>${counts}</span></div>${body}</section>`;
+// La tercera tabla de Análisis: «¿La estrategia sigue haciendo lo de siempre?».
+// Salen todas las filas que avisan y faltan por validar, con la conclusión que
+// enseña la tabla. Qué avisa y qué está validado lo decide el servidor. Sin
+// nada pendiente la sección desaparece, salvo que la vaciaran las validadas.
+function degradationMarkup(entry, currency) {
+  const alerts = [...(entry.degradation?.alerts || [])]
+    .sort((a, b) => LiveAuditReproduction.historicalRank(a) - LiveAuditReproduction.historicalRank(b));
+  const reviewed = Number(entry.degradation?.alerts_reviewed || 0);
+  if (!alerts.length && !reviewed) return '';
+  const critical = criticalHistorical(alerts);
+  const warnings = alerts.length - critical;
+  const body = alerts.length
+    ? `<ul class="strategy-alerts historical-alerts">${alerts.map(row => historicalAlert(row, currency)).join('')}</ul>${reviewedNote(reviewed)}`
+    : flaggedMarkup([], currency, reviewed);
+  return '<section class="strategy-section"><div class="section-title">'
+    + '<strong>Estrategias a revisar · contra el histórico</strong>'
+    + `<span>${critical} crítica${critical === 1 ? '' : 's'} · ${warnings} aviso${warnings === 1 ? '' : 's'}</span></div>${body}</section>`;
+}
+
+function criticalHistorical(alerts) {
+  return alerts.filter(row => LiveAuditReproduction.historicalDecision(row)[1] === 'bad').length;
 }
 
 // Lo que la última auditoría no consiguió enlazar. Es el trabajo pendiente del
@@ -440,9 +429,8 @@ function cardMarkup(entry) {
   const currency = summary.currency || result?.account?.currency || 'EUR';
   const broken = summary.flagged.filter(row => row.verdict === 'NO REPRODUCE').length;
   const warnings = summary.flagged.filter(row => row.verdict === 'AVISO').length;
-  const degraded = (entry.degradation?.strategies || []).length;
-  const crossing = (entry.degradation?.crossing || []).length;
-  const slow = (entry.degradation?.slow || []).length;
+  const historical = entry.degradation?.alerts || [];
+  const degraded = criticalHistorical(historical);
   // Lo de la serie no pinta la tarjeta de rojo aunque diga NO REPRODUCE: es
   // un veredicto sobre el pasado acumulado, no sobre lo que acaba de pasar, y
   // teñir de rojo una tarjeta cuya última auditoría salió limpia leería mal.
@@ -450,7 +438,7 @@ function cardMarkup(entry) {
   // avisos debajo.
   const inSeries = history.flagged.length;
   const tone = broken || degraded ? 'failed'
-    : warnings || crossing || slow || inSeries ? 'pending'
+    : warnings || historical.length || inSeries ? 'pending'
       : summary.comparable ? 'completed' : 'idle';
   const accumulated = history.comparable ? `<div class="comparison-grid">
     <div><span>Resultado neto Test</span><strong>${escapeHtml(money(history.demo_profit, currency))}</strong></div>
@@ -461,16 +449,14 @@ function cardMarkup(entry) {
   const body = summary.comparable ? `${accumulated}<section class="strategy-section"><div class="section-title"><strong>Estrategias a revisar · última auditoría</strong><span>${broken} críticas · ${warnings} avisos</span></div>${flaggedMarkup(summary.flagged, currency, summary.reviewed)}</section>${historyMarkup(entry, history, currency)}` : unavailableMarkup(entry);
   const badge = [
     broken ? `${broken} NO REPRODUCE` : '',
-    degraded ? `${degraded} DEGRADA${degraded === 1 ? '' : 'N'}` : '',
-    // El aviso de reproducción y el de vigilancia son la misma gravedad y
-    // hablan de cosas distintas: se enseñan los dos. Lo que se calla es el
-    // aviso cuando hay algo crítico encima, que es como estaba.
+    // El aviso de reproducción y el del histórico hablan de cosas distintas:
+    // se enseñan los dos. Lo que se calla es el de reproducción cuando hay
+    // algo crítico encima.
     !broken && !degraded && warnings ? `${warnings} AVISO${warnings === 1 ? '' : 'S'}` : '',
-    crossing ? `${crossing} EN VIGILANCIA` : '',
-    slow ? `${slow} OPERA${slow === 1 ? '' : 'N'} MENOS` : '',
     inSeries ? `${inSeries} EN LA SERIE` : '',
+    historical.length ? `${historical.length} CONTRA EL HISTÓRICO` : '',
   ].filter(Boolean).join(' · ') || (summary.comparable ? 'SIN AVISOS' : 'SIN DATOS');
-  return `<article class="portfolio-card ${tone} ${brokerClass(entry.node.broker)}"><div class="card-head"><div><p class="eyebrow">${escapeHtml(entry.node.name)} · ${escapeHtml(mode)}</p><h2>${escapeHtml(title)}</h2>${aliasMarkup(entry.node.id, Number(profile.portfolio_id || 0))}<p>${escapeHtml(profile.source_login || result?.account?.login || 'Cuenta sin informar')} · ${escapeHtml(profile.source_server || result?.account?.server || '')}</p></div><span class="badge ${tone}">${badge}</span></div>${loadingMarkup(entry)}${body}${summary.comparable ? unlinkedMarkup(summary) : ''}${degradationMarkup(entry)}<footer><span>Última auditoría: ${escapeHtml(dateTime(result?.analysis?.executed_at || result?.completed_at))}</span><div><a href="/live_audit.html?node=${encodeURIComponent(entry.node.id)}">Auditoría</a><a href="/live_audit_analysis.html?node=${encodeURIComponent(entry.node.id)}&audit=${encodeURIComponent(entry.auditId)}">Ver análisis</a></div></footer></article>`;
+  return `<article class="portfolio-card ${tone} ${brokerClass(entry.node.broker)}"><div class="card-head"><div><p class="eyebrow">${escapeHtml(entry.node.name)} · ${escapeHtml(mode)}</p><h2>${escapeHtml(title)}</h2>${aliasMarkup(entry.node.id, Number(profile.portfolio_id || 0))}<p>${escapeHtml(profile.source_login || result?.account?.login || 'Cuenta sin informar')} · ${escapeHtml(profile.source_server || result?.account?.server || '')}</p></div><span class="badge ${tone}">${badge}</span></div>${loadingMarkup(entry)}${body}${degradationMarkup(entry, currency)}${summary.comparable ? unlinkedMarkup(summary) : ''}<footer><span>Última auditoría: ${escapeHtml(dateTime(result?.analysis?.executed_at || result?.completed_at))}</span><div><a href="/live_audit.html?node=${encodeURIComponent(entry.node.id)}">Auditoría</a><a href="/live_audit_analysis.html?node=${encodeURIComponent(entry.node.id)}&audit=${encodeURIComponent(entry.auditId)}">Ver análisis</a></div></footer></article>`;
 }
 
 function render(entries) {

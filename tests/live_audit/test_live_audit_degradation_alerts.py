@@ -23,6 +23,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from mt5_manager.live_audit import live_audit_degradation_alerts, live_audit_watch
+from mt5_manager.live_audit import live_audit_degradation_reviews as reviews
 from mt5_manager.live_audit.live_audit_archive import LiveAuditArchive
 from mt5_manager.live_audit.live_audit_watch import LiveAuditRunState
 from tests.live_audit.live_audit_cron_base import FakeServer, audit_state
@@ -83,6 +84,10 @@ def memory(*candidates: str):
 
         def __init__(self, _node: dict) -> None:
             pass
+
+        def saved_portfolio_detail(self, _portfolio_id, _scope):
+            """La cartera guardada, sin backtest con el que medir las caidas."""
+            raise KeyError("portafolio")
 
         @contextlib.contextmanager
         def connect_memory(self, _memory):
@@ -217,8 +222,40 @@ class DegradationAlertTests(unittest.TestCase):
         self.assertEqual(found["watching"], 2)
         self.assertEqual(found["compared"], 4)
 
+    def test_every_warning_of_the_table_reaches_the_card_until_it_is_validated(self) -> None:
+        # La tarjeta ensena lo mismo que la tabla de Analisis: tambien el aviso
+        # que no llego a cruzar. Al movil sigue sin ir.
+        self.archive("run-1", detail((STEADY, "dos.set", "GBPUSD", WARNING_PROFIT, 12)))
+        with memory(STEADY):
+            self.review()
+        self.assertEqual([], self.server.events())
+        alert, = self.stored()["alerts"]
+        self.assertEqual((alert["symbol"], alert["decision"]), ("GBPUSD", "watch_profit"))
+        self.assertEqual(self.stored()["alerts_reviewed"], 0)
+        self.assertEqual([], live_audit_degradation_alerts.stored(
+            self.server, "n", "11", [STEADY],
+        )["alerts"])
+        marks = {STEADY: {"verdict": "warning", "slow": False, "at": ""}}
+        with mock.patch.object(live_audit_degradation_alerts, "_marks", return_value=marks):
+            stored = self.stored()
+        self.assertEqual((stored["alerts"], stored["alerts_reviewed"]), ([], 1))
+
+    def test_a_tester_signal_is_an_alert_that_needs_its_own_mark(self) -> None:
+        valley = {"lot": 2, "depth": 80.0, "net": -10.0, "exceeded": True}
+        found = live_audit_degradation_alerts.flagged({"strategies": [
+            {"strategy": "a", "verdict": "normal", "decision": "record_drawdown",
+             "tester_valley": valley},
+            {"strategy": "b", "verdict": "normal", "decision": "within_history"},
+        ]})
+        alert, = found["alerts"]
+        self.assertEqual((alert["net"], alert["depth"]), (-10.0, 80.0))
+        blind = {"a": {"verdict": "", "slow": False}}
+        self.assertEqual(reviews.pending_alerts([alert], blind), ([alert], 0))
+        seen = {"a": {**blind["a"], "findings": alert["review_findings"]}}
+        self.assertEqual(reviews.pending_alerts([alert], seen), ([], 1))
+
     def test_an_aviso_that_never_crossed_is_only_counted(self) -> None:
-        # El de -1,5 sigma no se nombra: ahi no ha pasado nada que mirar.
+        # El de -1,5 sigma no entra en las listas del movil y del mes.
         self.archive("run-1", detail((STEADY, "dos.set", "GBPUSD", WARNING_PROFIT, 12)))
         with memory(STEADY):
             self.review()

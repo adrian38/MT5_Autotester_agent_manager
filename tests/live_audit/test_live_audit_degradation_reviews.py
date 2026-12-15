@@ -436,7 +436,7 @@ class DegradationReviewPlumbingTests(unittest.TestCase):
         self.assertIn("verdict: row.review_level || ''", self.analysis)
 
     def test_the_dashboard_says_how_many_it_is_hiding(self) -> None:
-        self.assertIn("entry.degradation?.reviewed", self.dashboard)
+        self.assertIn("entry.degradation?.alerts_reviewed", self.dashboard)
         self.assertIn("validada${", self.dashboard)
 
 

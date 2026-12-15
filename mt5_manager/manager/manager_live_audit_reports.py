@@ -47,29 +47,17 @@ def strategy_history(handler, node_id: str, audit_id: str) -> dict[str, Any]:
     )
     if status != 200:
         raise ValueError(str((value or {}).get("error") if isinstance(value, dict) else value))
-    analysed = analysed_live_audit(handler, node_id, audit_id, value)
+    analysed = analysed_live_audit(handler, node_id, audit_id, value, node)
     state = analysed.get("audit") if isinstance(analysed.get("audit"), dict) else analysed
     result = (state or {}).get("last_result")
     if not isinstance(result, dict):
         return {"strategies": [], "reference_lot": live_audit_degradation.REFERENCE_LOT}
-    valleys = portfolio_valleys(
-        PortfolioSource(node), result,
-        getattr(handler.server, "live_account_scheduler_settings", {}),
-        include_series=True,
-    )
-    report = accumulated_degradation(
-        handler.server, node, node_id, audit_id, result, valleys=valleys,
-    )
-    report["portfolio_valleys"] = {
-        identity: {key: value for key, value in valley.items() if key != "series"}
-        for identity, valley in valleys.items()
-    }
-    return report
+    return accumulated_degradation(handler.server, node, node_id, audit_id, result)
 
 
 def accumulated_degradation(
     server: Any, node: dict[str, Any], node_id: str, audit_key: str,
-    result: dict[str, Any], *, valleys: dict[str, Any] | None = None,
+    result: dict[str, Any],
 ) -> dict[str, Any]:
     """El informe «contra el histórico» de toda la serie, no solo del periodo.
 
@@ -88,12 +76,19 @@ def accumulated_degradation(
         ),
     )
     source = PortfolioSource(node)
+    valleys = portfolio_valleys(
+        source, result, getattr(server, "live_account_scheduler_settings", {}),
+        include_series=True,
+    )
     report = degradation_report(
         source, result,
         grouped=accumulated["trades"], days=accumulated["days"], valleys=valleys,
     )
-    if valleys is not None:
-        _add_previous_warnings(source, result, accumulated, valleys, report["strategies"])
+    _add_previous_warnings(source, result, accumulated, valleys, report["strategies"])
+    report["portfolio_valleys"] = {
+        identity: {key: value for key, value in valley.items() if key != "series"}
+        for identity, valley in valleys.items()
+    }
     report["accumulated"] = {
         key: accumulated[key]
         for key in ("audits", "days", "portfolios", "since", "until", "inherited")

@@ -135,54 +135,43 @@ class LivePortfolioDashboardTests(unittest.TestCase):
         self.assertIn("strong.metric-better{color:var(--accent2)}", self.css)
         self.assertIn("strong.metric-worse{color:var(--danger)}", self.css)
 
-    def test_the_card_names_the_strategies_that_degrade_against_their_history(self) -> None:
-        # El veredicto DEGRADA de «contra el histórico» sólo salía abriendo
-        # Análisis uso por uso; es el único que justifica retirar una
-        # estrategia, así que la tarjeta lo enseña y la campana lo anuncia.
-        self.assertIn("Contra el histórico", self.script)
-        self.assertIn("degradationMarkup(entry)", self.script)
-        self.assertIn("entry.degradation?.strategies || []", self.script)
-        self.assertIn("en vigilancia", self.script)
-        self.assertIn("DEGRADA${degraded === 1 ? '' : 'N'}", self.script)
-        # Degradar pinta la tarjeta como crítica, igual que NO REPRODUCE.
-        self.assertIn("const tone = broken || degraded ? 'failed'", self.script)
+    def test_the_card_lists_the_warnings_of_the_table_against_the_history(self) -> None:
+        # Las tres tablas de Análisis con casilla «Validada» tienen su sección
+        # en la tarjeta. Ésta enseña lo mismo que «¿La estrategia sigue
+        # haciendo lo de siempre?»: lo que avisa y falta por validar.
+        self.assertIn("Estrategias a revisar · contra el histórico", self.script)
+        self.assertIn("${degradationMarkup(entry, currency)}", self.script)
+        self.assertIn("entry.degradation?.alerts || []", self.script)
+        # Sin nada pendiente desaparece, salvo que la vaciaran las validadas.
+        self.assertIn("entry.degradation?.alerts_reviewed || 0", self.script)
+        self.assertIn("if (!alerts.length && !reviewed) return ''", self.script)
+        self.assertIn("flaggedMarkup([], currency, reviewed)", self.script)
 
-    def test_a_crossing_that_is_not_confirmed_is_named_too(self) -> None:
-        # Desde que cruzar −2 σ dejó de ser el veredicto, el recuento «en
-        # vigilancia» escondía la estrategia que cruzó, y encima sólo se
-        # pintaba si había alguna degradada: la portada se quedaba muda
-        # mientras una estrategia cruzaba semana tras semana. Se nombra, con
-        # su chapa ámbar, y la tarjeta deja de estar verde.
-        self.assertIn("entry.degradation?.crossing || []", self.script)
-        # La sección sigue desapareciendo cuando no hay nada, salvo que lo que
-        # la vació fueran las validadas: eso hay que contarlo.
-        self.assertIn(
-            "if (!rows.length && !crossing.length && !slow.length && !reviewed) return ''",
-            self.script,
-        )
-        self.assertIn("strategyAlert(row, 'warn', 'AVISO FUERTE')", self.script)
-        self.assertIn("crossing ? `${crossing} EN VIGILANCIA` : ''", self.script)
-        # La chapa enseña los dos: son la misma gravedad y cuentan cosas
-        # distintas -reproducir la demo y parecerse al backtest-.
+    def test_the_card_and_the_table_name_each_conclusion_the_same(self) -> None:
+        # Una sola lista de conclusiones: dos acabarían llamando distinto a lo
+        # mismo. Cubre todas las que puede mandar `historical_decision`.
+        analysis = static_source("live_audit_analysis.js")
+        for decision in (
+            "degraded", "record_drawdown", "unusual_loss_and_drawdown",
+            "unusual_drawdown", "unusual_loss", "slow", "watch_profit",
+            "insufficient", "within_history",
+        ):
+            self.assertIn(f"    {decision}: ['", self.reproduction)
+        self.assertNotIn("HISTORICAL_DECISIONS", analysis)
+        self.assertIn("historicalDecision, historicalRank} = LiveAuditReproduction", analysis)
+        self.assertIn("LiveAuditReproduction.historicalDecision(row)", self.script)
+
+    def test_the_badge_counts_what_the_history_says(self) -> None:
+        # Lo crítico pinta la tarjeta de rojo, igual que NO REPRODUCE; el resto
+        # la saca del verde: no puede decir «SIN AVISOS» con una lista debajo.
+        self.assertIn("const degraded = criticalHistorical(historical);", self.script)
+        self.assertIn("const tone = broken || degraded ? 'failed'", self.script)
+        self.assertIn("warnings || historical.length || inSeries ? 'pending'", self.script)
+        self.assertIn("`${historical.length} CONTRA EL HISTÓRICO`", self.script)
         self.assertIn(
             "!broken && !degraded && warnings ? `${warnings} AVISO${warnings === 1 ? '' : 'S'}` : ''",
             self.script,
         )
-        # El aviso que no llego a cruzar sigue siendo solo un recuento.
-        self.assertIn("sigue sin listarse", self.script)
-
-    def test_the_card_names_the_strategy_that_stopped_trading(self) -> None:
-        # Que el beneficio medio baje pide cientos de operaciones para
-        # demostrarse; que el recuento caiga a la mitad se ve en dos meses. Es
-        # la unica senal rapida que hay, y hasta ahora no sal�a de Analisis.
-        self.assertIn("entry.degradation?.slow || []", self.script)
-        self.assertIn("function slowAlert(row)", self.script)
-        self.assertIn("'OPERA MENOS'", self.script)
-        self.assertIn("esperadas", self.script)
-        self.assertIn("opera${slow.length === 1 ? '' : 'n'} menos", self.script)
-        self.assertIn("slow ? `${slow} OPERA${slow === 1 ? '' : 'N'} MENOS` : ''", self.script)
-        # Tampoco pinta la tarjeta de rojo: no es un veredicto de retirada.
-        self.assertIn("warnings || crossing || slow || inSeries ? 'pending'", self.script)
 
     def test_the_card_also_lists_what_the_whole_series_says(self) -> None:
         # «Demo contra real» en una semana con tres operaciones no decide

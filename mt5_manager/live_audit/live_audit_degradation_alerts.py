@@ -52,7 +52,7 @@ WATCHED = "warning"
 NAMED_IN_MESSAGE = 3
 """Estrategias que el aviso nombra; del resto da el número."""
 
-CRITERION = "evidence-2"
+CRITERION = "evidence-3"
 """Con qué criterio se midió lo que hay guardado.
 
 El candado es el `execution_id`, así que sin esto un cambio de criterio no
@@ -114,17 +114,32 @@ def _slow(row: dict[str, Any]) -> bool:
     return bool(isinstance(rate, dict) and rate.get("flagged"))
 
 
+def _alert(row: dict[str, Any]) -> dict[str, Any]:
+    """Una fila de la tabla que avisa: su conclusión y las cifras que la apoyan.
+
+    Las tres claves `review_*` son lo que hace falta para saber al leer si la
+    validación del usuario la cubre, sin volver a abrir la memoria del agente.
+    """
+    valley = row.get("tester_valley") or {}
+    return {
+        **_slow_row(row), "decision": str(row.get("decision") or ""),
+        "net": _number(valley.get("net")), "depth": _number(valley.get("depth")),
+        "review_level": live_audit_degradation_reviews.level_of(row),
+        "review_slow": _slow(row),
+        "review_findings": live_audit_degradation_reviews.tester_findings(row),
+    }
+
+
 def flagged(report: dict[str, Any]) -> dict[str, Any]:
     """Lo que la portada tiene que saber de este informe.
 
-    Tres listas y dos recuentos, porque son tres hechos distintos:
+    `alerts` son todas las filas de la tabla que avisan de algo, con la misma
+    conclusión que enseña Análisis: es lo que pinta la tarjeta. Las otras tres
+    listas separan los hechos que deciden el móvil y el resumen del mes:
 
     - `degraded`: el veredicto que justifica retirar la estrategia. Es el
       único que va a la campana y al móvil.
-    - `crossing`: cruzó −2 σ y la evidencia no lo confirmó. La tarjeta tiene
-      que **nombrarlas**: desde que cruzar dejó de ser el veredicto, el
-      recuento a secas las escondía —y sólo se pintaba si había alguna
-      degradada, así que la portada no decía nada en absoluto—.
+    - `crossing`: cruzó −2 σ y la evidencia no lo confirmó.
     - `slow`: opera mucho menos de lo que solía. No es el mismo hecho que
       rendir poco, y se ve mucho antes: dejar de operar también es dejar de
       ser la estrategia que se eligió.
@@ -135,6 +150,7 @@ def flagged(report: dict[str, Any]) -> dict[str, Any]:
         "degraded": [_row(row) for row in rows if str(row.get("verdict") or "") == DEGRADED],
         "crossing": [_row(row) for row in watched if _crossed(row)],
         "slow": [_slow_row(row) for row in rows if _slow(row)],
+        "alerts": [_alert(row) for row in rows if live_audit_degradation_reviews.warns(row)],
         "watching": len(watched),
         "compared": len(rows),
     }
@@ -179,13 +195,31 @@ def _last_archived(archive: Any, node_id: str, audit_key: str) -> dict[str, Any]
     return own[-1] if own else {}
 
 
+def _archived_result(archive: Any, node_id: str, entry: dict[str, Any]) -> dict[str, Any]:
+    """La ejecución archivada con lo que el informe pide de un resultado.
+
+    Sin el portafolio, su modo y la divisa no se pueden medir la caída ni el
+    neto contra el backtest, que es de donde salen casi todos los avisos.
+    """
+    raw = archive.raw(
+        node_id, str(entry.get("audit_key") or ""), str(entry.get("execution_id") or ""),
+    )
+    return {
+        "comparison_detail": archive.detail(node_id, entry),
+        "portfolio_id": entry.get("portfolio_id"),
+        "portfolio_type": entry.get("portfolio_type"),
+        "account": {"currency": entry.get("currency")},
+        "strategy_artifacts": (raw[0] if raw else {}).get("strategy_artifacts") or [],
+    }
+
+
 def _report(
-    server: Any, node: dict[str, Any], node_id: str, audit_key: str,
-    detail: dict[str, Any],
+    server: Any, node: dict[str, Any], node_id: str, audit_key: str, entry: dict[str, Any],
 ) -> dict[str, Any] | None:
     try:
         return manager_live_audit_reports.accumulated_degradation(
-            server, node, node_id, audit_key, {"comparison_detail": detail},
+            server, node, node_id, audit_key,
+            _archived_result(server.live_audit_archive, node_id, entry),
         )
     except REPORT_ERRORS as exc:
         sys.stderr.write(f"[live-audit-degradation] {node_id}/{audit_key}: {exc}\n")
@@ -232,7 +266,7 @@ def review(
     record = runs.record(key)
     if not measured or str(record.get("degradation_execution") or "") == measured:
         return
-    report = _report(server, node, node_id, audit_key, archive.detail(node_id, entry))
+    report = _report(server, node, node_id, audit_key, entry)
     if report is None:
         return
     found = flagged(report)
@@ -243,6 +277,7 @@ def review(
     runs.update(
         key, degradation_execution=measured, degradation=found["degraded"],
         degradation_crossing=found["crossing"], degradation_slow=found["slow"],
+        degradation_alerts=found["alerts"],
         degradation_watching=found["watching"], degradation_compared=found["compared"],
         degradation_checked_at=utc_now(),
     )
@@ -301,9 +336,15 @@ def stored(
         "compared": safe_int(record.get("degradation_compared"), 0, minimum=0),
         "checked_at": str(record.get("degradation_checked_at") or ""),
     }
-    return live_audit_degradation_reviews.hide(
-        _without(found, excluded), _marks(server, node_id, audit_key),
-    )
+    marks = _marks(server, node_id, audit_key)
+    alerts, validated = live_audit_degradation_reviews.pending_alerts([
+        row for row in record.get("degradation_alerts") or []
+        if isinstance(row, dict) and str(row.get("strategy") or "") not in excluded
+    ], marks)
+    return {
+        **live_audit_degradation_reviews.hide(_without(found, excluded), marks),
+        "alerts": alerts, "alerts_reviewed": validated,
+    }
 
 
 __all__ = [name for name in globals() if not name.startswith("_")]
