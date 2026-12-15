@@ -102,6 +102,11 @@ def is_slow(row: dict[str, Any]) -> bool:
     return isinstance(rate, dict) and bool(rate.get("flagged"))
 
 
+def warns(row: dict[str, Any]) -> bool:
+    """Si la fila avisa de algo: su veredicto, su ritmo o una señal del tester."""
+    return bool(level_of(row) or is_slow(row) or tester_findings(row))
+
+
 def worse_within_level(mark: dict[str, Any], deviations: Any) -> bool:
     """Si cayó lo bastante como para retirar la marca sin cambiar de etiqueta."""
     before = _sigma(mark.get("deviations"))
@@ -175,7 +180,10 @@ def annotate(rows: list[dict[str, Any]], marks: Any) -> list[dict[str, Any]]:
 
     `review_level` viaja a propósito aunque la pantalla no lo pinte: es lo que
     ésta guarda al marcar la casilla, y deducirlo allí volvería a poner en el
-    navegador el criterio que vive aquí.
+    navegador el criterio que vive aquí. `reviewable` viaja por lo mismo: dice
+    si la fila avisa de algo ahora. La pantalla pone casilla en ésas, en las
+    que avisaron en una auditoría anterior (`previous_warning`, que lo mide el
+    informe) y en las que conservan una marca, para poder retirarla.
     """
     for row in rows:
         if not isinstance(row, dict):
@@ -186,6 +194,7 @@ def annotate(rows: list[dict[str, Any]], marks: Any) -> list[dict[str, Any]]:
         row["review_level"] = level_of(row)
         row["review_slow"] = is_slow(row)
         row["review_findings"] = tester_findings(row)
+        row["reviewable"] = warns(row)
     return rows
 
 

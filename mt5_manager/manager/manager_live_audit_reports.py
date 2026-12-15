@@ -87,10 +87,13 @@ def accumulated_degradation(
             server, node_id, audit_key,
         ),
     )
+    source = PortfolioSource(node)
     report = degradation_report(
-        PortfolioSource(node), result,
+        source, result,
         grouped=accumulated["trades"], days=accumulated["days"], valleys=valleys,
     )
+    if valleys is not None:
+        _add_previous_warnings(source, result, accumulated, valleys, report["strategies"])
     report["accumulated"] = {
         key: accumulated[key]
         for key in ("audits", "days", "portfolios", "since", "until", "inherited")
@@ -104,6 +107,37 @@ def accumulated_degradation(
         _degradation_marks(server, node_id, audit_key),
     )
     return report
+
+
+def _add_previous_warnings(
+    source: Any, result: dict[str, Any], accumulated: dict[str, Any],
+    valleys: dict[str, Any], rows: list[dict[str, Any]],
+) -> None:
+    """Anota en cada fila la última auditoría anterior en la que avisó.
+
+    La casilla «Validada» se queda en una fila que ya no avisa si antes lo hizo.
+    Ningún registro guarda esos avisos, así que se vuelve a medir la serie tal
+    como estaba al acabar cada auditoría, con el criterio de hoy. El corte que
+    no quita ninguna operación es la muestra vigente y no cuenta como anterior.
+    """
+    warned: dict[str, str] = {}
+    for cut, days in accumulated["cuts"]:
+        grouped = {
+            strategy: [
+                trade for trade in trades
+                if (parse_timestamp(trade.get("close_time")) or cut) <= cut
+            ] for strategy, trades in accumulated["trades"].items()
+        }
+        if grouped == accumulated["trades"]:
+            continue
+        earlier = degradation_report(
+            source, result, grouped=grouped, days=days, valleys=valleys,
+        )
+        for row in earlier["strategies"]:
+            if live_audit_degradation_reviews.warns(row):
+                warned.setdefault(row["strategy"], cut.date().isoformat())
+    for row in rows:
+        row["previous_warning"] = warned.get(row["strategy"], "")
 
 
 def _degradation_marks(server: Any, node_id: str, audit_key: str) -> dict[str, Any]:

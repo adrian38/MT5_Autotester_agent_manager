@@ -195,6 +195,27 @@ class AnnotatedRowsTests(unittest.TestCase):
         self.assertEqual(annotated[0]["review_level"], "")
         self.assertFalse(annotated[0]["review_slow"])
 
+    def test_only_a_row_that_warns_is_reviewable(self):
+        quiet = self.row(verdict="normal")
+        rows = [
+            quiet, self.row(), self.row(verdict="normal", rate={"flagged": True}),
+            self.row(verdict="normal", tester_valley={
+                "lot": 1, "depth": 100, "exceeded": True,
+            }),
+        ]
+        annotated = reviews.annotate(rows, {})
+        self.assertEqual(
+            [row["reviewable"] for row in annotated], [False, True, True, True],
+        )
+
+    def test_an_old_mark_survives_the_improvement_so_it_can_be_removed(self):
+        """Ya no avisa, pero la casilla se queda: si no, no habría cómo quitarla."""
+        row = reviews.annotate(
+            [self.row(verdict="normal")], {STRATEGY: mark("crossed", -2.76)},
+        )[0]
+        self.assertFalse(row["reviewable"])
+        self.assertTrue(row["reviewed"])
+
     def test_a_validated_row_keeps_its_mark_for_the_screen(self):
         annotated = reviews.annotate(
             [self.row()], {STRATEGY: mark("crossed", -2.76)},
@@ -402,6 +423,7 @@ class DegradationReviewPlumbingTests(unittest.TestCase):
         )
         self.assertIn("${degradationReviewCell(row)}", self.analysis)
         self.assertIn("data-degradation-review=", self.analysis)
+        self.assertIn("if (!row.reviewable && !row.previous_warning && !row.reviewed) {", self.analysis)
         self.assertIn("/reviewed-degradation-strategies`", self.analysis)
         self.assertIn("degradationReviewsUrl, row.strategy, mark, 'reviewed_degradation_strategies'", self.analysis)
         self.assertIn("rows.map(row => degradationRow(row, currency))", self.analysis)

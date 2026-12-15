@@ -95,6 +95,19 @@ def covered_days(entries: list[dict[str, Any]]) -> float:
     return total / 86400
 
 
+def earlier_cuts(entries: list[dict[str, Any]]) -> list[tuple[datetime, float]]:
+    """Donde acabo cada auditoria de la serie y cuantos dias sumaba entonces.
+
+    De la mas reciente a la mas antigua. Una auditoria larga que pasa del corte
+    cuenta solo hasta el: los dias tienen que ser los de esa muestra.
+    """
+    intervals = list(filter(None, (_interval(entry) for entry in entries)))
+    return [(cut, covered_days([
+        {"period_start": start.isoformat(), "period_end": min(end, cut).isoformat()}
+        for start, end in intervals
+    ])) for cut in sorted({end for _, end in intervals}, reverse=True)]
+
+
 def covered_span(entries: list[dict[str, Any]]) -> tuple[str, str]:
     """Primer dia auditado y ultimo, en ISO, o dos cadenas vacias.
 
@@ -252,7 +265,7 @@ def accumulate(
     return {
         "trades": grouped, "days": covered_days(rows), "audits": len(rows),
         "portfolios": sorted(portfolios),
-        "since": since, "until": until,
+        "since": since, "until": until, "cuts": earlier_cuts(rows),
         "inherited": sorted({
             int(entry.get("portfolio_id") or 0) for entry in rows if not entry.get("own")
         } - {0}),

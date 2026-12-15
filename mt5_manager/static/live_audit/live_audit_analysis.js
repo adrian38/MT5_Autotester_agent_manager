@@ -1490,9 +1490,10 @@ function rateNote(row) {
 }
 
 // La casilla de esta tabla. La lleva lo que avisa de algo —el veredicto, el
-// ritmo o los dos— y también la fila que conserva su marca aunque haya
-// mejorado, o no habría forma de retirarla. Quién está tapado lo dice el
-// servidor en `reviewed`; aquí sólo se pinta.
+// ritmo o una señal del tester—, lo que avisó en una auditoría anterior y la
+// fila que conserva su marca, o no habría forma de retirarla. Los tres casos
+// los decide el servidor (`reviewable`, `previous_warning` y `reviewed`); aquí
+// sólo se pintan.
 function degradationReviewNote(row) {
   const mark = row.review && row.review.at ? row.review : null;
   if (row.reviewed) {
@@ -1500,10 +1501,14 @@ function degradationReviewNote(row) {
     return `<small>Revisada${
       since ? ` desde el ${escapeHtml(since)}` : ''}.</small>`;
   }
-  return mark ? '<small class="degradation-off">Hay una señal nueva o ha empeorado desde tu revisión.</small>' : '';
+  if (mark) return '<small class="degradation-off">Hay una señal nueva o ha empeorado desde tu revisión.</small>';
+  return row.reviewable ? '' : `<small>Ahora no avisa. Avisó en la auditoría hasta el ${escapeHtml(reviewDate(row.previous_warning))}.</small>`;
 }
 
 function degradationReviewCell(row) {
+  if (!row.reviewable && !row.previous_warning && !row.reviewed) {
+    return '<td class="audit-analysis-review"><small>—</small></td>';
+  }
   return `<td class="audit-analysis-review"><label><input type="checkbox"
     data-degradation-review="${escapeHtml(row.strategy)}"${
     row.reviewed ? ' checked' : ''}><span>Validada</span></label>${

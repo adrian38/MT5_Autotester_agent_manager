@@ -325,6 +325,29 @@ class DegradationReportTests(unittest.TestCase):
         self.assertEqual(row["verdict"], "degraded")
         self.assertEqual(row["decided"], "recent")
 
+    def test_a_warning_of_an_earlier_audit_is_remembered_after_it_recovers(self) -> None:
+        # La casilla «Validada» se queda en la fila que aviso y se recupero, y
+        # ningun registro guarda ese aviso: se mide la serie como estaba.
+        import json as json_module
+        from mt5_manager.live_audit.live_audit_history import earlier_cuts
+        from mt5_manager.manager import manager_live_audit_reports as reports
+
+        source = FakeSource({"AXI/STANDARD": [(3813, json_module.dumps(metrics()))]})
+        entries = [
+            {"period_start": "2026-09-20T00:00:00+00:00", "period_end": f"2026-{end}T23:59:59+00:00"}
+            for end in ("09-23", "09-30")
+        ]
+        bad = [self.operation("AXI/STANDARD:3813", -2.0, "2026-09-22") for _ in range(20)]
+        good = [self.operation("AXI/STANDARD:3813", 4.0, "2026-09-29") for _ in range(60)]
+        for trades_now, expected in ((bad + good, "2026-09-23"), (good, ""), (bad, "")):
+            accumulated = {
+                "trades": {"AXI/STANDARD:3813": trades_now}, "cuts": earlier_cuts(entries),
+            }
+            rows = [{"strategy": "AXI/STANDARD:3813"}]
+            reports._add_previous_warnings(source, self.result([]), accumulated, {}, rows)
+            self.assertEqual(rows[0]["previous_warning"], expected)
+        self.assertEqual([round(days) for _, days in earlier_cuts(entries)], [11, 4])
+
     def test_a_series_that_cabe_entera_en_la_ventana_no_se_mide_dos_veces(self) -> None:
         import json as json_module
         from mt5_manager.manager.manager_live_audit_routes import degradation_report
