@@ -36,14 +36,18 @@ Mejorar o arreglar crea otro portafolio sobre el anterior. Son el mismo en dos
 momentos, así que compartir estrategias con él se da por hecho y **el último
 creado es el que vale** (el usuario, 2026-12-15). `portfolio_shared._superseded`
 une la familia por el linaje guardado, también a través de eslabones borrados,
-y marca a los demás con `superseded_by`.
+y deja a los demás con `counts=False`.
 
 - El resumen sólo mira los vigentes: si el último ya no lleva la estrategia, la
-  familia no cuenta. Ese día pasó de 11 filas a 4.
+  familia no cuenta. Ese día pasó de 11 filas a 4,
+  y a 1 sin los mensuales.
 - El diálogo y la campana no nombran a los superados. La exclusión sí les
   llega, para que volver a uno no la resucite.
 - Excluir desde un superado avisa del vigente de su propia familia.
-- Las carteras mensuales y manuales no tienen linaje: cada una es su familia.
+- Las carteras manuales no tienen linaje: cada una es su familia.
+- **Los mensuales no entran** (el usuario, 2026-12-15): son ocho versiones de
+  un mismo mes. Van con `counts=False`, como los superados: no salen en el
+  resumen, el diálogo ni la campana, y la exclusión les llega igual.
 
 ## Cómo se propaga
 

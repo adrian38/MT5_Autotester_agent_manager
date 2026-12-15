@@ -1,10 +1,6 @@
 /* Resumen de excluidas compartidas: qué estrategia cayó, cuándo, desde qué
  * portafolio y en cuáles está. «Portafolios activos» son los marcados operando
  * en real, el mismo criterio que la pantalla desde la que se llega aquí. */
-const SCOPE_PAGES = {
-  full_history: {kind: 'UBS', page: '/portfolios.html'},
-  monthly: {kind: 'UBS mensual', page: '/portfolios_monthly.html'},
-};
 let nodes = [];
 let filter = new URLSearchParams(location.search).get('filtro') === 'activos' ? 'live' : 'all';
 
@@ -21,14 +17,13 @@ function aliasMarkup(note) {
 const detailMarkup = note => note.detail ? `<small class="copy-detail">${reasonEsc(note.detail)}</small>` : '';
 
 function copyMarkup(nodeId, copy) {
-  const scope = SCOPE_PAGES[copy.scope] || SCOPE_PAGES.full_history;
   const node = encodeURIComponent(nodeId);
   const url = copy.manual
     ? `/manual_portfolios.html?node=${node}&portfolio=${copy.portfolio_id}`
-    : `${scope.page}?node=${node}`;
+    : `/portfolios.html?node=${node}`;
   const live = copy.live ? '<b class="copy-live">Activo</b>' : '';
   const pending = copy.excluded_since ? '' : '<b class="copy-pending">Sin excluir</b>';
-  return `<li><a href="${url}">${reasonEsc(copy.label)}</a>${aliasMarkup(copy)}<small>${copy.manual ? 'Manual' : scope.kind}</small>${live}${pending}${detailMarkup(copy)}</li>`;
+  return `<li><a href="${url}">${reasonEsc(copy.label)}</a>${aliasMarkup(copy)}<small>${copy.manual ? 'Manual' : 'UBS'}</small>${live}${pending}${detailMarkup(copy)}</li>`;
 }
 
 function strategyMarkup(nodeId, strategy) {

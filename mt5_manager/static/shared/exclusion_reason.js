@@ -328,7 +328,7 @@ async function sharedStrategies(post, setPaths, portfolioId) {
 function sharedStrategyMarkup(strategy, exclude) {
   const market = [strategy.symbol, strategy.timeframe].filter(Boolean).join(' ');
   const rows = strategy.portfolios.map(copy => {
-    const kind = copy.manual ? 'Manual' : copy.scope === 'monthly' ? 'UBS mensual' : 'UBS';
+    const kind = copy.manual ? 'Manual' : 'UBS';
     const done = exclude && copy.excluded_since ? ' · ya excluida' : '';
     const live = copy.live ? ' <span class="symbol-set-state used">Operando en real</span>' : '';
     return `<li><strong>${reasonEsc(copy.label)}</strong> <small>${kind}${done}</small>${live}</li>`;

@@ -64,7 +64,7 @@ class SavedCopy:
     file_key: str
     file_path: str
     expert: str
-    superseded_by: int = 0
+    counts: bool = True
     signature: str = ""
 
 
@@ -299,7 +299,9 @@ def _unsigned_copies(source: "PortfolioSource") -> list[SavedCopy]:
         members = _members_by_portfolio(conn)
     superseded = _superseded({row["id"]: _stored_metrics(row).get("inputs") or {} for row in rows})
     return [
-        replace(copy, superseded_by=superseded.get(copy.portfolio_id, 0)) for row in rows
+        # Para enseñar lo compartido no cuentan ni los superados ni los mensuales.
+        replace(copy, counts=copy.portfolio_id not in superseded and copy.scope != "monthly")
+        for row in rows
         for copy in _portfolio_copies(source, row, members.get(row["id"], []), quarantine)
     ]
 
@@ -396,14 +398,14 @@ def shared_exclusions(source: "PortfolioSource") -> list[dict[str, Any]]:
     """Las estrategias excluidas que están en más de un portafolio vigente.
 
     De cada familia de mejoras y arreglos sólo cuenta el último: que el #105 la
-    comparta con el #100 del que sale no es compartirla.
+    comparta con el #100 del que sale no es compartirla. Los mensuales no entran.
 
     Manda la exclusión más antigua: es la que decidió, y las demás copias
     cayeron detrás. Una copia sin fecha sigue viva en su cartera; pasa con lo
     excluido antes de que la exclusión alcanzara a todas.
     """
     result: list[dict[str, Any]] = []
-    copies = [copy for copy in _unsigned_copies(source) if not copy.superseded_by]
+    copies = [copy for copy in _unsigned_copies(source) if copy.counts]
     notes = portfolio_notes(source)
     # Sólo se abren los `.set` del mercado de alguna excluida: los demás no
     # pueden ser copia suya.

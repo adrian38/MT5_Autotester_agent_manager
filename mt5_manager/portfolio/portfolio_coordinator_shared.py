@@ -42,10 +42,11 @@ class PortfolioCoordinatorSharedMixin:
 
         Una mejora o un arreglo deja atrás al portafolio del que sale. A los
         superados la exclusión les llega igual, pero no son «otro portafolio».
+        Los mensuales tampoco entran.
         """
         rows = [
             {**row, "portfolios": [
-                copy for copy in row["portfolios"] if not copy["superseded_by"]
+                copy for copy in row["portfolios"] if copy["counts"]
             ]}
             for row in self._every_copy(node_id, scope, payload)
         ]
@@ -173,8 +174,8 @@ class PortfolioCoordinatorSharedMixin:
                         failed.append(f"{copy['label']}: {exc}")
                         continue
                 changed = True
-                # Al superado le llega, pero no se anuncia: ya no vale.
-                if not copy["superseded_by"]:
+                # Al superado y al mensual les llega, pero no se anuncia.
+                if copy["counts"]:
                     applied.append(copy["label"])
                 if note := written.get(key):
                     failed.append(f"{copy['label']}: {note}")
@@ -220,8 +221,8 @@ class PortfolioCoordinatorSharedMixin:
             message += f" Queda {action} también en {_named(applied)}."
         if failed:
             message += f" Pendiente en {_named(failed)}."
-        # El enlace, al primero que vale; si sólo falló un superado, a ése.
-        first = min(strategy["portfolios"], key=lambda copy: bool(copy["superseded_by"]))
+        # El enlace, al primero que cuenta; si sólo falló otro, a ése.
+        first = min(strategy["portfolios"], key=lambda copy: not copy["counts"])
         link = (
             f"/manual_portfolios.html?node={urllib.parse.quote(node_id, safe='')}"
             f"&portfolio={first['portfolio_id']}"

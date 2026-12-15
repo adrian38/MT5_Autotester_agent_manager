@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from mt5_manager.manager import shared_exclusion_routes
 from mt5_manager.portfolio.portfolio_schema import packed_rows
-from mt5_manager.portfolio.portfolio_shared import _superseded, portfolio_notes, shared_exclusions
+from mt5_manager.portfolio.portfolio_shared import _superseded, portfolio_notes, saved_copies, shared_exclusions
 from tests.portfolio.exclusion_memory_fixture import broker_project
 from tests.portfolio.test_shared_exclusions import (
     SharedExclusionTests, add_manual, add_portfolio, manual_set, write_set,
@@ -82,6 +82,22 @@ class SharedExclusionSummaryTests(unittest.TestCase):
                 source, {"improvement_source_portfolio_id": base}, [("sets/b.set", "GBPUSD")],
             )
             self.assertEqual(shared_exclusions(source), [])
+
+    def test_the_monthly_portfolios_do_not_count(self) -> None:
+        with broker_project() as (source, _memory):
+            members = [("sets/a.set", "EURUSD")]
+            ubs, monthly = (add_portfolio(source, {}, members) for _ in range(2))
+            with source.connect(write=True) as conn:
+                conn.execute("update portfolios set portfolio_scope='monthly' where id=?", (monthly,))
+                conn.commit()
+            source.exclude_strategy({
+                "set_path": "sets/a.set", "portfolio_id": ubs, "reason_code": "manual",
+            })
+            self.assertEqual(shared_exclusions(source), [])
+            self.assertEqual(
+                {copy.portfolio_id: copy.counts for copy in saved_copies(source)},
+                {ubs: True, monthly: False},
+            )
 
     def test_a_deleted_link_still_joins_the_family(self) -> None:
         self.assertEqual(
