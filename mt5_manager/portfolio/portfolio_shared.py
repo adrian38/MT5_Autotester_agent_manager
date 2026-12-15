@@ -64,6 +64,7 @@ class SavedCopy:
     file_key: str
     file_path: str
     expert: str
+    superseded_by: int = 0
     signature: str = ""
 
 
@@ -142,6 +143,38 @@ def portfolio_labels(source: "PortfolioSource", portfolio_ids: Iterable[Any]) ->
     for row in rows:
         labels[row["id"]] = _label(row["id"], row["name"], _stored_metrics(row))
     return labels
+
+
+def _superseded(inputs: dict[int, dict[str, Any]]) -> dict[int, int]:
+    """Por cada portafolio que ya no vale, el último creado de su familia.
+
+    Mejorar o arreglar crea otro portafolio sobre el anterior: son el mismo en
+    dos momentos y sólo cuenta el último. Los eslabones borrados también unen,
+    porque cada uno guarda el linaje entero.
+    """
+    family: dict[int, int] = {}
+
+    def root(number: int) -> int:
+        while family.setdefault(number, number) != number:
+            number = family[number]
+        return number
+
+    for portfolio_id, values in inputs.items():
+        lineage = values.get("improvement_lineage")
+        for parent in (
+            values.get("improvement_source_portfolio_id"), values.get("repair_source_portfolio_id"),
+            values.get("improvement_root_portfolio_id"),
+            *(row.get("portfolio_id") for row in lineage or [] if isinstance(row, dict)),
+        ):
+            if parent_id := safe_int(parent, 0):
+                family[root(parent_id)] = root(portfolio_id)
+    latest: dict[int, int] = {}
+    for portfolio_id in inputs:
+        latest[root(portfolio_id)] = max(portfolio_id, latest.get(root(portfolio_id), 0))
+    return {
+        portfolio_id: latest[root(portfolio_id)] for portfolio_id in inputs
+        if latest[root(portfolio_id)] != portfolio_id
+    }
 
 
 def _family_alias(portfolio_id: int, inputs: dict[int, dict[str, Any]]) -> dict[str, Any]:
@@ -264,8 +297,9 @@ def _unsigned_copies(source: "PortfolioSource") -> list[SavedCopy]:
             conn, "portfolios", ("id", "name", "portfolio_scope", "metrics_json"), "order by id",
         )
         members = _members_by_portfolio(conn)
+    superseded = _superseded({row["id"]: _stored_metrics(row).get("inputs") or {} for row in rows})
     return [
-        copy for row in rows
+        replace(copy, superseded_by=superseded.get(copy.portfolio_id, 0)) for row in rows
         for copy in _portfolio_copies(source, row, members.get(row["id"], []), quarantine)
     ]
 
@@ -359,14 +393,18 @@ def _by_strategy(copies: list[SavedCopy]) -> list[list[SavedCopy]]:
 
 
 def shared_exclusions(source: "PortfolioSource") -> list[dict[str, Any]]:
-    """Las estrategias excluidas que están en más de un portafolio guardado.
+    """Las estrategias excluidas que están en más de un portafolio vigente.
+
+    De cada familia de mejoras y arreglos sólo cuenta el último: que el #105 la
+    comparta con el #100 del que sale no es compartirla.
 
     Manda la exclusión más antigua: es la que decidió, y las demás copias
     cayeron detrás. Una copia sin fecha sigue viva en su cartera; pasa con lo
     excluido antes de que la exclusión alcanzara a todas.
     """
     result: list[dict[str, Any]] = []
-    copies, notes = _unsigned_copies(source), portfolio_notes(source)
+    copies = [copy for copy in _unsigned_copies(source) if not copy.superseded_by]
+    notes = portfolio_notes(source)
     # Sólo se abren los `.set` del mercado de alguna excluida: los demás no
     # pueden ser copia suya.
     markets = {_market(copy) for copy in copies if copy.excluded_since}

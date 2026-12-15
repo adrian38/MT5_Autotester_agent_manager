@@ -30,6 +30,21 @@ Medido ese día en las memorias reales:
   #187) tenían una copia en otra y la exclusión **no** llegaba. Cada cartera
   manual guarda su propio `.set` y su propia fecha.
 
+## De cada familia sólo cuenta el último
+
+Mejorar o arreglar crea otro portafolio sobre el anterior. Son el mismo en dos
+momentos, así que compartir estrategias con él se da por hecho y **el último
+creado es el que vale** (el usuario, 2026-12-15). `portfolio_shared._superseded`
+une la familia por el linaje guardado, también a través de eslabones borrados,
+y marca a los demás con `superseded_by`.
+
+- El resumen sólo mira los vigentes: si el último ya no lleva la estrategia, la
+  familia no cuenta. Ese día pasó de 11 filas a 4.
+- El diálogo y la campana no nombran a los superados. La exclusión sí les
+  llega, para que volver a uno no la resucite.
+- Excluir desde un superado avisa del vigente de su propia familia.
+- Las carteras mensuales y manuales no tienen linaje: cada una es su familia.
+
 ## Cómo se propaga
 
 1. La pantalla pregunta con `shared-strategies`, que sólo lee, y enseña los
@@ -65,7 +80,7 @@ Grid queda fuera en los dos sentidos: su cuarentena es propia.
 
 «Resumen excluidas compartidas», en el menú de Portafolios activos, abre
 `/shared_exclusions.html` (`shared_exclusion_routes`, sólo lectura). Lista por
-bróker lo excluido que está en más de un portafolio guardado, con su fecha, su
+bróker lo excluido que está en más de un portafolio vigente, con su fecha, su
 origen y en cuáles está. «Portafolios activos» deja las que tiene alguno
 marcado operando en real, con el criterio de `live_trading_uses`, y sigue
 enseñando el resto de carteras de cada una.

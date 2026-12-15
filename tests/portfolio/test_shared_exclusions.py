@@ -261,6 +261,41 @@ class SharedExclusionTests(unittest.TestCase):
             self.assertEqual(outcome["applied"], [f"#{second}", f"#{manual} · Uno"])
             self.assertEqual([payload["portfolio_id"] for _path, payload in calls], [manual])
 
+    def test_only_the_latest_of_each_family_is_announced(self) -> None:
+        # Una mejora es el mismo portafolio más tarde: el que deja atrás no es «otro».
+        with self.broker() as (coordinator, source, _memory, _calls):
+            write_set(source.project / "sets" / "a.set")
+            members = [("sets/a.set", "XAUUSD")]
+            base = add_portfolio(source, {}, members)
+            latest = add_portfolio(source, {"improvement_source_portfolio_id": base}, members)
+            body = {"portfolio_id": latest, "set_path": "sets/a.set", "reason_code": "manual"}
+
+            self.assertEqual(coordinator.shared_strategies(NODE, "full_history", body), [])
+            (from_base,) = coordinator.shared_strategies(
+                NODE, "full_history", {**body, "portfolio_id": base},
+            )
+            self.assertEqual([copy["portfolio_id"] for copy in from_base["portfolios"]], [latest])
+            plan = coordinator.shared_plan(NODE, "full_history", body)
+            source.exclude_strategy(body)
+            self.assertEqual(coordinator.propagate_exclusion(NODE, plan, "manual")["applied"], [])
+            self.assertEqual(coordinator.notifications.state()["events"], [])
+
+    def test_a_superseded_portfolio_with_its_own_copy_is_excluded_too(self) -> None:
+        with self.broker() as (coordinator, source, _memory, calls):
+            for name in ("a", "b"):
+                write_set(source.project / "sets" / f"{name}.set")
+            base = add_portfolio(source, {}, [("sets/b.set", "XAUUSD")])
+            latest = add_portfolio(
+                source, {"improvement_source_portfolio_id": base}, [("sets/a.set", "XAUUSD")],
+            )
+            body = {"portfolio_id": latest, "set_path": "sets/a.set", "reason_code": "manual"}
+            plan = coordinator.shared_plan(NODE, "full_history", body)
+            source.exclude_strategy(body)
+
+            coordinator.propagate_exclusion(NODE, plan, "manual")
+
+            self.assertEqual([payload["set_path"] for _path, payload in calls], ["sets/b.set"])
+
     def test_a_sibling_outside_the_portfolio_keeps_the_portfolio_that_dragged_it(self) -> None:
         with self.broker() as (coordinator, source, _memory, calls):
             write_set(source.project / "sets" / "b.set")

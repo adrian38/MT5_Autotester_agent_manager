@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from mt5_manager.manager import shared_exclusion_routes
 from mt5_manager.portfolio.portfolio_schema import packed_rows
-from mt5_manager.portfolio.portfolio_shared import portfolio_notes, shared_exclusions
+from mt5_manager.portfolio.portfolio_shared import _superseded, portfolio_notes, shared_exclusions
 from tests.portfolio.exclusion_memory_fixture import broker_project
 from tests.portfolio.test_shared_exclusions import (
     SharedExclusionTests, add_manual, add_portfolio, manual_set, write_set,
@@ -62,9 +62,38 @@ class SharedExclusionSummaryTests(unittest.TestCase):
             source.exclude_strategy({
                 "set_path": "sets/a.set", "portfolio_id": better, "reason_code": "manual",
             })
+            # La base, la mejora y el arreglo son el mismo portafolio en tres momentos.
+            self.assertEqual(shared_exclusions(source), [])
+            other = add_portfolio(source, {"portfolio_alias": "Otra"}, members)
             (row,) = shared_exclusions(source)
             self.assertEqual(row["source_note"], notes[better])
-            self.assertEqual(row["portfolios"][2]["detail"], notes[fixed]["detail"])
+            self.assertEqual([copy["portfolio_id"] for copy in row["portfolios"]], [fixed, other])
+            self.assertEqual(row["portfolios"][0]["detail"], notes[fixed]["detail"])
+
+    def test_a_strategy_the_latest_of_the_family_no_longer_has_is_not_shared(self) -> None:
+        with broker_project() as (source, _memory):
+            base = add_portfolio(source, {}, [("sets/a.set", "EURUSD")])
+            add_portfolio(source, {}, [("sets/a.set", "EURUSD")])
+            source.exclude_strategy({
+                "set_path": "sets/a.set", "portfolio_id": base, "reason_code": "manual",
+            })
+            self.assertEqual(len(shared_exclusions(source)), 1)
+            add_portfolio(
+                source, {"improvement_source_portfolio_id": base}, [("sets/b.set", "GBPUSD")],
+            )
+            self.assertEqual(shared_exclusions(source), [])
+
+    def test_a_deleted_link_still_joins_the_family(self) -> None:
+        self.assertEqual(
+            _superseded({
+                10: {"improvement_source_portfolio_id": 7, "improvement_root_portfolio_id": 7},
+                12: {"improvement_source_portfolio_id": 11, "improvement_lineage": [
+                    {"portfolio_id": 7}, {"portfolio_id": 11},
+                ]},
+                13: {},
+            }),
+            {10: 12},
+        )
 
     def test_it_only_opens_the_sets_of_an_excluded_market(self) -> None:
         with broker_project() as (source, _memory):

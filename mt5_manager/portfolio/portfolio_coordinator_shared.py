@@ -38,6 +38,22 @@ class PortfolioCoordinatorSharedMixin:
     def shared_strategies(
         self, node_id: str, scope: str, payload: dict[str, Any],
     ) -> list[dict[str, Any]]:
+        """Lo que se le enseña al usuario antes de excluir: sólo los vigentes.
+
+        Una mejora o un arreglo deja atrás al portafolio del que sale. A los
+        superados la exclusión les llega igual, pero no son «otro portafolio».
+        """
+        rows = [
+            {**row, "portfolios": [
+                copy for copy in row["portfolios"] if not copy["superseded_by"]
+            ]}
+            for row in self._every_copy(node_id, scope, payload)
+        ]
+        return [row for row in rows if row["portfolios"]]
+
+    def _every_copy(
+        self, node_id: str, scope: str, payload: dict[str, Any],
+    ) -> list[dict[str, Any]]:
         """Las estrategias pedidas que están en más portafolios, y en cuáles.
 
         Grid queda fuera: su cuarentena es sólo suya y no toca a nadie más.
@@ -69,7 +85,7 @@ class PortfolioCoordinatorSharedMixin:
         origin = safe_int(payload.get("portfolio_id") or payload.get("source_portfolio_id"), 0)
         plan = {"origin_id": origin, "strategies": [], "error": ""}
         try:
-            plan["strategies"] = self.shared_strategies(node_id, scope, payload)
+            plan["strategies"] = self._every_copy(node_id, scope, payload)
         except READ_ERRORS as exc:
             plan["error"] = f"No se pudo comprobar si está en otros portafolios: {exc}"
             sys.stderr.write(f"[exclusion] {node_id}: {plan['error']}\n")
@@ -143,6 +159,7 @@ class PortfolioCoordinatorSharedMixin:
         *, exclude: bool, pending: Callable[[dict[str, Any]], bool],
     ) -> dict[str, Any]:
         outcome: dict[str, Any] = {"applied": [], "failed": [], "error": plan["error"]}
+        changed = False
         for strategy in plan["strategies"]:
             applied: list[str] = []
             failed: list[str] = []
@@ -155,14 +172,17 @@ class PortfolioCoordinatorSharedMixin:
                     except WRITE_ERRORS as exc:
                         failed.append(f"{copy['label']}: {exc}")
                         continue
-                applied.append(copy["label"])
+                changed = True
+                # Al superado le llega, pero no se anuncia: ya no vale.
+                if not copy["superseded_by"]:
+                    applied.append(copy["label"])
                 if note := written.get(key):
                     failed.append(f"{copy['label']}: {note}")
             outcome["applied"].extend(label for label in applied if label not in outcome["applied"])
             outcome["failed"].extend(failed)
             if applied or failed:
                 self._announce_shared(node_id, plan, strategy, applied, failed, exclude)
-        if outcome["applied"]:
+        if changed:
             self.invalidate_after_exclusion(node_id)
         return outcome
 
@@ -200,7 +220,8 @@ class PortfolioCoordinatorSharedMixin:
             message += f" Queda {action} también en {_named(applied)}."
         if failed:
             message += f" Pendiente en {_named(failed)}."
-        first = strategy["portfolios"][0]
+        # El enlace, al primero que vale; si sólo falló un superado, a ése.
+        first = min(strategy["portfolios"], key=lambda copy: bool(copy["superseded_by"]))
         link = (
             f"/manual_portfolios.html?node={urllib.parse.quote(node_id, safe='')}"
             f"&portfolio={first['portfolio_id']}"
