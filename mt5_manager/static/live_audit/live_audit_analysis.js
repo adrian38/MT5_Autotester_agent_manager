@@ -835,6 +835,25 @@ function reproductionRealCell(group, real, currency) {
   return `<td><strong>${escapeHtml(money(real, currency))}</strong><small>${escapeHtml(note)}</small></td>`;
 }
 
+function strategyRowClass(strategy) {
+  return excludedStrategies.has(String(strategy)) ? ' class="member-excluded"' : '';
+}
+
+function strategyHeading(strategy, symbol, name) {
+  const exclusion = excludedStrategies.get(String(strategy));
+  const note = exclusion
+    ? `<small class="audit-exclusion-date">${escapeHtml(LiveAuditReproduction.exclusionLabel(exclusion))}</small>` : '';
+  return `<th scope="row"><strong>${escapeHtml(symbol || '—')}</strong><small>${escapeHtml(name)}</small>${note}</th>`;
+}
+
+function unmeasuredExclusionRows(rows, columns) {
+  const measured = new Set(rows.map(row => String(row.strategy)));
+  return [...excludedStrategies.values()].filter(row => !measured.has(String(row.strategy))).map(row => `<tr class="member-excluded">
+    ${strategyHeading(row.strategy, row.symbol, row.set_name || row.strategy)}
+    <td class="audit-exclusion-empty" colspan="${columns - 1}">—</td>
+  </tr>`).join('');
+}
+
 function reproductionRow(group, currency) {
   const numbers = reproductionShortfall(group);
   const [label, tone, help] = reproductionVerdict(numbers);
@@ -844,10 +863,8 @@ function reproductionRow(group, currency) {
   const partial = counts.caveats.length
     ? `<small class="degradation-off">Comparación parcial: ${counts.caveats.join(' · ')}</small>`
     : '';
-  const exclusion = excludedStrategies.get(String(group.strategy));
-  const note = exclusion ? `<small>${escapeHtml(LiveAuditReproduction.exclusionLabel(exclusion))}</small>` : '';
-  return `<tr${exclusion ? ' class="member-excluded"' : ''}>
-    <th><strong>${escapeHtml(group.symbol)}</strong><small>${escapeHtml(name)}</small>${note}</th>
+  return `<tr${strategyRowClass(group.strategy)}>
+    ${strategyHeading(group.strategy, group.symbol, name)}
     <td><strong>${escapeHtml(money(numbers.demo, currency))}</strong></td>
     ${reproductionRealCell(group, numbers.real, currency)}
     ${portfolioValleyCell(group, currency, currentResult?.period_start)}
@@ -898,13 +915,8 @@ function renderReproduction() {
     return !LiveAuditReproduction.reviewed(reviews, group.strategy, label, numbers.pct);
   });
   const reviewed = ranked.length - pending.length;
-  const measured = new Set(ranked.map(group => String(group.strategy)));
-  const excludedRows = [...excludedStrategies.values()].filter(row => !measured.has(row.strategy)).map(row => `<tr class="member-excluded">
-    <th><strong>${escapeHtml(row.symbol || '—')}</strong><small>${escapeHtml(row.set_name || row.strategy)}</small></th>
-    <td colspan="7">${escapeHtml(LiveAuditReproduction.exclusionLabel(row))}</td>
-  </tr>`);
-  const rows = [...ranked.map(group => reproductionRow(group, currency)), ...excludedRows];
-  document.querySelector('#reproduction-body').innerHTML = rows.join('')
+  const rows = ranked.map(group => reproductionRow(group, currency)).join('') + unmeasuredExclusionRows(ranked, 8);
+  document.querySelector('#reproduction-body').innerHTML = rows
     || '<tr><td colspan="8" class="audit-analysis-empty">No hay estrategias en este resultado.</td></tr>';
   // Grave y aviso no se suman en un único «a revisar»: si lo hicieran, dos
   // estrategias que no reproducen quedarían escondidas entre seis que sólo
@@ -1597,8 +1609,8 @@ function degradationRow(row, currency) {
       : row.recent?.verdict === 'warning' ? ' Los últimos seis meses muestran una señal de rendimiento bajo.' : '');
   const name = row.strategy_set && row.strategy_set !== row.strategy
     ? `${row.strategy_set} · ${row.strategy}` : row.strategy;
-  return `<tr>
-    <th scope="row"><strong>${escapeHtml(row.symbol || '—')}</strong><small>${escapeHtml(name)}</small></th>
+  return `<tr${strategyRowClass(row.strategy)}>
+    ${strategyHeading(row.strategy, row.symbol, name)}
     ${historicalDecisionCell(row)}
     ${testerNetCell(row.tester_valley, currency)}
     ${testerValleyCell(row.tester_valley, currency)}
@@ -1623,9 +1635,9 @@ function renderDegradation(report) {
   const currency = chartContext.currency;
   document.querySelector('#minimum-trades').textContent = number(report.minimum_trades, 0);
   renderAccumulatedNote(report.accumulated);
-  document.querySelector('#degradation-body').innerHTML = rows.length
-    ? rows.map(row => degradationRow(row, currency)).join('')
-    : '<tr><td colspan="7" class="audit-analysis-empty">No hay estrategias que comparar en este resultado.</td></tr>';
+  const markup = rows.map(row => degradationRow(row, currency)).join('') + unmeasuredExclusionRows(rows, 7);
+  document.querySelector('#degradation-body').innerHTML = markup
+    || '<tr><td colspan="7" class="audit-analysis-empty">No hay estrategias que comparar en este resultado.</td></tr>';
   renderHistoricalCounts(pending, rows.length - pending.length);
 }
 
@@ -1667,7 +1679,8 @@ function renderAccumulatedNote(accumulated) {
 
 function degradationUnavailable(message) {
   document.querySelector('#degradation-body').innerHTML =
-    '<tr><td colspan="7" class="audit-analysis-empty">No se pudo leer el histórico de las estrategias.</td></tr>';
+    unmeasuredExclusionRows([], 7)
+    + '<tr><td colspan="7" class="audit-analysis-empty">No se pudo leer el histórico de las estrategias.</td></tr>';
   const warning = document.querySelector('#degradation-warning');
   warning.hidden = false;
   warning.textContent = `La memoria del agente no contestó: ${message}`;

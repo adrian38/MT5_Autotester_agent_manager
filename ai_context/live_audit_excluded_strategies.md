@@ -20,3 +20,7 @@ El corte está en los runtimes de ICTrading, AXI, RoboForex (`dev`) y Vantage.
 FUTURE queda fuera por congelación. La pantalla consulta la cuarentena
 vigente al abrir la configuración, el resultado o el análisis. Así muestra
 la exclusión aunque el último resultado sea anterior a ella.
+En Análisis, la fecha y el rojo aparecen en las tres tablas: «Demo contra
+real», «Demo contra real · Todo el histórico» y «Contra el histórico».
+Si una tabla ya tiene métricas de la estrategia, la misma fila muestra la
+fecha. Si no tiene métricas, aparece una fila con la fecha de exclusión.

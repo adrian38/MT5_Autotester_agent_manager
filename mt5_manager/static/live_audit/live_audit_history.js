@@ -11,6 +11,7 @@
 // pregunta.
 (() => {
   let series = null;
+  let loadError = '';
   let reviews = {};
 
   // Su propia marca y no la de la tabla del periodo: ésta dice «ya miré la
@@ -143,8 +144,8 @@
       ? '<span class="degradation-status info">POCAS OPERACIONES</span>' : '';
     const few = group.few
       ? '<small class="degradation-off">Pocas operaciones todavía: sirve para mirarlo, no para concluir.</small>' : '';
-    return `<tr>
-      <th><strong>${escapeHtml(group.symbol)}</strong><small>${escapeHtml(name)}</small></th>
+    return `<tr${strategyRowClass(group.strategy)}>
+      ${strategyHeading(group.strategy, group.symbol, name)}
       <td><strong>${escapeHtml(group.audits)}</strong><small>${
         escapeHtml(portfolios.map(id => `#${id}`).join(' · '))}</small></td>
       <td><strong>${escapeHtml(money(numbers.demo, currency))}</strong></td>
@@ -162,7 +163,13 @@
   function render() {
     const body = document.querySelector('#history-body');
     const badge = document.querySelector('#history-count');
-    if (!body || !series) return;
+    if (!body) return;
+    if (loadError) {
+      body.innerHTML = unmeasuredExclusionRows([], 9)
+        + `<tr><td colspan="9" class="audit-analysis-empty">No se pudo leer la serie histórica: ${escapeHtml(loadError)}</td></tr>`;
+      return;
+    }
+    if (!series) return;
     const currency = (typeof chartContext === 'object' && chartContext?.currency)
       || series.executions?.[0]?.currency || 'EUR';
     const ranked = LiveAuditHistoryVerdicts.summary(
@@ -172,9 +179,9 @@
       reviews, group.strategy, group.verdict, group.shortfall_pct,
     ));
     const reviewed = ranked.length - pending.length;
-    body.innerHTML = ranked.length
-      ? ranked.map(group => row(group, currency)).join('')
-      : '<tr><td colspan="9" class="audit-analysis-empty">Todavía no hay auditorías archivadas. '
+    const markup = ranked.map(group => row(group, currency)).join('') + unmeasuredExclusionRows(ranked, 9);
+    body.innerHTML = markup
+      || '<tr><td colspan="9" class="audit-analysis-empty">Todavía no hay auditorías archivadas. '
         + 'Cada una que termine se guardará aquí, también las lanzadas a mano.</td></tr>';
     const broken = pending.filter(group => group.verdict === 'NO REPRODUCE').length;
     const warnings = pending.filter(group => group.verdict === 'AVISO').length;
@@ -200,14 +207,12 @@
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || response.statusText);
       series = data;
+      loadError = '';
       render();
       listen();
     } catch (error) {
-      const body = document.querySelector('#history-body');
-      if (body) {
-        body.innerHTML = '<tr><td colspan="9" class="audit-analysis-empty">'
-          + `No se pudo leer la serie histórica: ${escapeHtml(error.message)}</td></tr>`;
-      }
+      loadError = error.message || 'error de lectura';
+      render();
     }
   }
 
