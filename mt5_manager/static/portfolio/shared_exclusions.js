@@ -10,7 +10,7 @@ let filter = new URLSearchParams(location.search).get('filtro') === 'activos' ? 
 
 const isLive = strategy => strategy.portfolios.some(copy => copy.live);
 const isPending = strategy => strategy.portfolios.some(copy => !copy.excluded_since);
-const visibleStrategies = node => node.strategies.filter(item => filter === 'all' || isLive(item));
+const visibleStrategies = node => (node.strategies || []).filter(item => filter === 'all' || isLive(item));
 
 function copyMarkup(nodeId, copy) {
   const scope = SCOPE_PAGES[copy.scope] || SCOPE_PAGES.full_history;
@@ -37,7 +37,14 @@ function strategyMarkup(nodeId, strategy) {
   </tr>`;
 }
 
+function loadingMarkup(text) {
+  return `<div class="exclusion-loading"><span class="save-spinner" aria-hidden="true"></span><p>${reasonEsc(text)}</p></div>`;
+}
+
 function brokerMarkup(node) {
+  if (!node.strategies) {
+    return `<section class="exclusion-broker"><h2>${reasonEsc(node.name)}</h2>${loadingMarkup('Leyendo sus portafolios…')}</section>`;
+  }
   const rows = visibleStrategies(node);
   const empty = node.error ? `No se pudo leer: ${node.error}`
     : filter === 'live' ? 'Ninguna excluida compartida en sus portafolios activos.'
@@ -51,16 +58,34 @@ function brokerMarkup(node) {
 }
 
 function render() {
-  const all = nodes.flatMap(node => node.strategies);
+  const all = nodes.flatMap(node => node.strategies || []);
+  // Con un bróker por llegar el recuento sería un cero falso.
+  const waiting = nodes.some(node => !node.strategies);
   const counts = {all: all.length, live: all.filter(isLive).length};
   document.querySelectorAll('[data-filter]').forEach(button => {
     button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
-    button.querySelector('span').textContent = counts[button.dataset.filter];
+    button.querySelector('span').textContent = waiting ? '…' : counts[button.dataset.filter];
   });
   const pending = nodes.flatMap(visibleStrategies).filter(isPending).length;
   document.querySelector('#exclusion-totals').textContent = pending
     ? `${pending} ${pending === 1 ? 'sigue' : 'siguen'} sin excluir en algún portafolio.` : '';
   document.querySelector('#exclusion-brokers').innerHTML = nodes.map(brokerMarkup).join('');
+}
+
+async function read(url) {
+  const response = await fetch(url, {cache: 'no-store'});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || response.statusText);
+  return data;
+}
+
+async function loadBroker(node) {
+  try {
+    Object.assign(node, await read(`/api/shared-exclusions?node=${encodeURIComponent(node.id)}`));
+  } catch (error) {
+    Object.assign(node, {strategies: [], error: error.message});
+  }
+  render();
 }
 
 async function load() {
@@ -69,14 +94,14 @@ async function load() {
   state.textContent = 'Cargando…';
   button.disabled = true;
   try {
-    const response = await fetch('/api/shared-exclusions', {cache: 'no-store'});
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || response.statusText);
-    nodes = data.nodes;
+    nodes = (await read('/api/shared-exclusions')).nodes;
     render();
-    state.textContent = `Actualizado ${new Date(data.observed_at).toLocaleTimeString('es-ES')}`;
+    await Promise.all(nodes.map(loadBroker));
+    state.textContent = `Actualizado ${new Date().toLocaleTimeString('es-ES')}`;
   } catch (error) {
-    state.textContent = `No se pudo cargar: ${error.message}`;
+    state.textContent = 'No se pudo cargar';
+    nodes = [];
+    document.querySelector('#exclusion-brokers').innerHTML = `<div class="exclusion-loading failed"><p>${reasonEsc(`No se pudo cargar: ${error.message}`)}</p></div>`;
   } finally {
     button.disabled = false;
   }

@@ -36,6 +36,21 @@ class SharedExclusionSummaryTests(unittest.TestCase):
             self.assertEqual([copy["portfolio_id"] for copy in row["portfolios"]], [first, second])
             self.assertTrue(all(copy["excluded_since"] for copy in row["portfolios"]))
 
+    def test_it_only_opens_the_sets_of_an_excluded_market(self) -> None:
+        with broker_project() as (source, _memory):
+            first = add_portfolio(
+                source, {}, [("sets/a.set", "EURUSD"), ("sets/b.set", "GBPUSD")],
+            )
+            add_portfolio(source, {}, [("sets/a.set", "EURUSD"), ("sets/b.set", "GBPUSD")])
+            source.exclude_strategy({
+                "set_path": "sets/a.set", "portfolio_id": first, "reason_code": "manual",
+            })
+            with mock.patch(
+                "mt5_manager.portfolio.portfolio_shared._parameters_digest", return_value="x",
+            ) as digest:
+                self.assertEqual(len(shared_exclusions(source)), 1)
+            self.assertEqual([call.args[0].name for call in digest.call_args_list], ["a.set"])
+
     def test_a_copy_still_alive_is_listed_without_a_date(self) -> None:
         # Lo excluido antes de propagarse: la otra cartera nunca se enteró.
         with broker_project() as (source, memory):
@@ -77,10 +92,17 @@ class SharedExclusionSummaryRouteTests(unittest.TestCase):
             return [{"portfolios": [{"portfolio_id": 7}, {"portfolio_id": 9}]}]
 
         handler = self.handler(shared)
-        self.assertTrue(
-            shared_exclusion_routes.handle_get(handler, urlparse("/api/shared-exclusions")),
+        def read(query: str = "") -> tuple[int, dict]:
+            url = urlparse(f"/api/shared-exclusions{query}")
+            self.assertTrue(shared_exclusion_routes.handle_get(handler, url))
+            return handler.sent
+
+        # La lista de brókers no lee ninguna memoria: la pantalla se pinta ya.
+        self.assertEqual(
+            read()[1], {"nodes": [{"id": "axi", "name": "AXI"}, {"id": "roto", "name": "Roto"}]},
         )
-        axi, broken = handler.sent[1]["nodes"]
+        axi, broken = read("?node=axi")[1], read("?node=roto")[1]
+        self.assertEqual(read("?node=nadie")[0], 404)
         self.assertEqual([copy["live"] for copy in axi["strategies"][0]["portfolios"]], [True, False])
         self.assertEqual((broken["strategies"], broken["error"]), ([], "sin red"))
 

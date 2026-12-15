@@ -74,6 +74,13 @@ enseñando el resto de carteras de cada una.
 2026-12-15, cuando una cartera manual no avisaba a las demás; abrir esa copia
 y excluirla la pone al día.
 
+Pide la lista de brókers y después cada uno por separado, con su círculo de
+carga. La primera versión los leía todos en una petición y tardó 53 s: con el
+manager recalculando paneles, cada lectura de fichero espera su turno del
+intérprete, así que lo que cuenta es **cuántos** ficheros se abren. Por eso
+sólo se abren los `.set` del mercado de alguna excluida, y una vez cada uno.
+Medir estas lecturas con hilos ocupados: aislada, aquélla tardaba 4 s.
+
 ## Trampas
 
 - `_resolve_source_path` aplana las rutas manuales a `<proyecto>/sets/x.set`.

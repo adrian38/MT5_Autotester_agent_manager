@@ -12,7 +12,7 @@ Aquí sólo se lee. Quien escribe es `portfolio_coordinator_shared`.
 from __future__ import annotations
 
 import threading
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
 from pathlib import Path, PureWindowsPath
 from typing import TYPE_CHECKING, Any, Iterable
@@ -60,7 +60,9 @@ class SavedCopy:
     reason_code: str
     quarantine_key: str
     file_key: str
-    signature: str
+    file_path: str
+    expert: str
+    signature: str = ""
 
 
 def member_file(source: "PortfolioSource", set_path: Any) -> str:
@@ -179,17 +181,44 @@ def _portfolio_copies(
             source_portfolio_id=safe_int(origin, 0) if since else 0,
             reason_code=str(excluded.get("reason_code") or ""),
             quarantine_key=str(excluded.get("quarantine_key") or ""),
-            file_key=key,
-            signature=strategy_signature(
-                path, symbol, timeframe,
-                market_fields_for_set(metrics, set_path).get("market_expert", ""),
-            ),
+            file_key=key, file_path=path,
+            expert=str(market_fields_for_set(metrics, set_path).get("market_expert", "") or ""),
         )
     return list(copies.values())
 
 
+def _signed(copies: list[SavedCopy]) -> list[SavedCopy]:
+    """Las mismas copias con su huella, leyendo cada `.set` una sola vez.
+
+    Las carteras mensuales repiten los ficheros, y con el manager ocupado cada
+    lectura espera su turno del intérprete: 350 eran casi un minuto.
+    """
+    signatures: dict[tuple[str, ...], str] = {}
+    result = []
+    for copy in copies:
+        key = (copy.file_path, copy.symbol, copy.timeframe, copy.expert)
+        if key not in signatures:
+            signatures[key] = strategy_signature(*key)
+        result.append(replace(copy, signature=signatures[key]))
+    return result
+
+
+def _market(copy: SavedCopy) -> tuple[str, str, str]:
+    """Lo que dos copias de la misma estrategia comparten sin abrir el `.set`."""
+    period = copy.timeframe.strip().upper()
+    return (
+        portfolio_symbol_key(copy.symbol), TIMEFRAME_ALIASES.get(period, period),
+        copy.expert.casefold(),
+    )
+
+
 def saved_copies(source: "PortfolioSource") -> list[SavedCopy]:
     """Cada estrategia de cada portafolio guardado de ese bróker."""
+    return _signed(_unsigned_copies(source))
+
+
+def _unsigned_copies(source: "PortfolioSource") -> list[SavedCopy]:
+    """Lo que dice la memoria, sin abrir ningún `.set`."""
     quarantine = {source._path_key(row.get("set_path")): row for row in source.quarantine_rows()}
     with source.connect() as conn:
         if not _table_exists(conn, "portfolios"):
@@ -260,7 +289,11 @@ def shared_exclusions(source: "PortfolioSource") -> list[dict[str, Any]]:
     excluido antes de que la exclusión alcanzara a todas.
     """
     result: list[dict[str, Any]] = []
-    for group in _by_strategy(saved_copies(source)):
+    copies = _unsigned_copies(source)
+    # Sólo se abren los `.set` del mercado de alguna excluida: los demás no
+    # pueden ser copia suya.
+    markets = {_market(copy) for copy in copies if copy.excluded_since}
+    for group in _by_strategy(_signed([copy for copy in copies if _market(copy) in markets])):
         excluded = sorted(
             (copy for copy in group if copy.excluded_since), key=lambda copy: copy.excluded_since,
         )

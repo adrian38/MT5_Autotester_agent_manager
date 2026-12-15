@@ -8,6 +8,9 @@
 .exclusion-broker{margin-bottom:20px;border:1px solid var(--line);border-radius:16px;background:rgba(17,27,39,.9);overflow:hidden}
 .exclusion-broker h2{padding:16px 18px;border-bottom:1px solid var(--line);font-size:17px}
 .exclusion-broker h2 span{margin-left:6px;color:var(--muted);font-size:13px;font-weight:400}
+.exclusion-loading{display:grid;gap:12px;justify-items:center;padding:34px 18px;text-align:center}
+.exclusion-loading p{margin:0;font-size:14px;font-weight:700}
+.exclusion-loading.failed p{color:var(--danger)}
 .exclusion-empty{padding:22px 18px;color:var(--muted);font-size:13px}
 .exclusion-empty.failed{color:var(--danger)}
 .exclusion-broker .universe-table-wrap{max-height:none}

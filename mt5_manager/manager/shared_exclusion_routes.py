@@ -47,8 +47,21 @@ def handle_get(handler: Any, parsed: urllib.parse.ParseResult) -> bool:
         return True
     if parsed.path != API_PATH:
         return False
-    handler._send_json(200, {
-        "nodes": [_node_summary(handler, node) for node in handler.server.nodes],
-        "observed_at": utc_now(),
-    })
+    # Sin `node`, sólo qué brókers hay: la pantalla pide cada uno por separado
+    # y enseña el que llega sin esperar al más lento.
+    wanted = urllib.parse.parse_qs(parsed.query).get("node", [""])[0]
+    nodes = handler.server.nodes
+    if not wanted:
+        handler._send_json(200, {
+            "nodes": [
+                {"id": str(node.get("id") or ""), "name": str(node.get("name") or node.get("id") or "")}
+                for node in nodes
+            ],
+        })
+        return True
+    node = next((node for node in nodes if str(node.get("id") or "") == wanted), None)
+    if node is None:
+        handler._send_json(404, {"error": "Nodo no encontrado"})
+    else:
+        handler._send_json(200, {**_node_summary(handler, node), "observed_at": utc_now()})
     return True
