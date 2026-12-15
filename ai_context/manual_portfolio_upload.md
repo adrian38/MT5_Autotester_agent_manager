@@ -164,6 +164,11 @@ ejecutar MT5, no altera los reportes y no suma drawdowns individuales. El DD
 combinado de la cabecera conserva su cálculo cronológico sobre todas las
 operaciones cerradas.
 
+El alta y el inventario comparten `manual_set_drafts.js`. Su URL debe figurar
+en `manager_handler.STATIC_FILES`: si devuelve 404, el inventario recibe el
+detalle pero falla al preparar los controles de los sets. La comprobación
+está en `tests.manager.test_static_assets_served`.
+
 ## Editar la composición después de crearla (2026-11-02)
 
 El inventario manual permite subir varios `.set` a una cartera ya guardada y

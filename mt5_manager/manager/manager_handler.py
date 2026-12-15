@@ -121,7 +121,7 @@ STATIC_FILES = {
     # dibujan lo mismo y dos copias acabarian enseñando dos cosas distintas.
     "portfolio_curve_view.js",
     "portfolios_grid.html", "portfolios_grid.js",
-    "portfolio_manual.html", "portfolio_manual.js",
+    "portfolio_manual.html", "portfolio_manual.js", "manual_set_drafts.js",
     "manual_portfolios.html", "manual_portfolios.js",
     # Primitiva compartida por los tres ambitos: el dialogo del motivo de
     # exclusion y las etiquetas de sus tres codigos. La interfaz de cada
