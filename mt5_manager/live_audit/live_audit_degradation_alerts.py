@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import sys
 import urllib.parse
+from collections.abc import Collection
 from typing import Any
 
 from . import live_audit_degradation_reviews
@@ -257,13 +258,32 @@ def _marks(server: Any, node_id: str, audit_key: str) -> dict[str, Any]:
     return reader(node_id, audit_key) if callable(reader) else {}
 
 
-def stored(server: Any, node_id: str, audit_key: str) -> dict[str, Any]:
+def _without(found: dict[str, Any], excluded: Collection[str]) -> dict[str, Any]:
+    """Las tres listas sin las estrategias excluidas, que ya no son pendientes.
+
+    `watching` incluye las que cruzaron y sólo de ésas se guarda el nombre, así
+    que del recuento se descuentan las que se pueden identificar.
+    """
+    kept = {
+        key: [row for row in found[key] if str(row.get("strategy") or "") not in excluded]
+        for key in ("strategies", "crossing", "slow")
+    }
+    gone = len(found["crossing"]) - len(kept["crossing"])
+    return {**found, **kept, "watching": max(0, found["watching"] - gone)}
+
+
+def stored(
+    server: Any, node_id: str, audit_key: str, excluded: Collection[str] = (),
+) -> dict[str, Any]:
     """Lo último que se midió, tal como lo enseña la tarjeta de la portada.
 
     Lo validado se esconde **aquí y no al medir**: el registro del cron está
     cerrado con el `execution_id`, así que filtrar al escribirlo dejaría la
     validación sin efecto hasta la auditoría siguiente —una semana mirando una
     alarma que ya se miró—. Al leer, la casilla se nota en el acto.
+
+    Las `excluded` salen antes de contar las validadas y sin dejar recuento:
+    sólo las pasa «Portafolios activos»; el resumen del mes no.
     """
     runs = getattr(server, "live_audit_runs", None)
     record = runs.record(runs.key(node_id, audit_key)) if runs is not None else {}
@@ -282,7 +302,7 @@ def stored(server: Any, node_id: str, audit_key: str) -> dict[str, Any]:
         "checked_at": str(record.get("degradation_checked_at") or ""),
     }
     return live_audit_degradation_reviews.hide(
-        found, _marks(server, node_id, audit_key),
+        _without(found, excluded), _marks(server, node_id, audit_key),
     )
 
 

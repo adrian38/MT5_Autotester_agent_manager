@@ -99,6 +99,14 @@
     ));
   }
 
+  // Excluir una estrategia en UBS la saca de las listas de esta portada: ya no
+  // hay nada que decidir sobre ella. Los importes no cambian —ese dinero se
+  // movió— y Auditoría y Análisis la siguen enseñando en rojo con su fecha.
+  function withoutExcluded(rows, excluded) {
+    const gone = new Set((excluded || []).map(String));
+    return rows.filter(row => !gone.has(String(row.strategy)));
+  }
+
   // «¿Y en todas las auditorías que llevamos?», la tabla histórica de
   // Análisis, tal cual: aquí no se calcula nada. Lo resuelve entero
   // `LiveAuditHistoryVerdicts`, el mismo módulo que pinta esa tabla, porque
@@ -110,7 +118,7 @@
   // tiene su propia casilla y su propio campo (`reviews` aquí). Lo validado en
   // la serie sale de la lista con la misma regla de siempre: vuelve en cuanto
   // el veredicto acumulado empeora.
-  function summarizeHistory(result, series, overrides = {}, reviews = {}) {
+  function summarizeHistory(result, series, overrides = {}, reviews = {}, excluded = []) {
     const executions = series?.executions || [];
     if (!executions.length || !root.LiveAuditHistoryVerdicts) {
       return {flagged: [], audits: 0, reviewed: 0};
@@ -119,7 +127,7 @@
       retained: root.LiveAuditHistoryVerdicts.retainedOf(result?.comparison_detail || {}),
       overrides,
     });
-    const marked = resolved.ranked.filter(row => (
+    const marked = withoutExcluded(resolved.ranked, excluded).filter(row => (
       root.LiveAuditHistoryVerdicts.FLAGGED.includes(row.verdict)
     ));
     const pending = marked.filter(row => !reproduction.reviewed(
@@ -133,7 +141,7 @@
     };
   }
 
-  function summarize(result, overrides = {}, reviews = {}, unpairedReviews = {}) {
+  function summarize(result, overrides = {}, reviews = {}, unpairedReviews = {}, excluded = []) {
     if (!comparisonRows(result).length) {
       return {comparable: false, flagged: [], reviewed: 0};
     }
@@ -151,13 +159,13 @@
     // usuario ya validó en Análisis sale de `flagged` y sólo deja su recuento:
     // esconderlo sin decir cuántos son convertiría «SIN AVISOS» en una
     // afirmación más fuerte de lo que es.
-    const marked = flaggedStrategies(groups, overrides);
+    const marked = flaggedStrategies(withoutExcluded(groups, excluded), overrides);
     const pending = marked.filter(row => !reproduction.reviewed(
       reviews, row.strategy, row.verdict, row.shortfall_pct,
     ));
     const accepted = new Set(marked.filter(row => !pending.includes(row)).map(
       row => row.strategy,
-    ));
+    ).concat((excluded || []).map(String)));
     return {
       comparable: true,
       currency: result.account?.currency || 'EUR',

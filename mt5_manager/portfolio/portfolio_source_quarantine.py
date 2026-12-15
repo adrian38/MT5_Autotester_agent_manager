@@ -9,6 +9,8 @@ from portfolio_manager.ubs_portfolio import portfolio_display_symbol, portfolio_
 from . import candidate_verdict
 from ..common import safe_int
 from .portfolio_identity import _resolve_source_path
+from .portfolio_manual_reports import mark_manual_audit_exclusions
+from .portfolio_saved import _saved_member_rows, _stored_metrics
 from .portfolio_schema import _table_exists
 from .portfolio_source_inventory import _pool_symbol
 
@@ -27,6 +29,26 @@ def _set_basename(value: Any) -> str:
 
 
 class PortfolioSourceQuarantineMixin:
+    def excluded_members(self, portfolio_id: int) -> list[dict[str, Any]]:
+        """Los miembros que hoy están excluidos, con las marcas del detalle.
+
+        `saved_portfolio_detail` dice lo mismo, pero en una cartera manual abre
+        además sus históricos OHLC: 13 s en la 109 de AXI. La portada lo
+        pregunta cada minuto, así que aquí sólo se leen miembros y cuarentena.
+        """
+        with self.connect() as conn:
+            if not _table_exists(conn, "portfolios"):
+                return []
+            row = conn.execute("select metrics_json from portfolios where id=?", (portfolio_id,)).fetchone()
+            if row is None:
+                return []
+            rows = _saved_member_rows(conn, portfolio_id)
+        metrics = _stored_metrics(row)
+        members = self._mark_excluded_members(self._detail_members(rows, metrics))
+        if (metrics.get("inputs") or {}).get("manual_portfolio"):
+            mark_manual_audit_exclusions(members, metrics)
+        return [member for member in members if member.get("excluded_since")]
+
     def _candidate_to_exclude(self, requested: str) -> dict[str, Any]:
         """La fila del candidato que se quiere excluir, o el motivo de no hallarla.
 

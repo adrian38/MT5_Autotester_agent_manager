@@ -6,9 +6,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from mt5_manager.live_audit.live_audit_degradation_alerts import stored
 from mt5_manager.live_audit.live_audit_watch import LiveAuditRunState
 from mt5_manager.manager.manager_live_audit_routes import (
-    analysed_live_audit, dashboard_node_state, dashboard_nodes, run_payload,
+    analysed_live_audit, dashboard_node_state, dashboard_nodes, excluded_strategies, run_payload,
 )
 from tests.live_audit.test_live_audit_autolot import STRATEGY, audit_payload
 from tests.live_audit.test_live_audit_analysis import payload, profile
@@ -81,6 +82,49 @@ class LiveAuditEndpointAnalysisTests(unittest.TestCase):
         self.assertEqual(degradation["strategies"][0]["symbol"], "EURUSD")
         self.assertEqual(degradation["watching"], 2)
         self.assertEqual(degradation["compared"], 5)
+
+    def test_the_dashboard_drops_what_is_excluded_today(self) -> None:
+        # El resultado guardado no sabe de una exclusión posterior: manda la
+        # memoria, y la alarma de la excluida sale de la tarjeta.
+        configured = {**profile(), "live_trading": True, "portfolio_id": 105, "portfolio_type": "aggressive"}
+        settings = SimpleNamespace(state=lambda _node_id: {
+            "live_audit_ids": ["audit-148"], "profiles": {"audit-148": configured},
+        })
+        node = {"id": "axi", "name": "AXI", "portfolio_project_dir": "/data/axi"}
+        members = [
+            {"candidate_id": "X:1", "variant_key": "aggressive", "excluded_since": "2026-12-15"},
+            {"candidate_id": "X:2", "variant_key": "balanced", "excluded_since": "2026-12-15"},
+        ]
+        rows = [{"strategy": key, "verdict": "warning"} for key in ("X:1", "X:2")]
+        with tempfile.TemporaryDirectory() as root:
+            runs = LiveAuditRunState(Path(root) / "cron.json")
+            runs.update(
+                runs.key("axi", "audit-148"), degradation_crossing=rows, degradation_watching=3,
+            )
+            endpoint = SimpleNamespace(server=SimpleNamespace(
+                live_audit_settings=settings, live_audit_runs=runs,
+            ))
+            raw = {"audits": {"audit-148": {"last_payload": payload()}}}
+            with patch("mt5_manager.manager.manager_http.node_request", return_value=(200, raw)), patch(
+                "mt5_manager.live_audit.live_audit_executions.archive_execution",
+            ), patch("mt5_manager.manager.manager_live_audit_reports.PortfolioSource") as source:
+                source.return_value.excluded_members.return_value = members
+                entry = dashboard_node_state(endpoint, "axi", node)["entries"][0]
+            month = stored(endpoint.server, "axi", "audit-148")
+        source.return_value.excluded_members.assert_called_once_with(105)
+        self.assertEqual(entry["excluded_strategies"], ["X:1"])
+        self.assertEqual([row["strategy"] for row in entry["degradation"]["crossing"]], ["X:2"])
+        self.assertEqual(entry["degradation"]["watching"], 2)
+        # El resumen del mes lee el mismo registro y no cambia.
+        self.assertEqual([row["strategy"] for row in month["crossing"]], ["X:1", "X:2"])
+
+    def test_an_unreadable_memory_falls_back_to_the_cut_of_the_run(self) -> None:
+        result = {"excluded_strategies": [{"strategy": "X:9", "excluded_since": "2026-12-15"}]}
+        node = {"id": "axi", "portfolio_project_dir": "/data/axi"}
+        with patch("mt5_manager.manager.manager_live_audit_reports.PortfolioSource", side_effect=OSError("ocupada")), \
+                patch("sys.stderr"):
+            self.assertEqual(excluded_strategies(node, {"portfolio_id": 105}, result), ["X:9"])
+        self.assertEqual(excluded_strategies({"id": "axi"}, {"portfolio_id": 105}, result), ["X:9"])
 
     def test_the_manager_analyses_the_payload_with_the_current_profile(self) -> None:
         node_state = {"audit": {"audit_id": "x", "last_payload": payload()}}

@@ -308,6 +308,14 @@ class ManualPortfolioRouteTests(unittest.TestCase):
                 )
                 conn.commit()
             detail = source.saved_portfolio_detail(portfolio, "full_history")["portfolio"]
+            # La portada lo pregunta cada minuto: sin abrir los históricos OHLC.
+            with patch(
+                "mt5_manager.portfolio.portfolio_source_saved.manual_history_summary",
+            ) as history:
+                excluded = source.excluded_members(portfolio)
+            self.assertEqual(source.excluded_members(portfolio + 1), [])
+        history.assert_not_called()
+        self.assertEqual([row["candidate_id"] for row in excluded], ["manual:2"])
         self.assertEqual([(row["set_id"], row["excluded_since"]) for row in detail["members"]], [
             ("a.set", ""), ("b.set", "2026-12-15"),
         ])

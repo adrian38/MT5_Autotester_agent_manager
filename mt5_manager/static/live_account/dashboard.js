@@ -77,6 +77,8 @@ async function loadNode(node) {
       // Lo midió el vigilante contra el histórico de la memoria del agente al
       // archivar la última auditoría; aquí sólo se pinta.
       degradation: entry.degradation || {},
+      // Las excluidas hoy en UBS, no las que lo estaban al auditar.
+      excluded: entry.excluded_strategies || [],
       analysisError: entry.audit?.analysis_error || '',
       connectionError: data.connection_error || '',
     }));
@@ -423,12 +425,12 @@ function cardMarkup(entry) {
   const overrides = LiveAuditReproduction.storedOverrides(entry.profile);
   const summary = result ? LiveDashboardMetrics.summarize(
     result, overrides, LiveAuditReproduction.storedReviews(entry.profile),
-    LiveAuditReproduction.storedUnpairedReviews(entry.profile),
+    LiveAuditReproduction.storedUnpairedReviews(entry.profile), entry.excluded,
   ) : {comparable: false, flagged: [], reviewed: 0};
   const history = result
     ? LiveDashboardMetrics.summarizeHistory(
       result, historyOf(entry), overrides,
-      LiveAuditReproduction.storedHistoryReviews(entry.profile),
+      LiveAuditReproduction.storedHistoryReviews(entry.profile), entry.excluded,
     )
     : {flagged: [], audits: 0, reviewed: 0};
   const mode = {aggressive: 'Agresivo', balanced: 'Moderado', conservative: 'Conservador'}[

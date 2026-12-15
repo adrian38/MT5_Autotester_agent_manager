@@ -8,10 +8,12 @@ queda lo que resuelve una petición HTTP.
 `analysed_live_audit` es el punto por el que el criterio del manager entra en
 la materia prima del nodo, así que lo usan tanto las rutas de esta área como
 el vigilante del cron (`manager_schedule_routes`). `manager_live_audit_routes`
-reexporta los cuatro nombres: quien los importaba de allí no cambia.
+reexporta esos nombres: quien los importaba de allí no cambia.
 """
 from __future__ import annotations
 
+import sqlite3
+import sys
 import urllib.parse
 from datetime import datetime, timedelta
 from typing import Any
@@ -21,9 +23,11 @@ from ..live_audit.live_audit_archive import composite
 from ..live_audit import live_audit_degradation
 from ..live_audit import live_audit_degradation_evidence
 from ..live_audit import live_audit_degradation_reviews
+from ..live_audit import live_audit_exclusions
 from ..live_audit import live_audit_executions
 from ..live_audit import live_audit_history, live_audit_lineage
 from ..live_audit.live_audit_valleys import portfolio_valleys, tester_valley
+from ..common import safe_int
 from . import manager_http
 from ..live_audit.live_audit_schedule import parse_timestamp
 from ..portfolio.portfolio_service import PortfolioSource
@@ -305,6 +309,29 @@ def _measured(
         rows, backtest_of, live_audit_degradation.DEGRADED_SIGMA, days if rate else 0.0,
     )
     return rows
+
+
+def excluded_strategies(
+    node: dict[str, Any], profile: dict[str, Any], result: dict[str, Any],
+) -> list[str]:
+    """Las estrategias que la portada ya no tiene que enseñar en este uso.
+
+    Se pregunta a la memoria y no a la última auditoría: excluir no relanza
+    nada, así que el resultado guardado sigue sin saberlo una semana entera.
+    Sin memoria a la vista queda el corte que registró la propia ejecución.
+    """
+    registered = sorted({str(row["strategy"]) for row in result.get("excluded_strategies") or []})
+    portfolio_id = safe_int(profile.get("portfolio_id"), 0)
+    if portfolio_id < 1 or not str(node.get("portfolio_project_dir") or "").strip():
+        return registered
+    try:
+        members = PortfolioSource(node).excluded_members(portfolio_id)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        sys.stderr.write(f"[live-dashboard] exclusiones de {node.get('id')}/#{portfolio_id}: {exc}\n")
+        return registered
+    return live_audit_exclusions.current_exclusions(
+        members, str(profile.get("portfolio_type") or ""),
+    )
 
 
 def analysed_live_audit(

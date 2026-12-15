@@ -21,7 +21,7 @@ from ..common import safe_int
 # éste pasó de 600 líneas. Se reexporta porque es API: `manager_schedule_routes`
 # y las pruebas lo importan de aquí.
 from .manager_live_audit_reports import (  # noqa: F401
-    analysed_live_audit, degradation_report, strategy_history,
+    analysed_live_audit, degradation_report, excluded_strategies, strategy_history,
 )
 
 
@@ -103,15 +103,17 @@ def dashboard_node_state(handler, node_id: str, node: dict[str, Any]) -> dict[st
             profiles.get(audit_id) or {}, refresh=True,
         )
         latest = analysed_audit.get("last_result") or {}
+        excluded = excluded_strategies(node, profiles.get(audit_id) or {}, latest)
         result["entries"].append({
             "audit_id": audit_id, "profile": profiles.get(audit_id) or {},
             "audit": analysed_audit,
+            "excluded_strategies": excluded,
             "history_revision": live_audit_executions.analysis_revision(latest),
             # Lo midió el vigilante al archivar la ejecución y vive en el
             # estado del cron: abrir la memoria UBS del agente en cada sondeo
             # de la portada sería abrirla sesenta veces por hora y por uso.
             "degradation": live_audit_degradation_alerts.stored(
-                handler.server, node_id, audit_id,
+                handler.server, node_id, audit_id, excluded,
             ),
         })
     return result

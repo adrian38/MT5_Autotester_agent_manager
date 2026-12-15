@@ -198,7 +198,7 @@ class LivePortfolioDashboardTests(unittest.TestCase):
         # «NO REPRODUCE» tres EURUSD del #173 que la tabla daba por buenos—,
         # así que aquí sólo queda la llamada.
         self.assertIn(
-            "function summarizeHistory(result, series, overrides = {}, reviews = {})",
+            "function summarizeHistory(result, series, overrides = {}, reviews = {}, excluded = [])",
             self.metrics,
         )
         self.assertIn("root.LiveAuditHistoryVerdicts.summary(executions, {", self.metrics)
@@ -221,10 +221,22 @@ class LivePortfolioDashboardTests(unittest.TestCase):
             self.script,
         )
         self.assertIn(
-            "LiveAuditReproduction.storedHistoryReviews(entry.profile),", self.script,
+            "LiveAuditReproduction.storedHistoryReviews(entry.profile), entry.excluded,", self.script,
         )
         # Y la tarjeta no puede decir «SIN AVISOS» con la lista debajo.
         self.assertIn("inSeries ? `${inSeries} EN LA SERIE` : ''", self.script)
+
+    def test_excluded_strategies_leave_every_list_of_the_card(self) -> None:
+        # Excluida en UBS ya no hay nada que decidir: sale de las dos listas
+        # de reproducción. La de degradación la filtra el servidor.
+        self.assertIn("excluded: entry.excluded_strategies || [],", self.script)
+        self.assertIn("storedUnpairedReviews(entry.profile), entry.excluded,", self.script)
+        self.assertIn("storedHistoryReviews(entry.profile), entry.excluded,", self.script)
+        self.assertIn("flaggedStrategies(withoutExcluded(groups, excluded), overrides)", self.metrics)
+        self.assertIn("withoutExcluded(resolved.ranked, excluded).filter(", self.metrics)
+        # Los importes no se tocan: ese dinero se movió.
+        self.assertIn("const demo = groups.flatMap(group => (", self.metrics)
+        self.assertIn("...resolved.metrics,", self.metrics)
 
     def test_few_operations_is_visible_on_the_card_in_both_periods(self) -> None:
         self.assertIn("few: reproduction.fewTrades(numbers)", self.metrics)
