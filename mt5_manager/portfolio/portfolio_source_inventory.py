@@ -26,6 +26,7 @@ from .portfolio_identity import (
 from .portfolio_schema import _has_column, _table_exists
 from .portfolio_scope import normalize_portfolio_scope
 from .portfolio_settings import ASSET_GROUPS
+from .portfolio_shared import with_origin_labels
 from .portfolio_transfer import _import_candidate_sql, _imported_candidate, _sql_when
 
 
@@ -387,7 +388,7 @@ class PortfolioSourceInventoryMixin:
             "available": sum(row["available"] for row in symbol_rows),
             "symbols": len(symbol_rows),
             "by_symbol": symbol_rows,
-            "quarantine": quarantine,
+            "quarantine": with_origin_labels(self, quarantine),
             "quarantine_excludes": True,
             "warnings": warnings,
         }

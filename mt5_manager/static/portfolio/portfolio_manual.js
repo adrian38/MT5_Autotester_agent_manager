@@ -120,6 +120,11 @@ function showCreated(data) {
   const section = document.querySelector('#manual-created');
   document.querySelector('#manual-created-title').textContent = `#${data.portfolio_id} · ${data.name}`;
   document.querySelector('#manual-created-count').textContent = `${data.strategies} estrategias`;
+  // Fijo en pantalla y no sólo en el aviso: se crea una cartera entera de golpe
+  // y la lista puede ser larga.
+  const excluded = document.querySelector('#manual-already-excluded');
+  excluded.textContent = alreadyExcludedNote(data.already_excluded).trim();
+  excluded.hidden = !excluded.textContent;
   document.querySelector('#manual-audit-link').href = `/live_audit.html?node=${encodeURIComponent(nodeId)}&portfolio=${encodeURIComponent(data.portfolio_id)}`;
   document.querySelector('#manual-detail-link').href = `/manual_portfolios.html?node=${encodeURIComponent(nodeId)}&portfolio=${encodeURIComponent(data.portfolio_id)}`;
   section.hidden = false;

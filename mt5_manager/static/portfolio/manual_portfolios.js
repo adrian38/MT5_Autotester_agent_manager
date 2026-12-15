@@ -49,8 +49,9 @@ function renderMembers(portfolio) {
     const report=reports.get(String(member.set_id))||{};
     const period=report.period_start?`${esc(report.period_start)} – ${esc(report.period_end)}`:'Histórico pendiente';
     const expert=member.market_expert?.replace(/\.ex5$/i, '') || ManualSetDrafts.defaultExpert;
-    const date = member.excluded_since?.split('-').reverse().join('/');
-    const badge = date ? `<small class="member-excluded-chip">Excluida desde el ${esc(date)}</small>` : '';
+    const date = exclusionDateText(member);
+    const badge = date ? `<small class="member-excluded-chip">Excluida ${esc(date)}</small>`
+      : member.excluded_elsewhere ? `<small class="member-excluded-chip">Ya excluida ${esc(exclusionDateText(member.excluded_elsewhere))}</small>` : '';
     return `<tr${date ? ' class="member-excluded"' : ''}><td><strong>${esc(member.set_name)}</strong>${badge}</td><td>${esc(expert)}</td><td>${esc(report.symbol||member.symbol)}</td><td>${esc(report.timeframe||member.timeframe)}</td><td>${number(member.lot)}</td><td>${period}</td><td>${report.trades??'—'}</td><td>${report.net_profit==null?'—':number(report.net_profit)}</td><td>${report.max_drawdown==null?'—':number(report.max_drawdown)}</td><td>${report.win_rate==null?'—':`${number(report.win_rate)}%`}</td><td>${report.profit_factor==null?'—':number(report.profit_factor)}</td><td>${esc(report.history_quality||'—')}</td><td>${memberActions(member, exclusions)}</td></tr>`;
   }).join('');
 }
@@ -193,6 +194,12 @@ async function prepareUpload(files) {
   }
 }
 
+async function postNode(action, payload) {
+  const response=await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/portfolio-manager/${action}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:'full_history',...payload})});
+  const data=await response.json(); if(!response.ok) throw new Error(data.error||response.statusText);
+  return data;
+}
+
 async function postMembers(payload) {
   const response=await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/portfolio-manager/manual-members`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:'full_history',...payload})});
   return {response,data:await response.json()};
@@ -228,7 +235,7 @@ async function uploadSets(event) {
     if(!data) return;
     if (pendingUpload === request) closeUpload();
     await loadInventory();
-    toast(`${data.added} set${data.added===1?'':'s'} añadido${data.added===1?'':'s'}. Genera el histórico OHLC antes de volver a marcar el portafolio como operando en real.`);
+    toast(`${data.added} set${data.added===1?'':'s'} añadido${data.added===1?'':'s'}.${alreadyExcludedNote(data.already_excluded)} Genera el histórico OHLC antes de volver a marcar el portafolio como operando en real.`);
   } catch(error) { toast(error.message,true); }
   finally { button.disabled=false; }
 }
@@ -254,13 +261,15 @@ async function changeAuditMembership(button) {
   const exclude = operation === 'exclude';
   button.disabled = true;
   try {
+    const strategies = await sharedStrategies(postNode, [setPath], portfolioId);
+    if (!(await confirmSharedStrategies(strategies, {exclude}))) return;
     const result = await changeMembers(
       {operation, portfolio_id: portfolioId, set_path: setPath},
       `¿${exclude ? 'Excluir' : 'Reintegrar'} ${setName} de todas formas?`,
     );
     if (!result) return;
     if (Number(portfolioId) === selectedId) await refreshPortfolioResults(portfolioId);
-    toast(`${setName}: ${exclude ? 'excluida de auditoría' : 'reintegrada a la auditoría'}.`);
+    toast(`${setName}: ${exclude ? 'excluida de auditoría' : 'reintegrada a la auditoría'}.` + sharedOutcomeNote([result], exclude));
   } catch (error) {
     toast(error.message, true);
   } finally {

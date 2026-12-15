@@ -32,6 +32,22 @@ class ManualPortfolioEditParityTests(NodeRuntimeForkParityBase):
 
         self._assert_on_every_fork(check, "edicion de sets en portafolios manuales")
 
+    def test_every_fork_stores_which_portfolio_decided_an_exclusion(self) -> None:
+        # La misma estrategia está en varias carteras y el manager la excluye en
+        # todas. Sin el origen, Análisis le atribuye la decisión a la que se mira.
+        def check(project: Path, source: str) -> None:
+            runtime = (project / "manager_node_runtime" / "manual_portfolio.py").read_text(
+                encoding="utf-8", errors="replace",
+            )
+            for name, text in (("manual_portfolio.py", runtime), ("portfolio_save.py", source)):
+                self.assertIn(
+                    'payload.get("source_portfolio_id")', text,
+                    f"{project}: {name} no lee el portafolio de origen de la exclusión",
+                )
+            self.assertIn("manual_audit_exclusion_sources", runtime, f"{project}: no lo guarda")
+
+        self._assert_on_every_fork(check, "portafolio de origen de una exclusión")
+
     def test_no_fork_changes_a_composition_while_its_terminals_are_busy(self) -> None:
         """La edicion se hace con el candado del auditor, en todos los forks.
 

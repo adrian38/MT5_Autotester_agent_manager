@@ -43,6 +43,7 @@ from .portfolio_saved import (
     _update_recalculated_row,
 )
 from .portfolio_schema import _table_exists
+from .portfolio_shared import annotate_exclusions
 from .portfolio_scope import normalize_portfolio_scope
 from .portfolio_settings import MONTHLY_DEFAULTS, normalize_settings
 
@@ -181,6 +182,7 @@ class PortfolioSourceSavedMixin:
         if selected.get("manual_portfolio"):
             mark_manual_audit_exclusions(selected["members"], metrics)
             selected["history"] = manual_history_summary(self.project, selected["members"], portfolio_id)
+        annotate_exclusions(self, selected)
         with self.connect() as conn:
             versions = [dict(item) for item in conn.execute(
                 "select id,version_no,created_at,reason from portfolio_versions where portfolio_id=? order by version_no desc",
@@ -250,6 +252,7 @@ class PortfolioSourceSavedMixin:
             row = quarantine.get(self._path_key(_resolve_source_path(path, self.project)))
             member["excluded"] = row is not None
             member["excluded_since"] = str((row or {}).get("quarantined_at") or "")[:10]
+            member["source_portfolio_id"] = safe_int((row or {}).get("source_portfolio_id"), 0)
             member["reason_code"] = str((row or {}).get("reason_code") or "")
             member["reason_label"] = str((row or {}).get("reason_label") or "")
             member["quarantine_key"] = str((row or {}).get("quarantine_key") or (row or {}).get("id") or "")

@@ -136,7 +136,7 @@ class ExclusionReasonScreenTests(unittest.TestCase):
         # excluidas: dos formas de reintegrar podrían divergir.
         self.assertIn("reason_code: 'pool'", shared)
         self.assertIn("quarantine_id: member.quarantine_key", shared)
-        self.assertIn(".member-excluded>td{background:", self.static("styles.css"))
+        self.assertIn(".member-excluded>:is(td,th){background:", self.static("styles.css"))
 
     def test_the_sibling_dialog_is_an_offer_and_never_blocks_the_exclusion(self) -> None:
         script = self.static("exclusion_reason.js")

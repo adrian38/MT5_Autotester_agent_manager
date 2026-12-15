@@ -95,7 +95,7 @@ function renderQuarantineTables(quarantine) {
       return `<tr><td title="${reasonEsc(row.set_path)}">${reasonEsc(shortSetName(row.set_name))}</td>`
         + `<td><strong>${reasonEsc(row.symbol || '')}</strong><small>${reasonEsc(row.source_account || '')}</small></td>`
         + `<td>${reasonEsc(row.timeframe || '')}</td>`
-        + `<td${hint}>${reasonEsc(row.quarantined_at || '')}${mark}</td>`
+        + `<td${hint}>${reasonEsc(row.quarantined_at || '')}${mark}${exclusionOriginNote(row)}</td>`
         + `<td><button type="button" class="secondary table-action" onclick="requalifyStrategy('${reasonEsc(row.quarantine_key || row.id)}','${code}')">Cambiar estado</button></td></tr>`;
     }).join('') : `<tr><td colspan="5">${reasonEsc(empty)}</td></tr>`;
   };
@@ -103,6 +103,20 @@ function renderQuarantineTables(quarantine) {
   fill('#quarantine-degradation-rows', groups.degradation, 'Ninguna estrategia rechazada por degradación.');
   fill('#quarantine-ohlc-rows', groups.ohlc_mismatch, 'Ninguna estrategia rechazada por parecido OHLC / every tick.');
   fill('#quarantine-live-rows', groups.live_mismatch, 'Ninguna estrategia rechazada por no funcionar en real con este bróker.');
+}
+
+/* Desde qué portafolio se excluyó, que no tiene por qué ser el que se mira: la
+ * misma estrategia vive en varios y excluirla en uno la excluye en todos. */
+function exclusionOriginNote(row) {
+  return row.source_portfolio ? `<small>desde ${reasonEsc(row.source_portfolio)}</small>` : '';
+}
+
+/* Cuándo y desde dónde, en una línea. Las exclusiones antiguas de un familiar
+ * no guardaron el portafolio, y entonces sólo se dice la fecha. */
+function exclusionDateText(row) {
+  const date = String(row.excluded_since || '').split('-').reverse().join('/');
+  if (!date) return '';
+  return row.source_portfolio ? `el ${date} desde ${row.source_portfolio}` : `desde el ${date}`;
 }
 
 /* Un diálogo para las dos preguntas: con qué motivo se excluye, y a qué estado
@@ -263,11 +277,11 @@ function openSiblingDialog(data, reasonCode, setName) {
 
 /* El motivo y, si los hay, los hermanos que corren la misma suerte.
  *
- * Devuelve `null` si se cancela en cualquiera de los dos pasos. Que no se
+ * Devuelve `null` si se cancela en cualquiera de los pasos. Que no se
  * puedan leer los hermanos NO cancela la exclusión: es una oferta, no un
  * requisito, así que un fallo ahí deja pasar la exclusión de siempre.
  */
-async function planExclusion({setPath, setName, title, detail} = {}) {
+async function planReasonAndSiblings({setPath, setName, title, detail} = {}) {
   const reasonCode = await askExclusionReason({title, detail});
   if (!reasonCode) return null;
   let data = null;
@@ -289,19 +303,120 @@ async function planExclusion({setPath, setName, title, detail} = {}) {
   return siblings === null ? null : {reasonCode, siblings};
 }
 
-/* Excluye la estrategia y detrás los hermanos marcados, con el mismo motivo. */
-async function runExclusion(plan, payload) {
-  await postManager('exclude', payload);
-  for (const path of plan.siblings) {
-    await postManager('exclude', {set_path: path, reason_code: plan.reasonCode});
+/* Sets recién guardados que el bróker ya tenía excluidos: entran, pero avisando. */
+function alreadyExcludedNote(rows) {
+  return rows?.length
+    ? ` Ojo, ya excluida${rows.length === 1 ? '' : 's'} en este bróker: ${rows.map(row => `${row.set_name} ${exclusionDateText(row)}`).join('; ')}.`
+    : '';
+}
+
+/* Los portafolios que comparten alguna de estas estrategias.
+ *
+ * `post` viene de fuera porque la pantalla de manuales no tiene `postManager`.
+ * Que no se pueda leer no bloquea nada: el servidor lo vuelve a mirar al
+ * excluir y deja el resultado en la campana.
+ */
+async function sharedStrategies(post, setPaths, portfolioId) {
+  try {
+    const data = await post('shared-strategies', {set_paths: setPaths, portfolio_id: portfolioId || null});
+    return data.strategies || [];
+  } catch (error) {
+    return [];
   }
+}
+
+function sharedStrategyMarkup(strategy, exclude) {
+  const market = [strategy.symbol, strategy.timeframe].filter(Boolean).join(' ');
+  const rows = strategy.portfolios.map(copy => {
+    const kind = copy.manual ? 'Manual' : copy.scope === 'monthly' ? 'UBS mensual' : 'UBS';
+    const done = exclude && copy.excluded_since ? ' · ya excluida' : '';
+    const live = copy.live ? ' <span class="symbol-set-state used">Operando en real</span>' : '';
+    return `<li><strong>${reasonEsc(copy.label)}</strong> <small>${kind}${done}</small>${live}</li>`;
+  }).join('');
+  return `<div class="shared-strategy"><strong title="${reasonEsc(strategy.set_path)}">${reasonEsc(shortSetName(strategy.set_name))}</strong>`
+    + `<small>${reasonEsc(market)}</small><ul>${rows}</ul></div>`;
+}
+
+/* Avisa de en qué otros portafolios va a caer y pide confirmación.
+ *
+ * No hay casillas: es la misma estrategia y el estado es uno por bróker. Lo que
+ * se decide aquí es si seguir. Con nadie más afectado no se pregunta nada.
+ */
+async function confirmSharedStrategies(strategies, {exclude = true} = {}) {
+  const pending = strategies.filter(item => item.portfolios.some(copy => Boolean(copy.excluded_since) !== exclude));
+  if (!pending.length) return true;
+  let dialog = document.querySelector('#exclusion-shared-dialog');
+  if (!dialog) {
+    dialog = document.createElement('dialog');
+    dialog.id = 'exclusion-shared-dialog';
+    dialog.className = 'log-dialog reason-dialog';
+    document.body.appendChild(dialog);
+  }
+  const action = exclude ? 'excluir' : 'reintegrar';
+  dialog.innerHTML = `
+    <div class="dialog-head">
+      <div><p class="eyebrow">ESTRATEGIA COMPARTIDA</p><h2>También se va a ${action} en otros portafolios</h2></div>
+      <button type="button" class="icon-button" data-shared-cancel>×</button>
+    </div>
+    <p class="subtitle">Es la misma estrategia en el mismo bróker, así que el cambio vale para todos. Quedará anotado en la campana.</p>
+    <div class="shared-strategies">${pending.map(item => sharedStrategyMarkup(item, exclude)).join('')}</div>
+    <div class="reason-actions">
+      <button type="button" class="secondary" data-shared-cancel>Cancelar</button>
+      <button type="button" class="${exclude ? 'danger' : ''}" data-shared-confirm>${exclude ? 'Excluir' : 'Reintegrar'} en todos</button>
+    </div>`;
+  return new Promise(resolve => {
+    let answer = false;
+    const finish = () => { dialog.removeEventListener('close', finish); resolve(answer); };
+    dialog.querySelectorAll('[data-shared-cancel]').forEach(button => { button.onclick = () => dialog.close(); });
+    dialog.querySelector('[data-shared-confirm]').onclick = () => { answer = true; dialog.close(); };
+    dialog.addEventListener('close', finish);
+    dialog.showModal();
+  });
+}
+
+/* El plan completo: motivo, familiares y los portafolios a los que llega. Los
+ * familiares entran en la misma consulta, porque también pueden estar en otro. */
+async function planExclusion(request = {}) {
+  const plan = await planReasonAndSiblings(request);
+  if (!plan) return null;
+  const strategies = await sharedStrategies(postManager, [request.setPath, ...plan.siblings], request.portfolioId);
+  return await confirmSharedStrategies(strategies) ? plan : null;
+}
+
+/* La exclusión múltiple trae su propio motivo y no ofrece familiares. */
+async function confirmSharedMembers(members, portfolioId) {
+  const paths = members.map(member => member.set_path || member.set_id);
+  return confirmSharedStrategies(await sharedStrategies(postManager, paths, portfolioId));
+}
+
+/* Excluye la estrategia y detrás los hermanos marcados, con el mismo motivo.
+ * Los hermanos llevan `source_portfolio_id`: no tienen por qué pertenecer al
+ * portafolio, pero fue desde ahí desde donde se excluyeron. */
+async function runExclusion(plan, payload) {
+  plan.shared = [await postManager('exclude', payload)];
+  for (const path of plan.siblings) {
+    plan.shared.push(await postManager('exclude', {
+      set_path: path, reason_code: plan.reasonCode, source_portfolio_id: payload.portfolio_id || null,
+    }));
+  }
+}
+
+/* Qué pasó en los demás portafolios, para el aviso final. */
+function sharedOutcomeNote(results, exclude = true) {
+  const outcomes = results.map(result => (result || {}).shared).filter(Boolean);
+  const unique = key => [...new Set(outcomes.flatMap(outcome => outcome[key] || []))];
+  const applied = unique('applied');
+  const failed = [...unique('failed'), ...new Set(outcomes.map(outcome => outcome.error).filter(Boolean))];
+  return (applied.length ? ` También ${exclude ? 'excluida' : 'reintegrada'} en ${applied.join(', ')}.` : '')
+    + (failed.length ? ` Pendiente: ${failed.join('; ')}.` : '');
 }
 
 /* Cuántas han caído, para el aviso final. */
 function exclusionCountNote(plan) {
-  return plan.siblings.length
+  const siblings = plan.siblings.length
     ? ` Con ${plan.siblings.length} hermana${plan.siblings.length === 1 ? '' : 's'}.`
     : '';
+  return siblings + sharedOutcomeNote(plan.shared || []);
 }
 
 /* Un miembro de un portafolio guardado que ya está excluido.
@@ -323,7 +438,8 @@ function excludedRowClass(member) {
 function excludedMemberChip(member) {
   if (!memberIsExcluded(member)) return '';
   const label = member.reason_label || exclusionReasonLabel(member.reason_code);
-  return `<small class="member-excluded-chip">Excluida · ${reasonEsc(label)}</small>`;
+  const when = exclusionDateText(member);
+  return `<small class="member-excluded-chip">Excluida · ${reasonEsc(label)}${when ? ` · ${reasonEsc(when)}` : ''}</small>`;
 }
 
 function memberExclusionButton(member, source, index) {
@@ -350,8 +466,8 @@ async function reinstateMember(member) {
   if (!confirm(`${name} volverá al pool y participará otra vez en futuras generaciones.${verdict} ¿Continuar?`)) {
     return false;
   }
-  await postManager('requalify', {quarantine_id: member.quarantine_key, reason_code: 'pool'});
-  toast(`${name} reintegrada al pool.`);
+  const result = await postManager('requalify', {quarantine_id: member.quarantine_key, reason_code: 'pool'});
+  toast(`${name} reintegrada al pool.` + sharedOutcomeNote([result], false));
   return true;
 }
 

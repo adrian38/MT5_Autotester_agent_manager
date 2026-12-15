@@ -250,7 +250,7 @@ cinco módulos.
 
 | Subpaquete | Módulos | Qué contiene |
 | --- | --- | --- |
-| `mt5_manager/portfolio/` | 51 | portafolios: generación, mejora, importación y persistencia |
+| `mt5_manager/portfolio/` | 53 | portafolios: generación, mejora, importación y persistencia |
 | `mt5_manager/live_audit/` | 42 | auditoría de cuentas reales: emparejado, degradación y lotes |
 | `mt5_manager/manager/` | 20 | proceso manager: configuración, rutas HTTP, servidor y arranque |
 | `mt5_manager/live_account/` | 17 | cuentas reales: ingesta, inventario, series, patrimonio y presentación |
@@ -379,11 +379,13 @@ como en `ubs_portfolio`, **el orden es el de dependencia**:
 `portfolio_persistence` → `portfolio_valley_floor` → `portfolio_antifiller` →
 `portfolio_generation_search` → `portfolio_generation` →
 `portfolio_completion` → `portfolio_proposals` → `portfolio_saved` →
+`portfolio_shared` →
 `portfolio_source_connection` → `portfolio_source_inventory` →
 `portfolio_source_quarantine` →
 `portfolio_source_saved` → `portfolio_source_reports` → `portfolio_source` →
 `portfolio_manual_check` → `portfolio_job_notices` →
 `portfolio_coordinator_core` → `portfolio_coordinator_saved` →
+`portfolio_coordinator_shared` →
 `portfolio_coordinator_manual_check` →
 `portfolio_import_match` → `portfolio_import_build` → `portfolio_service`
 

@@ -28,9 +28,11 @@ def mark_manual_audit_exclusions(members: list[dict[str, Any]], metrics: dict[st
     inputs = metrics.get("inputs")
     dates = inputs.get("manual_audit_exclusions") if isinstance(inputs, dict) else None
     if isinstance(dates, dict):
+        sources = inputs.get("manual_audit_exclusion_sources") or {}
         for member in members:
             if stamp := dates.get(member["set_path"]):
                 member["excluded_since"] = stamp
+                member["source_portfolio_id"] = sources.get(member["set_path"])
 
 
 def _maximum_drawdown(report: StrategyReport) -> float:

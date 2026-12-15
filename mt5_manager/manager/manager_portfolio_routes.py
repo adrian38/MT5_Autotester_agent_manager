@@ -32,6 +32,7 @@ from .manager_manual_portfolio import (  # noqa: F401
     live_trading_uses,
     manual_portfolio_action,
     parse_timeframe_document,
+    with_shared,
 )
 
 
@@ -116,14 +117,51 @@ def handle_get(handler, parsed: Any, parts: list[str]) -> bool:
     return False
 
 
+def shared_strategies(handler, node_id: str, scope: str, body: dict) -> None:
+    """A qué otros portafolios alcanzaría excluir esto. Sólo lee.
+
+    Marca los que están operando en real: es lo que hace que la exclusión de
+    una copia cambie la auditoría de una cuenta que el usuario no está mirando.
+    """
+    strategies = handler.server.portfolios.shared_strategies(node_id, scope, body)
+    live: dict[int, bool] = {}
+    for strategy in strategies:
+        for copy in strategy["portfolios"]:
+            number = copy["portfolio_id"]
+            if number not in live:
+                live[number] = bool(live_trading_uses(handler, node_id, number))
+            copy["live"] = live[number]
+    handler._send_json(200, {"strategies": strategies})
+
+
 def exclude(handler, node: dict, node_id: str, scope: str, body: dict) -> None:
-    """Excluye miembros o candidatos y deja la memoria coherente."""
+    """Excluye la estrategia y la arrastra a los demás portafolios que la tienen."""
     if scope == "grid":
         # El paquete Grid vive en la base del manager y la
         # cuarentena en la memoria del nodo: el coordinador
         # reparte cada escritura a su dueño.
         handler._send_json(201, handler.server.portfolios.exclude_grid(node_id, body))
-    elif body.get("set_paths") is not None:
+        return
+    plan = handler.server.portfolios.shared_plan(node_id, scope, body)
+    value = exclude_requested(handler, node, node_id, scope, body)
+    outcome = handler.server.portfolios.propagate_exclusion(node_id, plan, body.get("reason_code"))
+    handler._send_json(201, with_shared(value, outcome))
+
+
+def requalify(handler, node_id: str, scope: str, body: dict) -> dict:
+    """Cambia el estado de una excluida; volver al pool reintegra sus copias."""
+    quarantine_id = str(body.get("quarantine_id") or "")
+    target = str(body.get("reason_code") or "pool")
+    portfolios = handler.server.portfolios
+    plan = portfolios.quarantined_plan(node_id, scope, quarantine_id) if target == "pool" else None
+    applied = portfolios.requalify(node_id, scope, quarantine_id, target)
+    outcome = portfolios.propagate_reinstatement(node_id, plan) if plan else {}
+    return with_shared({"reason_code": applied}, outcome)
+
+
+def exclude_requested(handler, node: dict, node_id: str, scope: str, body: dict) -> dict:
+    """Excluye miembros o candidatos y deja la memoria coherente."""
+    if body.get("set_paths") is not None:
         status, value = manager_http.node_request(
             node,
             "POST",
@@ -148,10 +186,8 @@ def exclude(handler, node: dict, node_id: str, scope: str, body: dict) -> None:
         # Misma comprobación que en la exclusión individual: un nodo
         # sin portar acepta el motivo y no escribe el veredicto.
         PortfolioCoordinator._assert_node_applied_verdict(body, value)
-        handler._send_json(201, value)
-    else:
-        quarantine_result = handler.server.portfolios.exclude(node_id, scope, body)
-        handler._send_json(201, {"quarantine_id": quarantine_result})
+        return value
+    return {"quarantine_id": handler.server.portfolios.exclude(node_id, scope, body)}
 
 
 def save_grid(handler, node_id: str, scope: str, save_payload: dict) -> None:
@@ -291,6 +327,8 @@ def action_route(handler, action: str, node: dict, node_id: str, scope: str, bod
         # Sólo lectura: quiénes caerían con esta estrategia si se quiere. La
         # exclusión de cada elegido sigue siendo una llamada `exclude` normal.
         handler._send_json(200, handler.server.portfolios.siblings(node_id, scope, body))
+    elif action == "shared-strategies":
+        shared_strategies(handler, node_id, scope, body)
     elif action == "exclude":
         exclude(handler, node, node_id, scope, body)
     elif action == "release":
@@ -299,12 +337,7 @@ def action_route(handler, action: str, node: dict, node_id: str, scope: str, bod
     elif action == "requalify":
         # Mover una estrategia excluida entre los tres motivos y el
         # pool. Reintegrar es el caso `pool` de esta misma operación.
-        target = handler.server.portfolios.requalify(
-            node_id, scope,
-            str(body.get("quarantine_id") or ""),
-            str(body.get("reason_code") or "pool"),
-        )
-        handler._send_json(200, {"reason_code": target})
+        handler._send_json(200, requalify(handler, node_id, scope, body))
     elif action == "undo":
         version = handler.server.portfolios.undo(node_id, scope, safe_int(body.get("portfolio_id"), 0, minimum=1))
         handler._send_json(200, {"restored_version": version})

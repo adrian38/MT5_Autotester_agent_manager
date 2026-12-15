@@ -1,0 +1,296 @@
+"""La misma estrategia guardada en varios portafolios de un mismo bróker.
+
+Excluir decide sobre la estrategia, no sobre la cartera desde la que se pulsa.
+En UBS eso ya ocurría solo, porque la cuarentena va por ruta y todas las
+carteras comparten fichero. Una cartera manual, en cambio, guarda su propia
+copia del `.set`, así que ahí hace falta reconocer la estrategia por lo que
+dicen sus parámetros. Qué cuenta como «la misma» está en
+`ai_context/estrategias_compartidas_entre_portafolios.md`.
+
+Aquí sólo se lee. Quien escribe es `portfolio_coordinator_shared`.
+"""
+from __future__ import annotations
+
+import threading
+from dataclasses import asdict, dataclass
+from hashlib import sha256
+from pathlib import Path, PureWindowsPath
+from typing import TYPE_CHECKING, Any, Iterable
+
+from portfolio_manager.ubs_portfolio import portfolio_symbol_key
+
+from ..common import safe_int
+from ..guided_batches import normalized, set_text
+from .portfolio_identity import _resolve_source_path, normalize_portfolio_alias
+from .portfolio_manual_files import MANUAL_PORTFOLIOS_DIRNAME
+from .portfolio_manual_reports import market_fields_for_set
+from .portfolio_saved import _saved_member_rows, _stored_metrics
+from .portfolio_schema import _table_exists
+
+if TYPE_CHECKING:
+    from .portfolio_source import PortfolioSource
+
+
+# Lo que puede cambiar entre dos copias sin que dejen de ser la misma
+# estrategia. `EA_Comment` y `OnlyUp` los fijó el usuario el 2026-12-15; el
+# magic no decide nada nunca, el lote es de cada cartera y el símbolo se
+# compara aparte porque un set puede traerlo vacío.
+NOT_IDENTITY = frozenset({"ea_comment", "ea_magicnumber", "onlyup", "startlots", "forcesymbol"})
+TIMEFRAME_ALIASES = {"DAILY": "D1", "WEEKLY": "W1", "MONTHLY": "MN1", "MN": "MN1"}
+
+_digests: dict[str, tuple[int, int, str]] = {}
+_digests_lock = threading.Lock()
+
+
+@dataclass(frozen=True)
+class SavedCopy:
+    """Un miembro guardado, con lo justo para reconocerlo y para excluirlo."""
+
+    portfolio_id: int
+    label: str
+    scope: str
+    manual: bool
+    set_path: str
+    set_name: str
+    candidate_id: str
+    symbol: str
+    timeframe: str
+    excluded_since: str
+    source_portfolio_id: int
+    reason_code: str
+    quarantine_key: str
+    file_key: str
+    signature: str
+
+
+def member_file(source: "PortfolioSource", set_path: Any) -> str:
+    """Dónde está ese `.set` en este despliegue.
+
+    `_resolve_source_path` no vale para un set manual: corta en la última
+    carpeta `sets` y `runtime/…/<uuid>/sets/x.set` acaba en `<proyecto>/sets/x.set`.
+    Dos carteras con un fichero homónimo parecerían la misma estrategia.
+    """
+    parts = PureWindowsPath(str(set_path or "").strip()).parts
+    lowered = [part.casefold() for part in parts]
+    if MANUAL_PORTFOLIOS_DIRNAME in lowered and "runtime" in lowered:
+        return str(source.project.joinpath(*parts[lowered.index("runtime"):]))
+    return str(_resolve_source_path(set_path, source.project))
+
+
+def _parameters_digest(path: Path) -> str:
+    """Huella de los parámetros que deciden qué opera la estrategia."""
+    stat = path.stat()
+    with _digests_lock:
+        cached = _digests.get(str(path))
+    if cached and cached[:2] == (stat.st_mtime_ns, stat.st_size):
+        return cached[2]
+    values: dict[str, str] = {}
+    for line in set_text(path.read_bytes()).splitlines():
+        key, separator, raw = line.partition("=")
+        value = raw.split("||", 1)[0].strip()
+        # Los rótulos de sección («----- filters -----») cambian con la versión
+        # del bot y no configuran nada.
+        if not separator or line.lstrip().startswith(";") or value.startswith("---"):
+            continue
+        if key.strip().casefold() not in NOT_IDENTITY:
+            values[key.strip()] = normalized(value)
+    digest = sha256(repr(sorted(values.items())).encode()).hexdigest() if values else ""
+    with _digests_lock:
+        _digests[str(path)] = (stat.st_mtime_ns, stat.st_size, digest)
+    return digest
+
+
+def strategy_signature(path: str, symbol: Any, timeframe: Any, expert: str = "") -> str:
+    """Identidad de la estrategia, o vacío si su `.set` no se puede leer."""
+    try:
+        digest = _parameters_digest(Path(path))
+    except (OSError, ValueError):
+        return ""
+    if not digest:
+        return ""
+    period = str(timeframe or "").strip().upper()
+    return "|".join((
+        portfolio_symbol_key(str(symbol or "")), TIMEFRAME_ALIASES.get(period, period),
+        expert.casefold(), digest,
+    ))
+
+
+def _label(portfolio_id: int, name: Any, metrics: dict[str, Any]) -> str:
+    inputs = metrics.get("inputs") or {}
+    alias = normalize_portfolio_alias(inputs.get("portfolio_alias"))
+    # El nombre de una cartera UBS es una frase generada; el de una manual lo
+    # escribió el usuario.
+    text = alias or (str(name or "").strip() if inputs.get("manual_portfolio") else "")
+    return f"#{portfolio_id} · {text}" if text else f"#{portfolio_id}"
+
+
+def portfolio_labels(source: "PortfolioSource", portfolio_ids: Iterable[Any]) -> dict[int, str]:
+    """Cómo se nombra cada portafolio; el que ya no existe lo dice."""
+    ids = sorted({safe_int(value, 0) for value in portfolio_ids} - {0})
+    if not ids:
+        return {}
+    labels = {portfolio_id: f"#{portfolio_id} (borrado)" for portfolio_id in ids}
+    with source.connect() as conn:
+        if _table_exists(conn, "portfolios"):
+            for row in conn.execute(
+                f"select * from portfolios where id in ({','.join('?' * len(ids))})", ids,
+            ):
+                labels[int(row["id"])] = _label(
+                    int(row["id"]), source._row_value(row, "name"), _stored_metrics(row),
+                )
+    return labels
+
+
+def with_origin_labels(source: "PortfolioSource", rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Añade `source_portfolio` a lo que sabe desde qué portafolio se excluyó."""
+    labels = portfolio_labels(source, (row.get("source_portfolio_id") for row in rows))
+    for row in rows:
+        row["source_portfolio"] = labels.get(safe_int(row.get("source_portfolio_id"), 0), "")
+    return rows
+
+
+def _portfolio_copies(
+    source: "PortfolioSource", row: Any, members: list[dict[str, Any]], quarantine: dict[str, Any],
+) -> list[SavedCopy]:
+    metrics = _stored_metrics(row)
+    inputs = metrics.get("inputs") or {}
+    manual = bool(inputs.get("manual_portfolio"))
+    portfolio_id = int(row["id"])
+    dates = inputs.get("manual_audit_exclusions") or {}
+    origins = inputs.get("manual_audit_exclusion_sources") or {}
+    label = _label(portfolio_id, source._row_value(row, "name"), metrics)
+    copies: dict[str, SavedCopy] = {}
+    for member in members:
+        set_path = str(member.get("set_path") or member.get("set_id") or "")
+        path = member_file(source, set_path)
+        key = source._path_key(path)
+        if not set_path or key in copies:  # A/M/C repiten el mismo fichero
+            continue
+        excluded = {} if manual else quarantine.get(key) or {}
+        since = dates.get(set_path) if manual else excluded.get("quarantined_at")
+        origin = origins.get(set_path, portfolio_id) if manual else excluded.get("source_portfolio_id")
+        symbol, timeframe = str(member.get("symbol") or ""), str(member.get("timeframe") or "")
+        copies[key] = SavedCopy(
+            portfolio_id=portfolio_id, label=label, manual=manual,
+            scope=str(source._row_value(row, "portfolio_scope") or "full_history"),
+            set_path=set_path, set_name=PureWindowsPath(path).name,
+            candidate_id=str(member.get("candidate_id") or ""), symbol=symbol, timeframe=timeframe,
+            excluded_since=str(since or "")[:10],
+            source_portfolio_id=safe_int(origin, 0) if since else 0,
+            reason_code=str(excluded.get("reason_code") or ""),
+            quarantine_key=str(excluded.get("quarantine_key") or ""),
+            file_key=key,
+            signature=strategy_signature(
+                path, symbol, timeframe,
+                market_fields_for_set(metrics, set_path).get("market_expert", ""),
+            ),
+        )
+    return list(copies.values())
+
+
+def saved_copies(source: "PortfolioSource") -> list[SavedCopy]:
+    """Cada estrategia de cada portafolio guardado de ese bróker."""
+    quarantine = {source._path_key(row.get("set_path")): row for row in source.quarantine_rows()}
+    with source.connect() as conn:
+        if not _table_exists(conn, "portfolios"):
+            return []
+        rows = conn.execute("select * from portfolios order by id").fetchall()
+        members = {int(row["id"]): _saved_member_rows(conn, int(row["id"])) for row in rows}
+    return [
+        copy for row in rows
+        for copy in _portfolio_copies(source, row, members[int(row["id"])], quarantine)
+    ]
+
+
+def _pool_signature(source: "PortfolioSource", set_path: str) -> str:
+    """La identidad de un candidato que todavía no está en ninguna cartera."""
+    try:
+        row = source._candidate_to_exclude(set_path)
+    except ValueError:
+        return ""
+    return strategy_signature(
+        member_file(source, row.get("set_path")),
+        row.get("target_symbol") or row.get("symbol"), row.get("period"),
+    )
+
+
+def shared_copies(
+    source: "PortfolioSource", set_paths: Iterable[Any], origin_id: int = 0,
+) -> list[dict[str, Any]]:
+    """Por cada set pedido, los otros portafolios que tienen esa estrategia.
+
+    `same_file` distingue a quien ya cubre la cuarentena, que va por ruta, de
+    la copia a la que hay que escribirle su propia exclusión.
+    """
+    copies = saved_copies(source)
+    result: list[dict[str, Any]] = []
+    for set_path in dict.fromkeys(str(value or "").strip() for value in set_paths):
+        if not set_path:
+            continue
+        key = source._path_key(member_file(source, set_path))
+        own = next((copy for copy in copies if copy.file_key == key), None)
+        signature = own.signature if own else _pool_signature(source, set_path)
+        result.append({
+            "set_path": set_path, "set_name": PureWindowsPath(set_path).name,
+            "symbol": own.symbol if own else "", "timeframe": own.timeframe if own else "",
+            "portfolios": [
+                {**asdict(copy), "same_file": copy.file_key == key} for copy in copies
+                if copy.portfolio_id != origin_id
+                and (copy.file_key == key or (signature and copy.signature == signature))
+            ],
+        })
+    return result
+
+
+def _quarantined_signatures(source: "PortfolioSource") -> dict[str, dict[str, Any]]:
+    """Las excluidas de UBS por identidad, estén o no en un portafolio guardado."""
+    return {
+        signature: {
+            "excluded_since": str(row.get("quarantined_at") or "")[:10],
+            "source_portfolio_id": safe_int(row.get("source_portfolio_id"), 0),
+        }
+        for row in source.quarantine_rows()
+        if (signature := strategy_signature(
+            str(row.get("set_path") or ""), row.get("symbol"), row.get("timeframe"),
+        ))
+    }
+
+
+def excluded_elsewhere(source: "PortfolioSource", portfolio_id: int) -> dict[str, dict[str, Any]]:
+    """Los miembros vivos de una cartera que ya están excluidos en otro sitio.
+
+    Pasa al crear una cartera manual o subirle un set: la copia nueva nace sin
+    exclusión aunque la estrategia ya la tenga en el bróker.
+    """
+    copies = saved_copies(source)
+    excluded = _quarantined_signatures(source)
+    excluded.update({
+        copy.signature: {
+            "excluded_since": copy.excluded_since, "source_portfolio_id": copy.source_portfolio_id,
+        }
+        for copy in copies
+        if copy.portfolio_id != portfolio_id and copy.excluded_since and copy.signature
+    })
+    found = {
+        copy.set_path: {**excluded[copy.signature], "set_name": copy.set_name}
+        for copy in copies
+        if copy.portfolio_id == portfolio_id and not copy.excluded_since and copy.signature in excluded
+    }
+    with_origin_labels(source, list(found.values()))
+    return found
+
+
+def annotate_exclusions(source: "PortfolioSource", portfolio: dict[str, Any]) -> None:
+    """Pone en el detalle desde dónde se excluyó cada miembro."""
+    members = portfolio.get("members") or []
+    manual = bool(portfolio.get("manual_portfolio"))
+    for member in members:
+        if manual and member.get("excluded_since") and not member.get("source_portfolio_id"):
+            # Antes de guardarse el origen sólo se podía excluir desde la propia cartera.
+            member["source_portfolio_id"] = portfolio["id"]
+    with_origin_labels(source, members)
+    if manual:
+        elsewhere = excluded_elsewhere(source, int(portfolio["id"]))
+        for member in members:
+            if found := elsewhere.get(str(member.get("set_path") or "")):
+                member["excluded_elsewhere"] = found

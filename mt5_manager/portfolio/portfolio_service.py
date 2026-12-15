@@ -182,6 +182,7 @@ from .portfolio_coordinator_core import (
 )
 from .portfolio_coordinator_manual_check import PortfolioCoordinatorManualCheckMixin
 from .portfolio_coordinator_saved import PortfolioCoordinatorSavedMixin
+from .portfolio_coordinator_shared import PortfolioCoordinatorSharedMixin
 from .portfolio_source import PortfolioSource
 from .portfolio_source_inventory import PortfolioSourceInventoryMixin
 from .portfolio_source_quarantine import PortfolioSourceQuarantineMixin
@@ -301,6 +302,7 @@ def _reoptimize_locked_type(
 class PortfolioCoordinator(
     PortfolioCoordinatorCoreMixin,
     PortfolioCoordinatorSavedMixin,
+    PortfolioCoordinatorSharedMixin,
     PortfolioCoordinatorManualCheckMixin,
 ):
 

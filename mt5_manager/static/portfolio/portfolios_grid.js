@@ -407,6 +407,7 @@ async function excludeStrategy(source, index) {
     : `${name} dejará de participar en futuras generaciones Grid.`;
   const plan = await planExclusion({
     setPath: member.set_path || member.set_id, setName: name, title: `Excluir ${name}`, detail: message,
+    portfolioId: saved ? selectedId : null,
   });
   if (!plan) return;
   const verdict = plan.reasonCode === 'manual' ? '' : ` · ${exclusionReasonLabel(plan.reasonCode)}`;

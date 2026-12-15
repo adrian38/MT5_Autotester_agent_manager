@@ -488,8 +488,11 @@
     return excluded;
   }
 
+  // El portafolio sólo lo sabe el detalle: la ejecución archivada registra la
+  // fecha del corte y nada más.
   function exclusionLabel(row) {
-    return `Excluida desde el ${row.excluded_since.split('-').reverse().join('/')}`;
+    const date = row.excluded_since.split('-').reverse().join('/');
+    return row.source_portfolio ? `Excluida el ${date} desde el portafolio ${row.source_portfolio}` : `Excluida desde el ${date}`;
   }
 
   const api = {

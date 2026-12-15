@@ -139,6 +139,10 @@ presentándolos como ejecuciones nuevas.
 
 ## Últimos acuerdos
 
+- **2026-12-15, implementación.** Excluir un set desde la gestión por símbolo
+  de Experimenta Prop pregunta antes a qué portafolios guardados del bróker
+  alcanza, y la exclusión llega a todos ellos. Es el diálogo compartido con
+  UBS; los acuerdos del laboratorio se conservan.
 - **2026-12-14, usuario.** Diagnosticar las carteras de 130 y equilibrada
   en un motor V4, con foco en diciembre y los meses flojos. Contrastar M1
   disponible, mantener 15 aprobaciones por mes completo y seguir en fase 1.

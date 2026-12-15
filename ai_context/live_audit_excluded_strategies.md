@@ -39,6 +39,13 @@ La exclusión manual conserva los archivos, la composición guardada y el
 histórico OHLC. Los perfiles marcados como operando en real reutilizan la
 confirmación de cambios para avisar qué cobertura cambia en la auditoría.
 
+## El portafolio desde el que se excluyó
+
+La fecha va con su origen: «Excluida el 15/12/2026 desde el portafolio #105 ·
+Port_107_AXI». Excluir en una cartera alcanza a las demás del bróker que tienen
+la estrategia, así que el origen puede ser otra. El contrato completo está en
+`estrategias_compartidas_entre_portafolios.md`.
+
 ## Portafolios activos no las enseña
 
 Petición del usuario (2026-12-15): el rojo es de Auditoría y Análisis; en la

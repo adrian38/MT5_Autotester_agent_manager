@@ -34,7 +34,7 @@
     </section>
     <section id="manual-created" class="panel-card manual-created" hidden>
       <div class="panel-title"><div><p class="eyebrow">PORTAFOLIO CREADO</p><h2 id="manual-created-title"></h2></div><span id="manual-created-count"></span></div>
-      <div class="manual-created-body"><p>Los sets están guardados en el nodo seleccionado. Genera ahora el histórico OHLC para disponer de la referencia previa a futuras auditorías.</p>
+      <div class="manual-created-body"><p id="manual-already-excluded" class="portfolio-note" role="alert" hidden></p><p>Los sets están guardados en el nodo seleccionado. Genera ahora el histórico OHLC para disponer de la referencia previa a futuras auditorías.</p>
         <div class="portfolio-form-grid manual-history-fields"><label>Fecha inicial<input id="manual-from-date" placeholder="YYYY.MM.DD"></label><label>Fecha final<input id="manual-to-date" placeholder="YYYY.MM.DD"></label><label class="check"><input id="manual-use-multiterminal" type="checkbox" checked>Usar el multiterminal del nodo<small>Desmarcado ejecuta todos los sets, uno a uno, en la terminal principal.</small></label></div>
         <p id="manual-principal-only" class="portfolio-note" hidden>Los sets de Market se ejecutan en la terminal principal del nodo.</p>
         <div class="detail-actions"><button id="manual-history-button" type="button">Generar histórico OHLC</button><a id="manual-audit-link" class="button secondary" href="#">Auditorías</a><a id="manual-detail-link" class="button secondary" href="#">Ver portafolios manuales</a></div>
@@ -45,6 +45,7 @@
   <div id="save-overlay" class="save-overlay" hidden><div class="save-overlay-card"><span class="save-spinner"></span><div><strong>Guardando sets en el nodo</strong><p>Validando la carpeta y registrando el portafolio…</p></div></div></div>
   <div id="toast"></div>
   <script src="/manual_set_drafts.js"></script>
+  <script src="/exclusion_reason.js"></script>
   <script src="/portfolio_manual.js"></script>
 <script src="/manager_restart.js"></script><script src="/main_nav.js"></script><script src="/live_audit_schedule.js"></script></body>
 </html>

@@ -322,13 +322,7 @@ class ManualPortfolioRouteTests(unittest.TestCase):
         self.assertEqual(detail["history"]["expected"], 2)
 
     def test_manager_forwards_the_upload_to_the_node_owner(self) -> None:
-        class Handler:
-            sent = None
-
-            def _send_json(self, status, value):
-                self.sent = (status, value)
-
-        handler = Handler()
+        handler = self._member_handler({})
         with patch.object(
             manager_portfolio_routes.manager_http, "node_request",
             return_value=(201, {"portfolio_id": 7}),
@@ -372,6 +366,9 @@ class ManualPortfolioRouteTests(unittest.TestCase):
         handler.server = SimpleNamespace(
             portfolios=SimpleNamespace(
                 _invalidate_node_snapshots=handler.invalidated.append,
+                already_excluded=lambda node_id, portfolio_id: [],
+                shared_plan=lambda node_id, scope, body: {"strategies": []},
+                propagate_exclusion=lambda node_id, plan: {"applied": [], "failed": [], "error": ""},
             ),
             live_audit_settings=SimpleNamespace(
                 state=lambda node_id: {"profiles": profiles},

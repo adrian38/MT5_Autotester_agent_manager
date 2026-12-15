@@ -98,6 +98,9 @@ peor que ninguno: quien lo lea creerá que ya ha visto lo que hay.
 - `portfolio_execution_rounding_dd.md`: caso límite en el que convertir las
   unidades optimizadas a steps ejecutables reduce una cobertura y eleva el DD
   combinado por encima del límite.
+- `estrategias_compartidas_entre_portafolios.md`: qué cuenta como la misma
+  estrategia en dos carteras, por qué excluirla en una la excluye en todas las
+  del bróker y dónde se guarda el portafolio que lo decidió.
 - `exclusion_verdict.md`: excluir con veredicto —degradación— y por qué OHLC no
   es lo mismo que every tick.
 

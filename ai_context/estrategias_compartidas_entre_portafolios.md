@@ -1,0 +1,72 @@
+# La misma estrategia en varios portafolios
+
+Petición del usuario (2026-12-15): excluir una estrategia en un portafolio la
+excluye en todos los del mismo bróker que la tienen, incluidos los familiares
+que se marquen. Antes de hacerlo se avisa de a cuáles llega, después queda en
+la campana, y Análisis dice la fecha y el portafolio desde el que se decidió.
+
+## Qué es «la misma estrategia»
+
+Dos copias lo son si comparten fichero, o si coinciden en símbolo, timeframe,
+bot y parámetros del `.set`, sin contar estos:
+
+| Parámetro | Por qué no distingue |
+| --- | --- |
+| `EA_Comment`, `OnlyUp` | lo fijó el usuario el 2026-12-15 |
+| `EA_MagicNumber` | el magic no decide nada en este proyecto |
+| `StartLots` | el lote es de cada cartera |
+| `ForceSymbol` | el símbolo se compara aparte; un set puede traerlo vacío |
+
+Los rótulos de sección (`----- filters -----`) también quedan fuera: cambian
+con la versión del bot y no configuran nada. La lista vive en
+`portfolio_shared.NOT_IDENTITY`. Un `.set` ilegible no casa con nadie.
+
+Medido ese día en las memorias reales:
+
+- UBS comparte por ruta: AXI 12 estrategias, ICTrading 16, RoboForex 41 y
+  Vantage ninguna. A esas ya les llegaba la exclusión, porque la cuarentena va
+  por ruta; faltaba decirlo.
+- Entre carteras manuales, 15 estrategias de RoboForex (#173, #185, #186 y
+  #187) tenían una copia en otra y la exclusión **no** llegaba. Cada cartera
+  manual guarda su propio `.set` y su propia fecha.
+
+## Cómo se propaga
+
+1. La pantalla pregunta con `shared-strategies`, que sólo lee, y enseña los
+   portafolios afectados, marcando los que operan en real.
+2. La ruta lee el plan **antes** de excluir. Leído después, quien acaba de caer
+   no se distingue de quien ya estaba excluido.
+3. La exclusión pedida va por su camino de siempre.
+4. El manager escribe en las demás copias por los mismos endpoints del nodo: no
+   hay ninguno nuevo. Las que comparten fichero no se escriben.
+5. Un fallo al propagar no deshace lo pedido: sale en el aviso de la pantalla
+   y en la campana (`strategy_shared_exclusion`, en nivel `warning`).
+
+Reintegrar hace el camino inverso, con una salvedad: una copia UBS excluida con
+veredicto (degradación, OHLC, real) sigue excluida y se dice. Ese rechazo lo
+decidió otra pantalla y borró etapas del candidato.
+
+Grid queda fuera en los dos sentidos: su cuarentena es propia.
+
+## El portafolio de origen
+
+- UBS: `portfolio_quarantine.source_portfolio_id`, que ya existía. Un familiar
+  o una copia no pertenecen al portafolio pulsado, así que el manager manda
+  `source_portfolio_id` aparte de `portfolio_id`.
+- Manual: `inputs.manual_audit_exclusion_sources`, en paralelo a
+  `manual_audit_exclusions`. Lo escribe el agente en
+  `manager_node_runtime/manual_portfolio.py`; sin reiniciarlo la exclusión llega
+  igual, sin el origen, y la campana lo avisa.
+- Las exclusiones de familiares anteriores no guardaron el origen y no se puede
+  recuperar: enseñan sólo la fecha. Un portafolio borrado sale como
+  `#105 (borrado)`.
+
+## Trampas
+
+- `_resolve_source_path` aplana las rutas manuales a `<proyecto>/sets/x.set`.
+  Con ella, dos ficheros homónimos de carteras distintas parecen el mismo. Para
+  un miembro guardado se usa `portfolio_shared.member_file`.
+- `guided_batches.set_params` rechaza parámetros repetidos, y hay `.set` reales
+  que los traen. La huella tiene su propio lector.
+- Crear una cartera manual con una estrategia ya excluida no la bloquea ni le
+  pone fecha: se avisa al crearla y en su detalle («Ya excluida el…»).

@@ -423,6 +423,7 @@ async function excludeStrategy(source, index) {
     : `${setName} dejará de participar en futuras generaciones mensuales.`;
   const plan = await planExclusion({
     setPath: member.set_path || member.set_id, setName, title: `Excluir ${setName}`, detail: message,
+    portfolioId: saved ? selectedId : null,
   });
   if (!plan) return;
   const verdict = plan.reasonCode === 'manual' ? '' : ` · ${exclusionReasonLabel(plan.reasonCode)}`;
@@ -464,8 +465,8 @@ async function requalifyStrategy(quarantineId, currentCode) {
     return;
   }
   try {
-    await postManager('requalify', {scope, quarantine_id: quarantineId, reason_code: target});
-    toast(target === 'pool' ? 'Estrategia reintegrada al pool.' : `Estrategia movida a «${exclusionReasonLabel(target)}».`);
+    const result = await postManager('requalify', {scope, quarantine_id: quarantineId, reason_code: target});
+    toast((target === 'pool' ? 'Estrategia reintegrada al pool.' : `Estrategia movida a «${exclusionReasonLabel(target)}».`) + sharedOutcomeNote([result], false));
     await loadManagerState();
   } catch (error) { toast(error.message, true); }
 }
@@ -494,20 +495,21 @@ async function excludeSelectedStrategies() {
     title: `Excluir ${count} estrategia${count === 1 ? '' : 's'}`,
     detail: `Se pondrán ${count} estrategia${count === 1 ? '' : 's'} en cuarentena. El Portafolio UBS mensual #${selectedId} no se modifica: sigue guardado con ellas.`,
   });
-  if (!reasonCode) return;
+  if (!reasonCode || !(await confirmSharedMembers(members, selectedId))) return;
+  let shared = null;
   try {
     const affectedPortfolioId = selectedId;
     await withSaveOverlay(
       'Excluyendo estrategias',
       `Poniendo ${count} estrategia${count === 1 ? '' : 's'} en cuarentena…`,
       async () => {
-        await postManager('exclude', {scope, portfolio_id: affectedPortfolioId, set_paths: members.map(member => member.set_path || member.set_id), reason_code: reasonCode});
+        shared = await postManager('exclude', {scope, portfolio_id: affectedPortfolioId, set_paths: members.map(member => member.set_path || member.set_id), reason_code: reasonCode});
         selectedProposal = null;
         selectedDetailMembers.clear();
         await Promise.all([loadManagerState(), loadPortfolios(affectedPortfolioId)]);
       },
     );
-    toast(`${count} estrategia${count === 1 ? '' : 's'} puesta${count === 1 ? '' : 's'} en cuarentena.`);
+    toast(`${count} estrategia${count === 1 ? '' : 's'} puesta${count === 1 ? '' : 's'} en cuarentena.` + sharedOutcomeNote([shared]));
   } catch (error) { toast(error.message, true); }
 }
 

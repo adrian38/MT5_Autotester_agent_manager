@@ -106,7 +106,23 @@ def create_manual_portfolio(handler, node: dict, body: dict[str, Any]) -> None:
         raise ValueError(
             "El nodo todavia no admite portafolios manuales; actualiza AXI y reinicia su app."
         )
+    if status < 300 and isinstance(value, dict):
+        node_id = str(node.get("id") or "")
+        handler.server.portfolios._invalidate_node_snapshots(node_id)
+        value = with_already_excluded(handler, node_id, value)
     handler._send_json(status, value)
+
+
+def with_already_excluded(handler, node_id: str, value: dict[str, Any]) -> dict[str, Any]:
+    """Avisa de los sets recién guardados que el bróker ya tenía excluidos.
+
+    Entran igual: subirlos es decisión del usuario. Pero la copia nueva nace
+    sin exclusión, y sin decirlo parecería que la de antes se perdió.
+    """
+    found = handler.server.portfolios.already_excluded(
+        node_id, safe_int(value.get("portfolio_id"), 0),
+    )
+    return {**value, "already_excluded": found} if found else value
 
 
 def live_trading_uses(handler, node_id: str, portfolio_id: int) -> list[str]:
@@ -208,6 +224,11 @@ def guard_manual_members(handler, node_id: str, body: dict[str, Any]) -> int:
     return portfolio_id
 
 
+def with_shared(value: dict, outcome: dict) -> dict:
+    """La respuesta de siempre, y qué pasó con los demás portafolios si los hubo."""
+    return {**value, "shared": outcome} if any(outcome.values()) else value
+
+
 def manual_portfolio_action(handler, node: dict, action: str, body: dict[str, Any]) -> None:
     endpoints = {
         "manual-defaults": "manual-defaults",
@@ -216,7 +237,8 @@ def manual_portfolio_action(handler, node: dict, action: str, body: dict[str, An
     }
     endpoint = endpoints[action]
     node_id = str(node.get("id") or "")
-    audit_change = action == "manual-members" and str(body.get("operation") or "").strip().lower() in AUDIT_MEMBER_OPERATIONS
+    operation = str(body.get("operation") or "").strip().lower() if action == "manual-members" else ""
+    audit_change = operation in AUDIT_MEMBER_OPERATIONS
     try:
         portfolio_id = (
             guard_manual_members(handler, node_id, body) if action == "manual-members" else 0
@@ -228,6 +250,10 @@ def manual_portfolio_action(handler, node: dict, action: str, body: dict[str, An
             "needs_live_trading_ack": True,
         })
         return
+    plan = (
+        handler.server.portfolios.shared_plan(node_id, "full_history", body)
+        if audit_change else None
+    )
     status, value = manager_http.node_request(
         node, "POST", f"/api/v1/portfolios/{endpoint}", body, timeout=120,
     )
@@ -236,7 +262,16 @@ def manual_portfolio_action(handler, node: dict, action: str, body: dict[str, An
     if audit_change and status == 400 and isinstance(value, dict) and value.get("error") == "La operacion debe ser add o remove":
         raise ValueError("Reinicia el agente actualizado para gestionar las exclusiones del portafolio manual.")
     if portfolio_id and 200 <= status < 300:
-        handler.server.portfolios._invalidate_node_snapshots(node_id)
+        portfolios = handler.server.portfolios
+        portfolios._invalidate_node_snapshots(node_id)
         if not audit_change:
             handler.server.live_accounts.discard_expectation(node_id, portfolio_id)
+        if plan is not None:
+            outcome = (
+                portfolios.propagate_exclusion(node_id, plan) if operation == "exclude"
+                else portfolios.propagate_reinstatement(node_id, plan)
+            )
+            value = with_shared(value, outcome)
+        elif operation == "add":
+            value = with_already_excluded(handler, node_id, value)
     handler._send_json(status, value)

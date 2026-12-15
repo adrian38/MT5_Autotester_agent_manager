@@ -262,7 +262,9 @@ class PortfolioSourceQuarantineMixin:
                     account_label, candidate_id, row.get("set_path"),
                     portfolio_display_symbol(str(row.get("target_symbol") or row.get("symbol") or "")), row.get("period"),
                     candidate_verdict.reason_text(reason_code, payload.get("reason")),
-                    safe_int(payload.get("portfolio_id"), 0) or None,
+                    # Un familiar o una copia no salen del portafolio pulsado, pero
+                    # fue desde ahí desde donde se decidió excluirlos.
+                    safe_int(payload.get("portfolio_id") or payload.get("source_portfolio_id"), 0) or None,
                     datetime.now().isoformat(timespec="seconds"),
                     reason_code, restore_json,
                 ),
