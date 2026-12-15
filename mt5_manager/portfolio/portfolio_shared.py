@@ -11,6 +11,7 @@ Aquí sólo se lee. Quien escribe es `portfolio_coordinator_shared`.
 """
 from __future__ import annotations
 
+import sqlite3
 import threading
 from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
@@ -21,11 +22,12 @@ from portfolio_manager.ubs_portfolio import portfolio_symbol_key
 
 from ..common import safe_int
 from ..guided_batches import normalized, set_text
+from .candidate_verdict import normalize_reason_code
 from .portfolio_identity import _resolve_source_path, normalize_portfolio_alias
 from .portfolio_manual_files import MANUAL_PORTFOLIOS_DIRNAME
 from .portfolio_manual_reports import market_fields_for_set
-from .portfolio_saved import _saved_member_rows, _stored_metrics
-from .portfolio_schema import _table_exists
+from .portfolio_saved import _stored_metrics
+from .portfolio_schema import packed_rows
 
 if TYPE_CHECKING:
     from .portfolio_source import PortfolioSource
@@ -133,13 +135,12 @@ def portfolio_labels(source: "PortfolioSource", portfolio_ids: Iterable[Any]) ->
         return {}
     labels = {portfolio_id: f"#{portfolio_id} (borrado)" for portfolio_id in ids}
     with source.connect() as conn:
-        if _table_exists(conn, "portfolios"):
-            for row in conn.execute(
-                f"select * from portfolios where id in ({','.join('?' * len(ids))})", ids,
-            ):
-                labels[int(row["id"])] = _label(
-                    int(row["id"]), source._row_value(row, "name"), _stored_metrics(row),
-                )
+        rows = packed_rows(
+            conn, "portfolios", ("id", "name", "metrics_json"),
+            f"where id in ({','.join('?' * len(ids))})", ids,
+        )
+    for row in rows:
+        labels[row["id"]] = _label(row["id"], row["name"], _stored_metrics(row))
     return labels
 
 
@@ -191,7 +192,7 @@ def _signed(copies: list[SavedCopy]) -> list[SavedCopy]:
     """Las mismas copias con su huella, leyendo cada `.set` una sola vez.
 
     Las carteras mensuales repiten los ficheros, y con el manager ocupado cada
-    lectura espera su turno del intérprete: 350 eran casi un minuto.
+    lectura espera su turno del intérprete.
     """
     signatures: dict[tuple[str, ...], str] = {}
     result = []
@@ -219,16 +220,54 @@ def saved_copies(source: "PortfolioSource") -> list[SavedCopy]:
 
 def _unsigned_copies(source: "PortfolioSource") -> list[SavedCopy]:
     """Lo que dice la memoria, sin abrir ningún `.set`."""
-    quarantine = {source._path_key(row.get("set_path")): row for row in source.quarantine_rows()}
+    quarantine = {source._path_key(row["set_path"]): row for row in _quarantine(source)}
     with source.connect() as conn:
-        if not _table_exists(conn, "portfolios"):
-            return []
-        rows = conn.execute("select * from portfolios order by id").fetchall()
-        members = {int(row["id"]): _saved_member_rows(conn, int(row["id"])) for row in rows}
+        rows = packed_rows(
+            conn, "portfolios", ("id", "name", "portfolio_scope", "metrics_json"), "order by id",
+        )
+        members = _members_by_portfolio(conn)
     return [
         copy for row in rows
-        for copy in _portfolio_copies(source, row, members[int(row["id"])], quarantine)
+        for copy in _portfolio_copies(source, row, members.get(row["id"], []), quarantine)
     ]
+
+
+def _members_by_portfolio(conn: sqlite3.Connection) -> dict[int, list[dict[str, Any]]]:
+    """Lo mismo que `_saved_member_rows`, de todas las carteras a la vez."""
+    members: dict[int, list[dict[str, Any]]] = {}
+    for row in packed_rows(
+        conn, "portfolio_allocations",
+        ("portfolio_id", "set_path", "set_id", "candidate_id", "symbol", "timeframe"),
+        "order by portfolio_id,variant_key,set_id,units desc",
+    ):
+        members.setdefault(row["portfolio_id"], []).append(row)
+    # Las carteras viejas sólo tienen la tabla de miembros.
+    legacy: dict[int, list[dict[str, Any]]] = {}
+    for row in packed_rows(
+        conn, "portfolio_members", ("portfolio_id", "set_path", "candidate_id", "symbol", "period"),
+        "order by portfolio_id,lot desc",
+    ):
+        legacy.setdefault(row["portfolio_id"], []).append({**row, "timeframe": row["period"]})
+    return {**legacy, **members}
+
+
+def _quarantine(source: "PortfolioSource") -> list[dict[str, Any]]:
+    """Lo que hace falta aquí de `quarantine_rows`, en el mismo orden."""
+    result: list[dict[str, Any]] = []
+    for account, memory in source.memory_sources:
+        with source.connect_memory(memory) as conn:
+            rows = packed_rows(conn, "portfolio_quarantine", (
+                "id", "set_path", "symbol", "timeframe", "quarantined_at", "reason_code",
+                "source_portfolio_id",
+            ))
+        for row in rows:
+            row["quarantine_key"] = f"{account}|{row['id']}"
+            row["set_path"] = _resolve_source_path(row["set_path"], source.project)
+            row["reason_code"] = normalize_reason_code(row["reason_code"])
+            result.append(row)
+    return sorted(
+        result, key=lambda row: (str(row["quarantined_at"] or ""), row["id"]), reverse=True,
+    )
 
 
 def _pool_signature(source: "PortfolioSource", set_path: str) -> str:
@@ -326,7 +365,7 @@ def _quarantined_signatures(source: "PortfolioSource") -> dict[str, dict[str, An
             "excluded_since": str(row.get("quarantined_at") or "")[:10],
             "source_portfolio_id": safe_int(row.get("source_portfolio_id"), 0),
         }
-        for row in source.quarantine_rows()
+        for row in _quarantine(source)
         if (signature := strategy_signature(
             str(row.get("set_path") or ""), row.get("symbol"), row.get("timeframe"),
         ))

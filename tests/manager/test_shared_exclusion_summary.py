@@ -1,12 +1,14 @@
 """El resumen de excluidas compartidas y su filtro de portafolios activos."""
 from __future__ import annotations
 
+import sqlite3
 import unittest
 from types import SimpleNamespace
 from unittest import mock
 from urllib.parse import urlparse
 
 from mt5_manager.manager import shared_exclusion_routes
+from mt5_manager.portfolio.portfolio_schema import packed_rows
 from mt5_manager.portfolio.portfolio_shared import shared_exclusions
 from tests.portfolio.exclusion_memory_fixture import broker_project
 from tests.portfolio.test_shared_exclusions import (
@@ -69,6 +71,19 @@ class SharedExclusionSummaryTests(unittest.TestCase):
                 [(copy["portfolio_id"], copy["excluded_since"]) for copy in row["portfolios"]],
                 [(first, "2026-12-15"), (second, "")],
             )
+
+
+class PackedRowsTests(unittest.TestCase):
+    def test_it_reads_the_whole_table_in_one_step(self) -> None:
+        conn = sqlite3.connect(":memory:")
+        conn.execute("create table cosas (id integer, name text)")
+        conn.executemany("insert into cosas values (?,?)", [(1, 'ñ "a"'), (2, None), (3, "c")])
+        self.assertEqual(
+            packed_rows(conn, "cosas", ("id", "name", "nueva"), "where id<? order by id desc", (3,)),
+            [{"id": 2, "name": None, "nueva": None}, {"id": 1, "name": 'ñ "a"', "nueva": None}],
+        )
+        self.assertEqual(packed_rows(conn, "no_existe", ("id",)), [])
+        conn.close()
 
 
 class SharedExclusionSummaryRouteTests(unittest.TestCase):

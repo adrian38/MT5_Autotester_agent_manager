@@ -1,16 +1,44 @@
 """El esquema sqlite del portafolio y los sondeos que lo mantienen.
 
 Esta abajo del todo en la pila de `portfolio_service`: no importa nada del
-paquete, solo sqlite3. Los llamantes lo siguen viendo reexportado desde
+paquete, solo la biblioteca estandar. Los llamantes lo siguen viendo reexportado desde
 `portfolio_service`.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
+from typing import Any, Sequence
 
 
 def _table_exists(conn: sqlite3.Connection, table: str) -> bool:
     return conn.execute("select 1 from sqlite_master where type='table' and name=?", (table,)).fetchone() is not None
+
+
+def packed_rows(
+    conn: sqlite3.Connection, table: str, columns: Sequence[str], tail: str = "", params: Sequence[Any] = (),
+) -> list[dict[str, Any]]:
+    """Esas columnas de la tabla, en **una sola** fila de SQLite.
+
+    `sqlite3` suelta el intérprete en cada fila, y con el manager ocupado
+    recuperarlo cuesta milisegundos: 195 filas tardaban 40 s y así, 0,3 s. Para
+    textos y enteros; un decimal perdería precisión al pasar por JSON. Una
+    columna que esa memoria aún no tiene llega como `None`.
+    """
+    if not _table_exists(conn, table):
+        return []
+    existing = set(json.loads(conn.execute(
+        "select json_group_array(name) from pragma_table_info(?)", (table,),
+    ).fetchone()[0]))
+    selected = ",".join(
+        f'"{name}"' if name in existing else f'null as "{name}"' for name in columns
+    )
+    names = ",".join(f'"{name}"' for name in columns)
+    packed = conn.execute(
+        f"select json_group_array(json_array({names})) from (select {selected} from {table} {tail})",
+        tuple(params),
+    ).fetchone()[0]
+    return [dict(zip(columns, values)) for values in json.loads(packed)]
 
 
 def _has_column(conn: sqlite3.Connection, table: str, column: str) -> bool:

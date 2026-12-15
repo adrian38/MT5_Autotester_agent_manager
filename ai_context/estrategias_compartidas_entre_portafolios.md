@@ -76,10 +76,13 @@ y excluirla la pone al día.
 
 Pide la lista de brókers y después cada uno por separado, con su círculo de
 carga. La primera versión los leía todos en una petición y tardó 53 s: con el
-manager recalculando paneles, cada lectura de fichero espera su turno del
-intérprete, así que lo que cuenta es **cuántos** ficheros se abren. Por eso
-sólo se abren los `.set` del mercado de alguna excluida, y una vez cada uno.
-Medir estas lecturas con hilos ocupados: aislada, aquélla tardaba 4 s.
+manager recalculando paneles, cada vez que se suelta el intérprete hay que
+esperar turno para recuperarlo, y `sqlite3` lo suelta **en cada fila**. Con
+tres hilos ocupados, las 195 filas de miembros de RoboForex tardaban 40 s y en
+una sola fila JSON, 0,3 s: eso hace `portfolio_schema.packed_rows`, para textos
+y enteros. Lo mismo vale para los ficheros, así que sólo se abren los `.set`
+del mercado de alguna excluida, y una vez cada uno. Medir estas lecturas con
+hilos ocupados: aislada, aquélla tardaba 4 s y no delataba nada.
 
 ## Trampas
 
