@@ -12,6 +12,14 @@ const isLive = strategy => strategy.portfolios.some(copy => copy.live);
 const isPending = strategy => strategy.portfolios.some(copy => !copy.excluded_since);
 const visibleStrategies = node => (node.strategies || []).filter(item => filter === 'all' || isLive(item));
 
+// El alias prestado dice de quién es: el portafolio no lo tiene puesto.
+function aliasMarkup(note) {
+  return note.family_alias
+    ? `<span class="family-alias">· ${reasonEsc(note.family_alias)} <small>(alias del #${note.family_alias_from})</small></span>` : '';
+}
+
+const detailMarkup = note => note.detail ? `<small class="copy-detail">${reasonEsc(note.detail)}</small>` : '';
+
 function copyMarkup(nodeId, copy) {
   const scope = SCOPE_PAGES[copy.scope] || SCOPE_PAGES.full_history;
   const node = encodeURIComponent(nodeId);
@@ -20,7 +28,7 @@ function copyMarkup(nodeId, copy) {
     : `${scope.page}?node=${node}`;
   const live = copy.live ? '<b class="copy-live">Activo</b>' : '';
   const pending = copy.excluded_since ? '' : '<b class="copy-pending">Sin excluir</b>';
-  return `<li><a href="${url}">${reasonEsc(copy.label)}</a><small>${copy.manual ? 'Manual' : scope.kind}</small>${live}${pending}</li>`;
+  return `<li><a href="${url}">${reasonEsc(copy.label)}</a>${aliasMarkup(copy)}<small>${copy.manual ? 'Manual' : scope.kind}</small>${live}${pending}${detailMarkup(copy)}</li>`;
 }
 
 function strategyMarkup(nodeId, strategy) {
@@ -32,7 +40,7 @@ function strategyMarkup(nodeId, strategy) {
   return `<tr>
     <td><strong title="${reasonEsc(strategy.set_name)}">${reasonEsc(shortSetName(strategy.set_name))}</strong><small>${reasonEsc(market)}</small></td>
     <td>${reasonEsc(date)}${reason}</td>
-    <td>${reasonEsc(strategy.source_portfolio) || '<span class="unknown-origin">No se guardó</span>'}</td>
+    <td>${reasonEsc(strategy.source_portfolio) || '<span class="unknown-origin">No se guardó</span>'} ${aliasMarkup(strategy.source_note)}${detailMarkup(strategy.source_note)}</td>
     <td><ul class="exclusion-copies">${copies.map(copy => copyMarkup(nodeId, copy)).join('')}</ul></td>
   </tr>`;
 }

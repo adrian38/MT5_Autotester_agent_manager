@@ -21,8 +21,11 @@
 .exclusion-table td>strong{overflow-wrap:anywhere}
 .exclusion-table td>small{display:block;margin-top:3px;color:var(--muted)}
 .unknown-origin{color:var(--muted)}
-.exclusion-copies{display:grid;gap:6px;margin:0;padding:0;list-style:none}
-.exclusion-copies li{display:flex;align-items:center;gap:8px}
+.exclusion-copies{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.exclusion-copies li{display:flex;align-items:center;gap:2px 8px;flex-wrap:wrap}
+.exclusion-copies .copy-detail{flex-basis:100%}
+.family-alias{color:var(--text)}
+.exclusion-table .family-alias small{display:inline;color:var(--muted)}
 .exclusion-copies a{color:var(--text)}
 .exclusion-copies small{color:var(--muted)}
 .exclusion-copies b{padding:2px 8px;border-radius:999px;font-size:10px}

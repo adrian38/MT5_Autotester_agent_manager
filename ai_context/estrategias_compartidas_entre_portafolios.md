@@ -70,6 +70,10 @@ origen y en cuáles está. «Portafolios activos» deja las que tiene alguno
 marcado operando en real, con el criterio de `live_trading_uses`, y sigue
 enseñando el resto de carteras de cada una.
 
+Cada portafolio lleva su alias y, debajo, si es mejora o arreglo y de cuál
+(`portfolio_notes`, de `improvement_label`). El que no tiene alias enseña el de
+su descendiente más cercano diciendo de quién es, y si no hay, su nombre guardado.
+
 «Sin excluir» señala la copia que sigue viva. Sale en lo excluido antes del
 2026-12-15, cuando una cartera manual no avisaba a las demás; abrir esa copia
 y excluirla la pone al día.

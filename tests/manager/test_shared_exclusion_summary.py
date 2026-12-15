@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from mt5_manager.manager import shared_exclusion_routes
 from mt5_manager.portfolio.portfolio_schema import packed_rows
-from mt5_manager.portfolio.portfolio_shared import shared_exclusions
+from mt5_manager.portfolio.portfolio_shared import portfolio_notes, shared_exclusions
 from tests.portfolio.exclusion_memory_fixture import broker_project
 from tests.portfolio.test_shared_exclusions import (
     SharedExclusionTests, add_manual, add_portfolio, manual_set, write_set,
@@ -37,6 +37,34 @@ class SharedExclusionSummaryTests(unittest.TestCase):
             self.assertEqual(row["reason_code"], "manual")
             self.assertEqual([copy["portfolio_id"] for copy in row["portfolios"]], [first, second])
             self.assertTrue(all(copy["excluded_since"] for copy in row["portfolios"]))
+
+    def test_each_portfolio_says_its_alias_and_whether_it_is_an_improvement(self) -> None:
+        with broker_project() as (source, _memory):
+            members = [("sets/a.set", "EURUSD")]
+            base = add_portfolio(source, {}, members)
+            better = add_portfolio(source, {
+                "improvement_source_portfolio_id": base,
+                "improvement_label": f"Mejora del portafolio #{base} | modo Agresivo",
+            }, members)
+            fixed = add_portfolio(source, {
+                "portfolio_alias": "Port_Prop", "improvement_source_portfolio_id": better,
+                "improvement_label": f"Arreglo del portafolio #{better} | modo Agresivo",
+            }, members)
+
+            notes = portfolio_notes(source)
+
+            self.assertEqual(notes[fixed], {"detail": f"Arreglo del portafolio #{better}"})
+            borrowed = {"family_alias": "Port_Prop", "family_alias_from": fixed}
+            self.assertEqual(
+                notes[better], {"detail": f"Mejora del portafolio #{base}", **borrowed},
+            )
+            self.assertEqual({**notes[base], "detail": ""}, {"detail": "", **borrowed})
+            source.exclude_strategy({
+                "set_path": "sets/a.set", "portfolio_id": better, "reason_code": "manual",
+            })
+            (row,) = shared_exclusions(source)
+            self.assertEqual(row["source_note"], notes[better])
+            self.assertEqual(row["portfolios"][2]["detail"], notes[fixed]["detail"])
 
     def test_it_only_opens_the_sets_of_an_excluded_market(self) -> None:
         with broker_project() as (source, _memory):

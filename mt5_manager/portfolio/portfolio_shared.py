@@ -144,6 +144,44 @@ def portfolio_labels(source: "PortfolioSource", portfolio_ids: Iterable[Any]) ->
     return labels
 
 
+def _family_alias(portfolio_id: int, inputs: dict[int, dict[str, Any]]) -> dict[str, Any]:
+    """El alias del descendiente más cercano de un portafolio que no tiene el suyo.
+
+    Al mejorar o arreglar, el alias suele ponerse en el último: el #53 se quedó
+    sin él y su arreglo, el #62, es «Port_Prop_ICT».
+    """
+    level, seen = {portfolio_id}, {portfolio_id}
+    while level:
+        level = {
+            child for child, values in inputs.items()
+            if safe_int(values.get("improvement_source_portfolio_id"), 0) in level
+        } - seen
+        seen |= level
+        for child in sorted(level, reverse=True):
+            if alias := normalize_portfolio_alias(inputs[child].get("portfolio_alias")):
+                return {"family_alias": alias, "family_alias_from": child}
+    return {}
+
+
+def portfolio_notes(source: "PortfolioSource") -> dict[int, dict[str, Any]]:
+    """De qué mejora o arreglo sale cada portafolio, y cómo se le conoce."""
+    with source.connect() as conn:
+        rows = packed_rows(conn, "portfolios", ("id", "name", "metrics_json"))
+    inputs = {row["id"]: _stored_metrics(row).get("inputs") or {} for row in rows}
+    notes: dict[int, dict[str, Any]] = {}
+    for row in rows:
+        own = inputs[row["id"]]
+        # «Mejora del portafolio #48 | modo Agresivo»: el modo aquí sobra.
+        # Manda esta etiqueta y no `repair_*`, que la hereda una mejora posterior.
+        detail = str(own.get("improvement_label") or "").split("|", 1)[0].strip()
+        named = normalize_portfolio_alias(own.get("portfolio_alias")) or own.get("manual_portfolio")
+        notes[row["id"]] = {
+            "detail": detail or ("" if named else str(row["name"] or "")),
+            **({} if named else _family_alias(row["id"], inputs)),
+        }
+    return notes
+
+
 def with_origin_labels(source: "PortfolioSource", rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Añade `source_portfolio` a lo que sabe desde qué portafolio se excluyó."""
     labels = portfolio_labels(source, (row.get("source_portfolio_id") for row in rows))
@@ -328,7 +366,7 @@ def shared_exclusions(source: "PortfolioSource") -> list[dict[str, Any]]:
     excluido antes de que la exclusión alcanzara a todas.
     """
     result: list[dict[str, Any]] = []
-    copies = _unsigned_copies(source)
+    copies, notes = _unsigned_copies(source), portfolio_notes(source)
     # Sólo se abren los `.set` del mercado de alguna excluida: los demás no
     # pueden ser copia suya.
     markets = {_market(copy) for copy in copies if copy.excluded_since}
@@ -342,6 +380,7 @@ def shared_exclusions(source: "PortfolioSource") -> list[dict[str, Any]]:
         # La manual no guarda motivo: si cayó también en UBS, el de allí.
         reason = next((copy.reason_code for copy in excluded if copy.reason_code), "")
         result.append({
+            "source_note": notes.get(first.source_portfolio_id, {}),
             "set_name": first.set_name, "symbol": first.symbol, "timeframe": first.timeframe,
             "excluded_since": first.excluded_since,
             "source_portfolio_id": first.source_portfolio_id, "reason_code": reason,
@@ -349,6 +388,7 @@ def shared_exclusions(source: "PortfolioSource") -> list[dict[str, Any]]:
                 {
                     "portfolio_id": copy.portfolio_id, "label": copy.label, "scope": copy.scope,
                     "manual": copy.manual, "excluded_since": copy.excluded_since,
+                    **notes.get(copy.portfolio_id, {}),
                 }
                 for copy in group
             ],
