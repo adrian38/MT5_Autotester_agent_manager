@@ -7,6 +7,7 @@ const reviewsUrl = `/api/nodes/${encodeURIComponent(nodeId)}/live-audits/${encod
 const unpairedReviewsUrl = `/api/nodes/${encodeURIComponent(nodeId)}/live-audits/${encodeURIComponent(auditId)}/reviewed-unpaired-tester`;
 const degradationReviewsUrl = `/api/nodes/${encodeURIComponent(nodeId)}/live-audits/${encodeURIComponent(auditId)}/reviewed-degradation-strategies`;
 let strategyRows = [];
+let reproductionRows = [];
 let excludedStrategies = new Map();
 let strategySummaries = {};
 let chartContext = {currency: 'EUR', window: []};
@@ -906,7 +907,7 @@ function scalingNote() {
 function renderReproduction() {
   const currency = chartContext.currency;
   renderPeriodNote();
-  const ranked = [...strategyRows].sort((a, b) => (
+  const ranked = [...reproductionRows].sort((a, b) => (
     LiveAuditReproduction.compare(reproductionShortfall(a), reproductionShortfall(b))
   ));
   const pending = ranked.filter(group => {
@@ -1363,6 +1364,9 @@ function render(result) {
   document.querySelector('#analysis-title').textContent = `Portafolio #${result.portfolio_id || '—'} · ${mode}`;
   document.querySelector('#analysis-subtitle').textContent = `${result.account?.login || 'Cuenta real'} · ${result.account?.server || 'servidor no informado'} · periodo ${auditedPeriod(result)}`;
   strategyRows = strategyGroups(result);
+  reproductionRows = LiveAuditReproduction.withSummaryGroups(
+    strategyRows, result.comparison_detail, result.strategy_artifacts,
+  );
   strategySummaries = Object.fromEntries(
     (result.comparison_detail?.strategy_summary || []).map(row => [String(row.strategy), row]),
   );
@@ -1704,13 +1708,11 @@ async function loadAnalysis() {
     throw new Error(`El manager no pudo analizar esta ejecución: ${state.analysis_error}`);
   }
   if (!result) throw new Error('Esta auditoría todavía no tiene un resultado que analizar.');
-  // Todo lo que dibuja esta pantalla sale de la comparación operación por
-  // operación. Sin ella saldrían curvas planas y un PnL de cero, que se leería
-  // como «la cuenta no ganó nada» en vez de «no hay con qué dibujarlo».
   const [storedLots, storedReviews, storedUnpaired, exclusions] = await Promise.all([
     readOverrides(), readReviews(), readUnpairedReviews(), LiveAuditReproduction.portfolioExclusions(nodeId, result),
   ]);
-  if (!comparisonRows(result).length && !exclusions.size) {
+  if (!comparisonRows(result).length && !result.comparison_detail?.strategy_summary?.length
+    && !exclusions.size) {
     throw new Error('Esta ejecución no guardó la comparación operación por operación, así que no hay con qué derivar las curvas. Vuelve a ejecutar la auditoría con el motor actual.');
   }
   excludedStrategies = exclusions;
@@ -2201,7 +2203,7 @@ document.querySelector('#analysis-main').addEventListener('change', event => {
     box.disabled = true;
     toggleDegradationReview(row, box.checked);
   } else {
-    const group = strategyRows.find(item => item.strategy === review);
+    const group = reproductionRows.find(item => item.strategy === review);
     if (!group) return;
     const numbers = reproductionShortfall(group);
     box.disabled = true;

@@ -47,7 +47,7 @@
   // comparación. El servidor ya recorta cada ejecución, así que esto es una
   // red: sin ella no se esconde nada.
   function retainedOf(detail) {
-    return new Set(groupsOf(detail).map(identity));
+    return new Set(reproduction.withSummaryGroups(groupsOf(detail), detail).map(identity));
   }
 
   // Los lotes realmente ejecutados en cada auditoría: **nunca** los números
@@ -237,13 +237,16 @@
   // `retained` es el conjunto de identidades que el portafolio conserva. La
   // pantalla lo tiene ya en sus filas; la tarjeta lo saca de la última
   // comparación con `retainedOf`.
-  function rankGroups(groups, overrides = {}) {
+  function rankGroups(groups, overrides = {}, currentResult = null) {
     const lots = executedLots(overrides);
-    return groups.map(group => {
+    const roster = currentResult ? reproduction.withSummaryGroups(
+      groups, currentResult.comparison_detail, currentResult.strategy_artifacts,
+    ) : groups;
+    return roster.map(group => {
       const numbers = reproduction.numbers(group, lots);
       const [verdict, tone, help] = reproduction.verdict(numbers);
       return {
-        ...group, numbers, verdict, tone, help,
+        audits: 0, portfolios: new Set(), ...group, numbers, verdict, tone, help,
         demo_profit: numbers.demo, real_profit: numbers.real,
         shortfall_pct: numbers.pct,
         few: reproduction.fewTrades(numbers),
@@ -251,8 +254,8 @@
     }).sort((left, right) => reproduction.compare(left.numbers, right.numbers));
   }
 
-  function ranked(executions, {retained, overrides = {}} = {}) {
-    return rankGroups(merge(executions, retained), overrides);
+  function ranked(executions, {retained, overrides = {}, currentResult} = {}) {
+    return rankGroups(merge(executions, retained), overrides, currentResult);
   }
 
   const FLAGGED = ['AVISO', 'NO REPRODUCE'];
@@ -292,7 +295,7 @@
     });
     const total = trades => trades.reduce((value, row) => value + Number(row.profit || 0), 0);
     return {
-      ranked: rankGroups(groups, options.overrides),
+      ranked: rankGroups(groups, options.overrides, options.currentResult),
       metrics: {
         comparable: true,
         demo_profit: total(demo), real_profit: total(real),

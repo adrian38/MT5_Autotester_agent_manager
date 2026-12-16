@@ -6,10 +6,12 @@ acumulación: esto no toca datos, sólo lee el HTML y los `.js`.
 """
 from __future__ import annotations
 
+import shutil
+import subprocess
 import sys
 import unittest
 from pathlib import Path
-from tools.package_layout import static_source
+from tools.package_layout import static_path, static_source
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -110,6 +112,52 @@ class HistoryScreenTests(unittest.TestCase):
         self.assertIn("function retained()", self.script)
         self.assertIn("if (retained?.size && !retained.has(identity(group))) return;", self.verdicts)
         self.assertNotIn("execution.own", self.script)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js es necesario para ejecutar las tablas")
+    def test_strategies_without_operations_are_visible_in_both_tables(self) -> None:
+        script = """
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const elements = new Map();
+const element = key => {
+  if (!elements.has(key)) elements.set(key, {dataset: {}, addEventListener() {}});
+  return elements.get(key);
+};
+const tesla = {strategy: 'manual:2', strategy_set: 'tesla.set'};
+const never = {strategy: 'manual:3', strategy_set: 'never-traded.set'};
+const result = {comparison_detail: {strategy_summary: [tesla, never]}};
+const trade = {symbol: 'Tesla+', close_time: '2026-12-01T10:00:00', volume: 0.01, profit: 1};
+const archive = {comparison_detail: {operation_comparisons: [{...tesla, tester: trade, real: trade}]}};
+const responses = url => url.endsWith('/history') ? {executions: [archive]}
+  : url.endsWith('/audit') ? {last_result: result} : {};
+const context = {URLSearchParams, location: {search: '?node=axi&audit=audit'},
+  document: {readyState: 'loading', addEventListener() {}, querySelector: element},
+  fetch: async url => ({ok: true, json: async () => responses(url),
+    text: async () => JSON.stringify(responses(url))})};
+context.window = context;
+vm.createContext(context);
+for (const path of process.argv.slice(1)) {
+  const source = fs.readFileSync(path, 'utf8').split('\\nloadAnalysis().catch')[0];
+  vm.runInContext(source, context);
+}
+const row = (table, name) => element(table).innerHTML.split('</tr>').find(row => row.includes(name)) || '';
+(async () => {
+  await vm.runInContext('renderCurves = renderReproduction; loadDegradation = async () => {}; loadAnalysis()', context);
+  await context.LiveAuditHistory.load();
+  assert.match(row('#reproduction-body', 'tesla.set'), /SIN DATOS/);
+  assert.match(row('#reproduction-body', 'never-traded.set'), /SIN DATOS/);
+  assert.match(row('#history-body', 'tesla.set'), /1 emparejadas/);
+  assert.match(row('#history-body', 'never-traded.set'), /SIN DATOS/);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+        scripts = ["live_audit_reproduction.js", "live_audit_history_verdicts.js",
+                   "live_audit_analysis.js", "live_audit_history.js"]
+        result = subprocess.run(
+            ["node", "-e", script, *(str(static_path(name)) for name in scripts)],
+            capture_output=True, text=True, encoding="utf-8", timeout=15,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_the_degradation_table_announces_that_it_accumulates(self) -> None:
         self.assertIn("renderAccumulatedNote", self.analysis)

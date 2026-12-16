@@ -166,3 +166,16 @@ La serie conserva ahora el detalle ya recortado en una clave interna durante
 esa petición y `accumulate` lo reutiliza. La respuesta sigue llevando todas las
 ejecuciones y la misma deduplicación entre periodos; sólo desaparece la segunda
 lectura y deserialización de cada fichero.
+
+## Una estrategia puede seguir en cartera sin haber operado
+
+En la auditoría #109 de AXI, `manual:2` (`9637015_bk_tsla_vol_m15.set`)
+figuraba en `strategy_summary` aunque no tenía operaciones comparables en el
+último periodo. La tabla del periodo la omitía y la acumulada usaba esas filas
+para filtrar la serie, con lo que también perdía sus operaciones anteriores.
+
+Las dos tablas completan sus filas con `strategy_summary` de la auditoría
+actual. Una estrategia sin operaciones comparables en la ventana de la tabla
+sale como «SIN DATOS». En la serie acumulada, las filas vacías se añaden después
+de sumar las operaciones archivadas, para conservar el recuento de auditorías
+que aportan datos a cada estrategia.

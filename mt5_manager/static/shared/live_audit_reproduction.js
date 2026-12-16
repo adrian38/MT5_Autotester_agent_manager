@@ -127,6 +127,21 @@
     return [...groups.values()];
   }
 
+  function withSummaryGroups(groups, detail, artifacts = []) {
+    const roster = new Map(groups.map(group => [group.strategy, group]));
+    const symbols = new Map(artifacts.map(row => [String(row.strategy), row.symbol]));
+    for (const row of detail?.strategy_summary || []) {
+      const strategy = String(row.strategy || '');
+      if (!strategy || roster.has(strategy)) continue;
+      roster.set(strategy, {
+        strategy, label: row.strategy_set || strategy, symbol: symbols.get(strategy) || '—',
+        demo: [], real: [], openReal: [], attributed: [],
+        quality: {pct: row.history_quality_pct, ok: row.quality_ok},
+      });
+    }
+    return [...roster.values()];
+  }
+
   function rowIdentity(row) {
     const strategy = String(row?.strategy || row?.tester?.strategy || '');
     const set = String(row?.strategy_set || '');
@@ -501,6 +516,7 @@
     attributedOwner, autolotMode, compare, comparisonRows, discardedRows,
     exclusionLabel, fewTrades, latestRealLot, numbers, overrideFor,
     pairedReal, portfolioExclusions, realLotTimeline, reviewDegradation, reviewed, strategyGroups,
+    withSummaryGroups,
     unaccountedRows, unmatchedRows,
     scaleTarget, scaledProfit, scaledSide, sideSeries, storedHistoryReviews,
     storedOverrides, storedReviews,

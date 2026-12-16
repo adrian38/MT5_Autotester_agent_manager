@@ -38,7 +38,7 @@
   // pantalla todavía no sabe cuáles son, no esconde nada.
   function retained() {
     return new Set(
-      (typeof strategyRows !== 'undefined' ? strategyRows : [])
+      (typeof reproductionRows !== 'undefined' ? reproductionRows : [])
         .map(LiveAuditHistoryVerdicts.identity),
     );
   }
@@ -49,6 +49,7 @@
     return {
       retained: retained(),
       overrides: typeof lotOverrides === 'object' ? lotOverrides : {},
+      currentResult,
     };
   }
 
