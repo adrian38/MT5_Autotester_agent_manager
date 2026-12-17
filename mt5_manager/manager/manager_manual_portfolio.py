@@ -229,6 +229,17 @@ def with_shared(value: dict, outcome: dict) -> dict:
     return {**value, "shared": outcome} if any(outcome.values()) else value
 
 
+def require_history_set_selection(node: dict) -> None:
+    status, defaults = manager_http.node_request(
+        node, "POST", "/api/v1/portfolios/manual-defaults", {}, timeout=120,
+    )
+    if not 200 <= status < 300 or not isinstance(defaults, dict):
+        error = defaults.get("error") if isinstance(defaults, dict) else None
+        raise ValueError(error or "No se pudo consultar la configuración OHLC del nodo.")
+    if defaults.get("supports_history_set_selection") is not True:
+        raise ValueError("Actualiza y reinicia el agente para generar el histórico de los sets seleccionados.")
+
+
 def manual_portfolio_action(handler, node: dict, action: str, body: dict[str, Any]) -> None:
     endpoints = {
         "manual-defaults": "manual-defaults",
@@ -254,6 +265,8 @@ def manual_portfolio_action(handler, node: dict, action: str, body: dict[str, An
         handler.server.portfolios.shared_plan(node_id, "full_history", body)
         if audit_change else None
     )
+    if action == "manual-history" and "set_paths" in body:
+        require_history_set_selection(node)
     status, value = manager_http.node_request(
         node, "POST", f"/api/v1/portfolios/{endpoint}", body, timeout=120,
     )

@@ -9,6 +9,14 @@
 .portfolio-history-page .better, .manual-portfolio-page .better { color: var(--accent2); font-weight: 700; }
 .portfolio-history-page .worse, .manual-portfolio-page .worse { color: #ff9d9d; font-weight: 700; }
 .portfolio-history-page .universe-table td { font-variant-numeric: tabular-nums; }
+.manual-portfolio-page .portfolio-members :is(th, td):first-child { width: 1%; }
+.manual-portfolio-page .portfolio-members input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  vertical-align: middle;
+}
 .portfolio-history-missing { display: block; color: var(--warn, #ffd166); font-size: 11px; }
 .portfolio-history-monthly { display: grid; gap: 10px; padding: 0 18px 18px; }
 .portfolio-history-monthly h4 { margin: 10px 0 0; font-size: 13px; }

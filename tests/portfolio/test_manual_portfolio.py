@@ -127,8 +127,9 @@ class ManualPortfolioScreenTests(unittest.TestCase):
         self.assertIn("manual-remove-set", script)
         self.assertIn("portfolio-manager/manual-members", script)
         self.assertIn("operation:'add'", script)
-        self.assertIn("operation:'remove'", script)
-        self.assertIn("set_path:path", script)
+        self.assertIn('id="manual-remove-selected"', page)
+        self.assertIn("button.dataset.auditOperation || 'remove'", script)
+        self.assertIn("set_path: setPath", script)
 
     def test_the_screen_warns_and_repeats_the_change_when_the_portfolio_is_live(self) -> None:
         # El 409 del manager trae los usos y el aviso ya redactado: la pantalla
@@ -138,7 +139,7 @@ class ManualPortfolioScreenTests(unittest.TestCase):
         self.assertIn("response.status===409&&data.needs_live_trading_ack", script)
         self.assertIn("live_trading_ack:true", script)
         self.assertIn("{operation, portfolio_id: portfolioId, set_path: setPath}", script)
-        self.assertEqual(3, script.count("await changeMembers("))
+        self.assertIn("for (const {set_path: setPath, set_name: setName} of members)", script)
 
     def test_a_set_without_history_leaves_the_regeneration_pending_on_screen(self) -> None:
         # El aviso sale de los datos del detalle —`expected` son los miembros y
@@ -355,6 +356,21 @@ class ManualPortfolioRouteTests(unittest.TestCase):
             {"portfolio_id": 7}, timeout=120,
         )
         self.assertEqual(handler.sent, (202, {"queued": False}))
+
+    def test_selected_manual_history_requires_a_node_that_honors_the_selection(self) -> None:
+        handler = SimpleNamespace(_send_json=lambda *_: None)
+        node = {"url": "http://axi"}
+        body = {"portfolio_id": 7, "set_paths": ["uno.set", "dos.set"]}
+        with patch.object(manager_portfolio_routes.manager_http, "node_request", return_value=(200, {})) as request:
+            with self.assertRaisesRegex(ValueError, "reinicia el agente"):
+                manager_portfolio_routes.manual_portfolio_action(handler, node, "manual-history", body)
+            self.assertEqual(request.call_count, 1)
+
+        with patch.object(manager_portfolio_routes.manager_http, "node_request", side_effect=[
+            (200, {"supports_history_set_selection": True}), (202, {"queued": True}),
+        ]) as request:
+            manager_portfolio_routes.manual_portfolio_action(handler, node, "manual-history", body)
+            request.assert_called_with(node, "POST", "/api/v1/portfolios/manual-history", body, timeout=120)
 
     @staticmethod
     def _member_handler(profiles: dict) -> SimpleNamespace:

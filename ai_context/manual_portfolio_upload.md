@@ -137,6 +137,21 @@ capital y límites DD de una construcción UBS, datos que deliberadamente no
 existen en una carpeta de sets. Aplicarla deja el panel vacío con «Capital y DD
 valle deben ser mayores que 0» aunque el histórico sea válido.
 
+## Acciones sobre los sets seleccionados
+
+Cada fila tiene una casilla y el encabezado permite marcar o desmarcar todas.
+La selección limita el histórico OHLC en el momento de iniciarlo. Si no hay
+casillas marcadas, la solicitud abarca el portafolio entero. Excluir,
+reintegrar y eliminar actúan sobre los seleccionados elegibles y reutilizan
+las confirmaciones existentes. Si una operación se detiene a mitad del lote,
+el aviso indica cuántos cambios se aplicaron.
+
+El manager comprueba que el agente admite `set_paths` antes de reenviar
+un histórico parcial. El agente valida las rutas contra la composición
+guardada, conserva la selección en la cola y sólo prepara los archivos del
+histórico cuando le toca arrancar. La cola agrupa por portafolio y selección.
+Los informes de los demás sets siguen disponibles en el detalle.
+
 ## Importar temporalidades desde Word (2026-10-15)
 
 La pantalla de creación admite un DOCX con una tabla que contenga las columnas

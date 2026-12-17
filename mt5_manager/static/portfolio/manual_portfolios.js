@@ -6,8 +6,13 @@ let historyTimer = null;
 let historyJobId = '';
 let historyQueueId = '';
 let historyRequestedAt = 0;
+let historyPortfolioId = 0;
+let historySupportsSelection = false;
+let submittedHistoryTarget = '';
 let detailView = 'strategy';
 let selectedPortfolio = null;
+const selectedSetPaths = new Set();
+let memberChangeRunning = false;
 let pendingUpload = null;
 const inventory = document.querySelector('#manual-inventory');
 const uploadForm = document.querySelector('#manual-upload-form');
@@ -33,10 +38,50 @@ function renderList() {
 
 const detailMetric=(value,label)=>`<div class="detail-metric"><strong>${value}</strong><span>${label}</span></div>`;
 
+function auditOperation(member, exclusions) {
+  return exclusions?.[member.set_path] ? 'reinstate' : member.excluded_since ? '' : 'exclude';
+}
+
+function selectableMembers() {
+  return (selectedPortfolio?.members || []).filter(member => member.set_path);
+}
+
+function selectedMembers(operation) {
+  const exclusions = selectedPortfolio?.metrics?.inputs?.manual_audit_exclusions;
+  return selectableMembers().filter(member => selectedSetPaths.has(member.set_path)
+    && (!operation || auditOperation(member, exclusions) === operation));
+}
+
+function historyTarget(count) {
+  return count ? `Histórico para ${count} ${count === 1 ? 'set seleccionado' : 'sets seleccionados'}.`
+    : 'Histórico para todos los sets del portafolio.';
+}
+
+function syncMemberSelection() {
+  const members = selectableMembers();
+  const chosen = selectedMembers();
+  const all = document.querySelector('#manual-select-all');
+  all.checked = members.length > 0 && chosen.length === members.length;
+  all.indeterminate = chosen.length > 0 && !all.checked;
+  all.disabled = memberChangeRunning || !members.length;
+  document.querySelectorAll('#manual-members input, #manual-members button').forEach(element => {
+    if (element.matches('input')) element.checked = selectedSetPaths.has(element.dataset.setPath);
+    element.disabled = memberChangeRunning;
+  });
+  document.querySelector('#manual-selection-count').textContent = `${chosen.length} de ${members.length} seleccionados`;
+  document.querySelector('#manual-remove-selected').disabled = memberChangeRunning || !chosen.length;
+  for (const operation of ['exclude', 'reinstate']) {
+    document.querySelector(`#manual-${operation}-selected`).disabled = memberChangeRunning || !selectedMembers(operation).length;
+  }
+  document.querySelector('#manual-history-target').textContent =
+    historyPortfolioId === selectedId && submittedHistoryTarget ? submittedHistoryTarget : historyTarget(chosen.length);
+  ManualSetDrafts.setHistoryMode((chosen.length ? chosen : members).some(member => member.market_expert));
+}
+
 function memberActions(member, exclusions) {
-  const attributes = `data-set-path="${esc(member.set_path)}" data-set-name="${esc(member.set_name)}"`;
+  const attributes = `data-set-path="${esc(member.set_path)}"`;
   const removal = `<button type="button" class="danger manual-remove-set" ${attributes}>Eliminar set</button>`;
-  const operation = exclusions?.[member.set_path] ? 'reinstate' : member.excluded_since ? '' : 'exclude';
+  const operation = auditOperation(member, exclusions);
   const audit = operation ? `<button type="button" class="secondary" data-audit-operation="${operation}" ${attributes}>${
     operation === 'exclude' ? 'Excluir de auditoría' : 'Reintegrar'}</button>` : '';
   return `<div class="table-actions">${audit}${removal}</div>`;
@@ -52,7 +97,8 @@ function renderMembers(portfolio) {
     const date = exclusionDateText(member);
     const badge = date ? `<small class="member-excluded-chip">Excluida ${esc(date)}</small>`
       : member.excluded_elsewhere ? `<small class="member-excluded-chip">Ya excluida ${esc(exclusionDateText(member.excluded_elsewhere))}</small>` : '';
-    return `<tr${date ? ' class="member-excluded"' : ''}><td><strong>${esc(member.set_name)}</strong>${badge}</td><td>${esc(expert)}</td><td>${esc(report.symbol||member.symbol)}</td><td>${esc(report.timeframe||member.timeframe)}</td><td>${number(member.lot)}</td><td>${period}</td><td>${report.trades??'—'}</td><td>${report.net_profit==null?'—':number(report.net_profit)}</td><td>${report.max_drawdown==null?'—':number(report.max_drawdown)}</td><td>${report.win_rate==null?'—':`${number(report.win_rate)}%`}</td><td>${report.profit_factor==null?'—':number(report.profit_factor)}</td><td>${esc(report.history_quality||'—')}</td><td>${memberActions(member, exclusions)}</td></tr>`;
+    const checkbox = member.set_path ? `<input type="checkbox" data-set-path="${esc(member.set_path)}" aria-label="Seleccionar ${esc(member.set_name)}">` : '';
+    return `<tr${date ? ' class="member-excluded"' : ''}><td>${checkbox}</td><td><strong>${esc(member.set_name)}</strong>${badge}</td><td>${esc(expert)}</td><td>${esc(report.symbol||member.symbol)}</td><td>${esc(report.timeframe||member.timeframe)}</td><td>${number(member.lot)}</td><td>${period}</td><td>${report.trades??'—'}</td><td>${report.net_profit==null?'—':number(report.net_profit)}</td><td>${report.max_drawdown==null?'—':number(report.max_drawdown)}</td><td>${report.win_rate==null?'—':`${number(report.win_rate)}%`}</td><td>${report.profit_factor==null?'—':number(report.profit_factor)}</td><td>${esc(report.history_quality||'—')}</td><td>${memberActions(member, exclusions)}</td></tr>`;
   }).join('');
 }
 
@@ -126,7 +172,10 @@ function historyNote(history) {
 
 function renderDetail(portfolio) {
   selectedPortfolio=portfolio;
-  ManualSetDrafts.setHistoryMode(Boolean(portfolio.members?.some(member => member.market_expert)));
+  const paths = new Set(selectableMembers().map(member => member.set_path));
+  for (const path of selectedSetPaths) {
+    if (!paths.has(path)) selectedSetPaths.delete(path);
+  }
   const history=portfolio.history||{};
   document.querySelector('#manual-empty').hidden=true; document.querySelector('#manual-detail').hidden=false;
   document.querySelector('#manual-detail-title').textContent=`#${portfolio.id} · ${portfolio.alias||portfolio.name}`;
@@ -135,18 +184,26 @@ function renderDetail(portfolio) {
   document.querySelector('#manual-audit-link').href=`/live_audit.html?node=${encodeURIComponent(nodeId)}&portfolio=${portfolio.id}`;
   document.querySelector('#manual-history-metrics').innerHTML=[detailMetric(number(history.net_profit),'Beneficio neto'),detailMetric(number(history.max_drawdown),'DD máximo combinado'),detailMetric(history.trades||0,'Operaciones'),detailMetric(`${history.available||0}/${history.expected||0}`,'Históricos disponibles')].join('');
   document.querySelector('#manual-history-note').textContent=historyNote(history);
-  renderMembers(portfolio); renderMonthly(history); renderPortfolioDetail(history); showDetailView(detailView);
+  renderMembers(portfolio); syncMemberSelection();
+  renderMonthly(history); renderPortfolioDetail(history); showDetailView(detailView);
 }
 
 async function selectPortfolio(id) {
-  if (Number(id) !== selectedId) closeUpload();
+  if (Number(id) !== selectedId) {
+    closeUpload();
+    selectedSetPaths.clear();
+    selectedPortfolio = null;
+    document.querySelector('#manual-history-controls').hidden = Number(id) !== historyPortfolioId;
+  }
   selectedId=Number(id); renderList();
+  const portfolioId = selectedId;
   showDetailStatus('Cargando detalle y tablas del portafolio…',true);
   try {
     const response=await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/portfolios/${selectedId}?scope=full_history`,{cache:'no-store'});
     const data=await response.json(); if(!response.ok) throw new Error(data.error||response.statusText);
-    renderDetail(data.portfolio);
+    if (portfolioId === selectedId) renderDetail(data.portfolio);
   } catch(error) {
+    if (portfolioId !== selectedId) return;
     showDetailStatus(`No se pudo cargar el portafolio: ${error.message}`);
     toast(error.message,true);
   }
@@ -209,10 +266,13 @@ async function postMembers(payload) {
 // rechazo, es la pregunta. Se enseña lo que queda descuadrado —el aviso ya
 // viene redactado y con los usos nombrados— y, si el usuario sigue, se repite
 // la misma petición confirmada. Devuelve null si dijo que no.
-async function changeMembers(request,question) {
+async function changeMembers(request,question,confirmedWarnings = new Set()) {
   let {response,data}=await postMembers(request);
   if(response.status===409&&data.needs_live_trading_ack) {
-    if(!confirm(`${data.error}\n\n${question}`)) return null;
+    if (!confirmedWarnings.has(data.error)) {
+      if(!confirm(`${data.error}\n\n${question}`)) return null;
+      confirmedWarnings.add(data.error);
+    }
     ({response,data}=await postMembers({...request,live_trading_ack:true}));
   }
   if(!response.ok) throw new Error(data.error||response.statusText);
@@ -240,41 +300,57 @@ async function uploadSets(event) {
   finally { button.disabled=false; }
 }
 
-async function removeSet(path,name) {
-  if(!selectedPortfolio||!confirm(`Se eliminará ${name} del portafolio y del disco del agente. ¿Continuar?`)) return;
-  try {
-    const data=await changeMembers(
-      {operation:'remove',portfolio_id:selectedId,set_path:path},
-      `¿Eliminar ${name} de todas formas?`,
-    );
-    if(!data) return;
-    await loadInventory();
-    toast(data.file_removed===false
-      ? `${name} se quitó del portafolio, pero el nodo no pudo retirar el fichero temporal.`
-      : `${name} eliminado del portafolio.`,data.file_removed===false);
-  } catch(error) { toast(error.message,true); }
-}
-
-async function changeAuditMembership(button) {
-  const {auditOperation: operation, setPath, setName} = button.dataset;
+async function applyMemberBatch(operation, members) {
+  if (!members.length || memberChangeRunning || !selectedPortfolio) return;
   const portfolioId = selectedPortfolio.id;
-  const exclude = operation === 'exclude';
-  button.disabled = true;
+  const remove = operation === 'remove';
+  const verb = {remove:'Eliminar', exclude:'Excluir', reinstate:'Reintegrar'}[operation];
+  const target = members.length === 1 ? members[0].set_name : `${members.length} sets`;
+  if (remove && members.length >= selectedPortfolio.members.length) {
+    toast('El portafolio debe conservar al menos un set. Para borrarlo entero, usa Borrar portafolio.', true);
+    return;
+  }
+  if (remove && !confirm(`Se eliminará del portafolio y del disco del agente: ${target}. ¿Continuar?`)) return;
+  memberChangeRunning = true;
+  syncMemberSelection();
   try {
-    const strategies = await sharedStrategies(postNode, [setPath], portfolioId);
-    if (!(await confirmSharedStrategies(strategies, {exclude}))) return;
-    const result = await changeMembers(
-      {operation, portfolio_id: portfolioId, set_path: setPath},
-      `¿${exclude ? 'Excluir' : 'Reintegrar'} ${setName} de todas formas?`,
-    );
-    if (!result) return;
-    if (Number(portfolioId) === selectedId) await refreshPortfolioResults(portfolioId);
-    toast(`${setName}: ${exclude ? 'excluida de auditoría' : 'reintegrada a la auditoría'}.` + sharedOutcomeNote([result], exclude));
+    if (!remove) {
+      const strategies = await sharedStrategies(postNode, members.map(member => member.set_path), portfolioId);
+      if (!(await confirmSharedStrategies(strategies, {exclude: operation === 'exclude'}))) return;
+    }
+    const {results, warnings} = await submitMemberBatch(operation, portfolioId, members, `¿${verb} ${target} de todas formas?`);
+    if (results.length) {
+      if (remove) await loadInventory();
+      else if (Number(portfolioId) === selectedId) await refreshPortfolioResults(portfolioId);
+    }
+    if (!results.length && !warnings.length) return;
+    const label = {remove:'Eliminados', exclude:'Excluidos de auditoría', reinstate:'Reintegrados'}[operation];
+    toast(`${label}: ${results.length}/${members.length}. ${warnings.join(' ')}` +
+      sharedOutcomeNote(results, operation === 'exclude'), warnings.length > 0);
   } catch (error) {
     toast(error.message, true);
   } finally {
-    button.disabled = false;
+    memberChangeRunning = false;
+    syncMemberSelection();
   }
+}
+
+async function submitMemberBatch(operation, portfolioId, members, question) {
+  const results = [];
+  const warnings = [];
+  const confirmedWarnings = new Set();
+  for (const {set_path: setPath, set_name: setName} of members) {
+    try {
+      const result = await changeMembers({operation, portfolio_id: portfolioId, set_path: setPath}, question, confirmedWarnings);
+      if (!result) break;
+      results.push(result);
+      if (result.file_removed === false) warnings.push(`${setName}: el agente no pudo retirar el fichero.`);
+    } catch (error) {
+      warnings.push(`${setName}: ${error.message}`);
+      break;
+    }
+  }
+  return {results, warnings};
 }
 
 async function loadInventory() {
@@ -284,20 +360,43 @@ async function loadInventory() {
     const data=await response.json(); if(!response.ok) throw new Error(data.error||response.statusText);
     portfolios=(data.portfolios||[]).filter(row=>row.manual_portfolio);
     document.querySelector('#manual-inventory-title').textContent=data.node?.name||nodeId;
-    if(!portfolios.some(row=>Number(row.id)===selectedId)) selectedId=Number(portfolios[0]?.id||0);
-    renderSummary(); renderList(); if(selectedId) await selectPortfolio(selectedId);
+    const portfolioId = portfolios.some(row => Number(row.id) === selectedId) ? selectedId : Number(portfolios[0]?.id || 0);
+    renderSummary();
+    if (portfolioId) await selectPortfolio(portfolioId);
+    else {
+      selectedId = 0;
+      selectedPortfolio = null;
+      selectedSetPaths.clear();
+      document.querySelector('#manual-history-controls').hidden = true;
+      renderList();
+      showDetailStatus('Selecciona un portafolio.');
+    }
   } catch(error) { inventory.textContent=error.message; toast(error.message,true); }
 }
 
 async function showHistoryControls() {
   const controls=document.querySelector('#manual-history-controls'); const button=document.querySelector('#manual-history-button');
+  if (historyPortfolioId && historyPortfolioId !== selectedId) {
+    toast(`El histórico del portafolio #${historyPortfolioId} sigue en curso.`);
+    return;
+  }
   controls.hidden=false; controls.scrollIntoView({behavior:'smooth',block:'nearest'});
+  if (historyPortfolioId) return;
+  const portfolioId = selectedId;
+  const start = document.querySelector('#manual-history-start');
+  start.disabled = true;
   button.disabled=true; button.textContent='Consultando el nodo…'; paintProgress('loading');
   try {
     const response=await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/portfolio-manager/manual-defaults`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:'full_history'})});
     const data=await response.json(); if(!response.ok) throw new Error(data.error||response.statusText);
+    if (portfolioId !== selectedId) return;
+    historySupportsSelection = data.supports_history_set_selection === true;
     document.querySelector('#manual-from-date').value=data.from_date||''; document.querySelector('#manual-to-date').value=data.to_date||'';
+    start.disabled = false;
     paintProgress('ready');
+  } catch (error) {
+    if (portfolioId === selectedId) paintProgress('failed', [error.message]);
+    throw error;
   } finally { button.disabled=false; button.textContent='Configurar histórico OHLC'; }
 }
 
@@ -322,43 +421,69 @@ function paintProgress(state,lines=[],progress={}) {
 }
 
 function isCurrentHistory(job) {
-  if(job.job_type!=='manual_history'||Number((job.request||{}).portfolio_id)!==selectedId) return false;
+  if(job.job_type!=='manual_history'||Number((job.request||{}).portfolio_id)!==historyPortfolioId) return false;
   if(historyJobId) return job.job_id===historyJobId;
+  if (historySupportsSelection && historyQueueId) {
+    return job.queue_item_id === historyQueueId || job.job_id === historyQueueId;
+  }
   const started=Date.parse(job.started_at||'');
   return Number.isFinite(started)&&started>=historyRequestedAt-60000;
 }
 
 function queuedHistoryDetail(node) {
   const queue=node.task_queue||{}; const items=queue.items||[];
-  const item=items.find(row=>row.id===historyQueueId)||items.find(row=>row.type==='manual_history');
+  const item=items.find(row=>row.id===historyQueueId);
   return item?`Posición ${item.position} de ${queue.count} en la cola del nodo.`:'Esperando que el nodo publique el trabajo nuevo…';
 }
 
 async function pollHistory() {
+  const requestedAt = historyRequestedAt;
   const [statusResponse,logResponse]=await Promise.all([fetch('/api/nodes',{cache:'no-store'}),fetch(`/api/nodes/${encodeURIComponent(nodeId)}/logs?lines=100`,{cache:'no-store'})]);
   const status=await statusResponse.json(); const logs=await logResponse.json(); const node=(status.nodes||[]).find(item=>(item.manager_node?.id||item.node?.id)===nodeId)||{}; const job=node.job||{};
+  if (!historyPortfolioId || historyRequestedAt !== requestedAt) return;
   if(!statusResponse.ok||!logResponse.ok) throw new Error('No se pudo consultar el avance del nodo.');
   const matches=!node.stale&&isCurrentHistory(job);
   if(!matches){paintProgress('queued',[queuedHistoryDetail(node)]);return;}
-  const state=job.status||'running'; paintProgress(state,logs.lines||[],node.live_progress||{});
+  const state=job.status||'running'; paintProgress(state,job.error ? [job.error] : logs.lines||[],node.live_progress||{});
   if(['completed','failed','interrupted'].includes(state)){
+    const portfolioId = historyPortfolioId;
+    historyPortfolioId = 0;
+    submittedHistoryTarget = '';
     clearInterval(historyTimer); historyTimer=null; document.querySelector('#manual-history-start').disabled=false;
-    refreshPortfolioResults().catch(error=>toast(error.message,true));
+    syncMemberSelection();
+    if (portfolioId === selectedId) refreshPortfolioResults().catch(error=>toast(error.message,true));
   }
 }
 
 async function startHistory() {
+  if (!selectedPortfolio || historyPortfolioId) return;
+  const paths = selectedMembers().map(member => member.set_path);
+  historyPortfolioId = selectedId;
+  submittedHistoryTarget = historyTarget(paths.length);
+  syncMemberSelection();
   const button=document.querySelector('#manual-history-start'); historyJobId=''; historyQueueId=''; historyRequestedAt=Date.now();
   button.disabled=true; paintProgress('starting');
   try {
-    const response=await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/portfolio-manager/manual-history`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:'full_history',portfolio_id:selectedId,from_date:document.querySelector('#manual-from-date').value.trim(),to_date:document.querySelector('#manual-to-date').value.trim(),use_multiterminal:ManualSetDrafts.useMultiterminal()})});
-    const data=await response.json(); if(!response.ok) throw new Error(data.error||response.statusText);
+    const data = await postNode('manual-history', {
+      portfolio_id: historyPortfolioId,
+      from_date: document.querySelector('#manual-from-date').value.trim(),
+      to_date: document.querySelector('#manual-to-date').value.trim(),
+      use_multiterminal:ManualSetDrafts.useMultiterminal(),
+      ...(paths.length ? {set_paths: paths} : {}),
+    });
     if(data.queued) historyQueueId=String((data.queue_item||{}).id||'');
     else historyJobId=String(data.job_id||'');
     paintProgress(data.queued?'queued':'running'); clearInterval(historyTimer);
     historyTimer=setInterval(()=>pollHistory().catch(error=>paintProgress('running',[error.message])),1500);
     pollHistory().catch(error=>paintProgress('running',[error.message]));
-  } catch(error) { historyJobId=''; historyQueueId=''; historyRequestedAt=0; button.disabled=false; paintProgress('failed',[error.message]); toast(error.message,true); }
+  } catch(error) {
+    historyPortfolioId = 0;
+    submittedHistoryTarget = '';
+    button.disabled=false;
+    syncMemberSelection();
+    paintProgress('failed',[error.message]);
+    toast(error.message,true);
+  }
 }
 
 async function readTask() {
@@ -391,7 +516,11 @@ async function deletePortfolio() {
     const data=await response.json(); if(!response.ok) throw new Error(data.error||response.statusText);
     showDetailStatus(`Borrado del portafolio #${portfolioId} añadido a tareas pendientes…`,true);
     await waitForDeletion(portfolioId,String((data.task||{}).id||''));
-    selectedId=0; clearInterval(historyTimer); historyTimer=null;
+    if (portfolioId === historyPortfolioId) {
+      historyPortfolioId = 0; submittedHistoryTarget = '';
+      clearInterval(historyTimer); historyTimer=null;
+      document.querySelector('#manual-history-start').disabled=false;
+    }
     await loadInventory();
     if(!selectedId) showDetailStatus('Selecciona un portafolio.');
     toast(`Portafolio #${portfolioId} borrado.`);
@@ -417,9 +546,28 @@ uploadList.addEventListener('input',event=>{
 document.querySelector('#manual-members').addEventListener('click', event => {
   const button = event.target.closest('button[data-set-path]');
   if (!button || button.disabled || !selectedPortfolio) return;
-  if (button.dataset.auditOperation) changeAuditMembership(button);
-  else removeSet(button.dataset.setPath, button.dataset.setName);
+  const member = selectableMembers().find(item => item.set_path === button.dataset.setPath);
+  if (member) applyMemberBatch(button.dataset.auditOperation || 'remove', [member]);
 });
+document.querySelector('#manual-members').addEventListener('change', event => {
+  const input = event.target.closest('input[data-set-path]');
+  if (!input) return;
+  if (input.checked) selectedSetPaths.add(input.dataset.setPath);
+  else selectedSetPaths.delete(input.dataset.setPath);
+  syncMemberSelection();
+});
+document.querySelector('#manual-select-all').addEventListener('change', event => {
+  selectedSetPaths.clear();
+  if (event.target.checked) {
+    for (const member of selectableMembers()) selectedSetPaths.add(member.set_path);
+  }
+  syncMemberSelection();
+});
+for (const operation of ['remove', 'exclude', 'reinstate']) {
+  document.querySelector(`#manual-${operation}-selected`).addEventListener('click', () => {
+    applyMemberBatch(operation, selectedMembers(operation === 'remove' ? undefined : operation));
+  });
+}
 document.querySelector('#manual-history-button').addEventListener('click',()=>showHistoryControls().catch(error=>toast(error.message,true)));
 document.querySelector('#manual-history-start').addEventListener('click',startHistory);
 document.querySelector('#manual-strategy-tab').addEventListener('click',()=>showDetailView('strategy'));
