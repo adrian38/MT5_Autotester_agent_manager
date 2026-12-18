@@ -9,6 +9,7 @@ const degradationReviewsUrl = `/api/nodes/${encodeURIComponent(nodeId)}/live-aud
 let strategyRows = [];
 let reproductionRows = [];
 let excludedStrategies = new Map();
+let portfolioAlias = '';
 let strategySummaries = {};
 let chartContext = {currency: 'EUR', window: []};
 let portfolioValleys = null;
@@ -1364,8 +1365,9 @@ function render(result) {
   const currency = result.account?.currency || 'EUR';
   chartContext = {currency, window: periodWindow(result)};
   const mode = modeLabels[result.portfolio_type] || result.portfolio_type || 'sin modo';
-  document.title = `Análisis auditoría #${result.portfolio_id || ''} · MT5 Manager`;
-  document.querySelector('#analysis-title').textContent = `Portafolio #${result.portfolio_id || '—'} · ${mode}`;
+  const alias = portfolioAlias ? ` · ${portfolioAlias}` : '';
+  document.title = `Análisis auditoría #${result.portfolio_id || ''}${alias} · MT5 Manager`;
+  document.querySelector('#analysis-title').textContent = `Portafolio #${result.portfolio_id || '—'}${alias} · ${mode}`;
   document.querySelector('#analysis-subtitle').textContent = `${result.account?.login || 'Cuenta real'} · ${result.account?.server || 'servidor no informado'} · periodo ${auditedPeriod(result)}`;
   strategyRows = strategyGroups(result);
   reproductionRows = LiveAuditReproduction.withSummaryGroups(
@@ -1712,14 +1714,15 @@ async function loadAnalysis() {
     throw new Error(`El manager no pudo analizar esta ejecución: ${state.analysis_error}`);
   }
   if (!result) throw new Error('Esta auditoría todavía no tiene un resultado que analizar.');
-  const [storedLots, storedReviews, storedUnpaired, exclusions] = await Promise.all([
-    readOverrides(), readReviews(), readUnpairedReviews(), LiveAuditReproduction.portfolioExclusions(nodeId, result),
+  const [storedLots, storedReviews, storedUnpaired, portfolio] = await Promise.all([
+    readOverrides(), readReviews(), readUnpairedReviews(), LiveAuditReproduction.portfolioAuditDetails(nodeId, result),
   ]);
   if (!comparisonRows(result).length && !result.comparison_detail?.strategy_summary?.length
-    && !exclusions.size) {
+    && !portfolio.excluded.size) {
     throw new Error('Esta ejecución no guardó la comparación operación por operación, así que no hay con qué derivar las curvas. Vuelve a ejecutar la auditoría con el motor actual.');
   }
-  excludedStrategies = exclusions;
+  excludedStrategies = portfolio.excluded;
+  portfolioAlias = portfolio.alias;
   lotOverrides = storedLots;
   reviews = storedReviews;
   unpairedReviews = storedUnpaired;

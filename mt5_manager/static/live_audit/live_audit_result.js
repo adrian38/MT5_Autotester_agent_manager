@@ -938,7 +938,8 @@ async function loadResult() {
     throw new Error(`El manager no pudo analizar esta ejecución: ${state.analysis_error}`);
   }
   if (!result) throw new Error('Esta configuración todavía no tiene una auditoría terminada.');
-  excludedStrategies = await LiveAuditReproduction.portfolioExclusions(nodeId, result);
+  const portfolio = await LiveAuditReproduction.portfolioAuditDetails(nodeId, result);
+  excludedStrategies = portfolio.excluded;
   renderResult(result, config, portfolios, state);
 }
 

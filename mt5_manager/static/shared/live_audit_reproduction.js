@@ -481,14 +481,16 @@
     });
   }
 
-  async function portfolioExclusions(nodeId, result) {
+  async function portfolioAuditDetails(nodeId, result) {
     const excluded = new Map((result.excluded_strategies || []).map(row => [String(row.strategy), row]));
-    if (!result.portfolio_id || !result.portfolio_type) return excluded;
+    const details = {excluded, alias: ''};
+    if (!result.portfolio_id || !result.portfolio_type) return details;
     try {
       const url = `/api/nodes/${encodeURIComponent(nodeId)}/portfolios/${encodeURIComponent(result.portfolio_id)}?scope=full_history`;
       const response = await fetch(url, {cache: 'no-store'});
-      if (!response.ok) return excluded;
+      if (!response.ok) return details;
       const detail = (await response.json()).portfolio || {};
+      details.alias = String(detail.alias || '').trim();
       const members = detail.members || [];
       const multipleVariants = members.some(member => member.variant_key);
       for (const member of members) {
@@ -500,7 +502,7 @@
     } catch {
       // Si la cartera ya no está disponible, queda el corte registrado por la ejecución.
     }
-    return excluded;
+    return details;
   }
 
   // El portafolio sólo lo sabe el detalle: la ejecución archivada registra la
@@ -515,7 +517,7 @@
     SAME_VERDICT_MARGIN_PCT,
     attributedOwner, autolotMode, compare, comparisonRows, discardedRows,
     exclusionLabel, fewTrades, latestRealLot, numbers, overrideFor,
-    pairedReal, portfolioExclusions, realLotTimeline, reviewDegradation, reviewed, strategyGroups,
+    pairedReal, portfolioAuditDetails, realLotTimeline, reviewDegradation, reviewed, strategyGroups,
     withSummaryGroups,
     unaccountedRows, unmatchedRows,
     scaleTarget, scaledProfit, scaledSide, sideSeries, storedHistoryReviews,

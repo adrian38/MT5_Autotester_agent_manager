@@ -27,3 +27,6 @@
 - La exportación escribe `Alias:` en el resumen y la importación lo reinserta en
   todas las propuestas reconstruidas, por lo que la etiqueta vuelve con el
   portafolio sin alterar su identidad técnica.
+- «Análisis de auditoría» toma el alias de la ficha que ya lee para resolver
+  las exclusiones. Lo muestra en el encabezado junto al número y el modo, y
+  en el título de la pestaña. Si la ficha no está disponible, usa el número.
