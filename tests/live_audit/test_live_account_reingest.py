@@ -20,15 +20,17 @@ import unittest
 from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from mt5_manager.live_account import live_account_report, live_account_watch
+from mt5_manager.manager import manager_account_routes
 
 from .live_account_fixtures import (
-    REPORT, FakeServer, node_state, parsed_account, snapshot_state,
+    REPORT, FakeServer, complete_snapshot_state, node_state, parsed_account, snapshot_state,
 )
 
 NOW = datetime(2026, 10, 21, 23, 30, tzinfo=timezone.utc)
@@ -42,21 +44,26 @@ class ReingestBase(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
         self.server = FakeServer(Path(self.folder.name), node_state())
         self.artifact_status = 200
+        self.state = snapshot_state("completed")
+        self.posts = []
 
-    def tick(self, version: str = "") -> None:
+    def tick(self, version: str = "", now: datetime = NOW) -> None:
         """Una vuelta del cron, opcionalmente con otro criterio por lote.
 
         Cambiar `SERIES_VERSION` es exactamente lo que hizo el despliegue de
         las 10:41: la tanda del agente es la misma y su `snapshot_id` no se
         mueve, pero la clave de ingesta sí, así que hay que releerla.
         """
-        state = snapshot_state("completed")
-
-        def node_request(_node, _method, path, _payload=None, timeout=10):
+        def node_request(_node, method, path, payload=None, timeout=10):
             if path == "/api/v1/status":
                 return 200, {"capabilities": {"live_account_snapshot": True}}
             if path == "/api/v1/live-accounts":
-                return 200, {"snapshot": state}
+                return 200, {"snapshot": self.state}
+            if path == "/api/v1/live-audits":
+                return 200, {"audits": {}}
+            if method == "POST" and path == "/api/v1/live-accounts/snapshot":
+                self.posts.append(payload)
+                return 202, {}
             raise AssertionError(f"ruta inesperada {path}")
 
         def artifact(_node, _path, timeout=180):
@@ -83,7 +90,7 @@ class ReingestBase(unittest.TestCase):
                 stack.enter_context(
                     mock.patch.object(live_account_report, "SERIES_VERSION", version),
                 )
-            live_account_watch.tick(self.server, NOW)
+            live_account_watch.tick(self.server, now)
 
     def cards(self) -> list[dict[str, Any]]:
         """Los avisos de tanda recogida, del más viejo al más nuevo.
@@ -123,6 +130,54 @@ class FirstCollectionTests(ReingestBase):
         self.tick()
         self.tick()
         self.assertEqual(len(self.cards()), 1)
+
+
+class DailyReCollectionTests(ReingestBase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.state = complete_snapshot_state()
+        for key, row in self.state["accounts"].items():
+            self.server.live_accounts.merge(
+                "axi", key, login=row["login"], server=row["server"], currency=row["currency"],
+                movements=[(datetime(2026, 10, 1, tzinfo=timezone.utc), 1.0)],
+                period_start="2026-10-01", period_end="2026-10-01",
+                normalization_version=live_account_report.SERIES_VERSION,
+            )
+        self.server.live_account_scheduler_enabled = True
+        self.tick()
+        self.runs = self.server.live_account_runs
+        self.daily_key = self.runs.key("axi", live_account_watch.DAILY_KEY)
+        self.updated_version = live_account_report.SERIES_VERSION + "-update"
+        self.after_restart = datetime(2026, 10, 22, 12, tzinfo=timezone.utc)
+
+    def test_a_format_change_waits_for_the_next_daily_appointment(self) -> None:
+        completed = self.runs.record(self.daily_key)["completed_at"]
+        self.assertEqual(self.runs.record(self.daily_key)["outcome"], "success")
+        self.tick(self.updated_version, self.after_restart)
+        self.assertEqual(self.posts, [])
+        self.assertEqual(self.outcome(), "stale")
+        self.assertEqual(self.runs.record(self.daily_key)["outcome"], "success")
+        self.assertEqual(self.runs.record(self.daily_key)["completed_at"], completed)
+        self.tick(self.updated_version, self.after_restart)
+        self.assertEqual(self.posts, [])
+
+        self.tick(self.updated_version, datetime(2026, 10, 22, 21, tzinfo=timezone.utc))
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual(self.posts[0]["period_start_date"], "")
+
+    def test_the_manual_button_can_request_the_full_history_before_the_next_appointment(self) -> None:
+        self.tick(self.updated_version, self.after_restart)
+        with mock.patch.object(
+            live_account_report, "SERIES_VERSION", self.updated_version,
+        ), mock.patch.object(
+            live_account_watch, "node_snapshot", return_value=(self.state, "", ""),
+        ), mock.patch.object(
+            live_account_watch, "_post", return_value=(202, {}),
+        ) as post:
+            result = manager_account_routes._snapshot_now(SimpleNamespace(server=self.server))
+        self.assertEqual(result["launched"], ["axi"])
+        post.assert_called_once()
+        self.assertEqual(post.call_args.args[2][0], "")
 
 
 class ReCollectionTests(ReingestBase):

@@ -65,6 +65,9 @@ captura llegó entera pero se presenta a otro lote que la serie guardada
 (`live_account_ingest.ScaleChanged`). Hace falta otra lectura, de toda la
 vida, así que la cita sigue pendiente; lo que no hace falta es gastar
 reintentos, y por eso `collect` pone los intentos a cero en ese caso.
+Si se vuelve a recoger la misma tanda de una cita ya cumplida, el `stale`
+queda en la tanda. La cita conserva su éxito y el próximo sondeo diario o
+manual pide el historial entero.
 """
 
 

@@ -102,3 +102,10 @@ función y no dos copias del mismo `row.get("status") != "completed"`.
 
 Lo prueba `tests/live_audit/test_live_account_reingest.py`, que recoge la
 misma tanda dos veces cambiando `SERIES_VERSION` entre una y otra.
+
+Desde el 2026-12-18, reprocesar la misma tanda conserva el éxito de la cita
+diaria si ya quedó cumplida. La actualización de Carteras cambió la versión
+de serie de v7 a v8 y la recogida de anoche sólo cubría los últimos días.
+Ese cambio de formato disparó otra lectura al arrancar. La incompatibilidad
+queda registrada en la tanda y el historial entero se pide en la siguiente
+cita diaria o al pulsar «Sondear ahora».

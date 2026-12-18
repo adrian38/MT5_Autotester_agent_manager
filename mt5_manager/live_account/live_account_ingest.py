@@ -356,7 +356,7 @@ def _settle_collection(
     state: dict[str, Any], status: str, period: tuple[str, str],
     result: tuple[int, list[str], list[str], int],
 ) -> dict[str, Any]:
-    """Cierra la tanda y la cita que la pidió con el mismo resultado."""
+    """Cierra la tanda y actualiza la cita que la pidió."""
     read, failed, stale, movements = result
     outcome = _outcome(read, failed, stale, status)
     settled = {
@@ -365,21 +365,38 @@ def _settle_collection(
         "outcome": outcome,
     }
     runs = server.live_account_runs
-    carried = _carried_failures(
-        runs.record(runs.key(node_id, SNAPSHOT_KEY)), state, failed,
-    )
+    snapshot_key = runs.key(node_id, SNAPSHOT_KEY)
+    appointment_key = runs.key(node_id, owner)
+    previous_run = runs.record(snapshot_key)
+    carried = _carried_failures(previous_run, state, failed)
+    appointment = runs.record(appointment_key)
+    if not appointment.get("ingested") and appointment.get("outcome") in {None, "success"}:
+        appointment = previous_run
     runs.update(
-        runs.key(node_id, SNAPSHOT_KEY), ingested=collected_key,
+        snapshot_key, ingested=collected_key,
         manager_status="done",
         manager_progress_text=(
             "Patrimonio actualizado" if owner == WEALTH_KEY else "Cuentas en real actualizadas"
         ),
         manager_visible_until=time.time() + 20, **settled,
     )
-    runs.update(
-        runs.key(node_id, owner), ingested=collected_key, **settled,
-        **({"attempts": 0} if outcome == "stale" else {}),
+    # La reingesta puede pedir un historial más largo. La cita diaria ya
+    # cumplida conserva su resultado hasta el próximo turno o sondeo manual.
+    completed_daily = (
+        owner == DAILY_KEY and appointment.get("outcome") == "success"
+        and str(appointment.get("ingested") or "").split(":", 1)[0] == str(state["snapshot_id"])
     )
+    if completed_daily:
+        runs.update(
+            appointment_key, ingested=collected_key, outcome="success",
+            completed_at=appointment.get("completed_at") or settled["completed_at"],
+            last_status=appointment.get("last_status") or status,
+        )
+    else:
+        runs.update(
+            appointment_key, ingested=collected_key, **settled,
+            **({"attempts": 0} if outcome == "stale" else {}),
+        )
     return {
         "snapshot_id": str(state.get("snapshot_id") or ""),
         "accounts": read, "movements": movements, "failed": failed, "stale": stale,
