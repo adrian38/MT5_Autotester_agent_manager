@@ -61,6 +61,33 @@ def payload(**overrides) -> dict:
 
 
 class LiveAuditAnalysisTests(unittest.TestCase):
+    def test_manual_set_start_uses_the_opening_day_and_is_optional_per_set(self) -> None:
+        base = payload()
+        trade = base["tester_trades"][0]
+        first = {
+            **trade, "strategy": "manual:1", "close_time": "2026-09-23T09:00:00+00:00",
+        }
+        inclusive = {**first, "open_time": "2026-09-23T00:00:00+00:00"}
+        undated = {**trade, "strategy": "manual:2", "symbol": "USDCHF"}
+        base.update(
+            tester_trades=[first, inclusive, undated],
+            real_trades=[{**first, "position_id": 55}],
+            selected_members=[
+                {"candidate_id": "manual:1", "set_path": "one.set", "audit_started_on": "2026-09-23",
+                 "symbol": "EURUSD", "lot": .08, "units": 8},
+                {"candidate_id": "manual:2", "set_path": "two.set", "symbol": "USDCHF", "lot": .08, "units": 8},
+            ],
+            strategies={"manual:1": 2, "manual:2": 1},
+        )
+        result = analyze(base, profile())
+        self.assertEqual(result["tester_trades"], 2)
+        rows = result["comparison_detail"]["operation_comparisons"]
+        self.assertEqual({row["tester"]["open_time"] for row in rows}, {
+            inclusive["open_time"], undated["open_time"],
+        })
+        self.assertEqual(result["real_trades"], 1)
+        self.assertEqual(analyze(base, profile(_manual_audit_starts={"one.set": ""}))["tester_trades"], 3)
+
     def test_exclusion_day_keeps_only_the_previous_part_of_the_audit(self) -> None:
         base = payload()
         tester = base["tester_trades"][0]

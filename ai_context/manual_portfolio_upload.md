@@ -139,6 +139,20 @@ valle deben ser mayores que 0» aunque el histórico sea válido.
 
 ## Acciones sobre los sets seleccionados
 
+La columna «Inicio de uso (opcional)» guarda una fecha por ruta de set y
+portafolio en `metrics.inputs.manual_audit_starts`. Borrar la fecha vuelve a
+usar la ventana normal del uso. La fecha de creación de la cartera sigue
+delimitando el calendario general cuando corresponde. El histórico OHLC y los
+cierres reales conservan su propio periodo.
+
+El nodo aplica la fecha en auditorías ordinarias y recuperaciones de huecos.
+Agrupa el tester por inicio y fin efectivos, y omite los sets sin tramo activo.
+El manager filtra por día de **apertura** antes de emparejar, también con
+reportes importados. Puede volver a aplicar la fecha vigente a resultados
+archivados con materia prima. Si se adelanta o se borra una fecha después de
+ejecutar un tester recortado, las operaciones de esos días se obtienen mediante
+otra auditoría o recuperando un informe que los cubra.
+
 Cada fila tiene una casilla y el encabezado permite marcar o desmarcar todas.
 La selección limita el histórico OHLC en el momento de iniciarlo. Si no hay
 casillas marcadas, la solicitud abarca el portafolio entero. Excluir,

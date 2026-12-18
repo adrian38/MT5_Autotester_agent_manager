@@ -413,6 +413,16 @@ class ManualPortfolioRouteTests(unittest.TestCase):
         self.assertEqual(handler.sent, (200, {"removed": 1}))
         self.assertEqual(handler.invalidated, ["axi"])
 
+    def test_manual_start_is_a_portfolio_local_edit_even_when_live(self) -> None:
+        handler = self._member_handler({"7-balanced": {"portfolio_id": 7, "live_trading": True}})
+        node = {"id": "axi", "url": "http://axi"}
+        body = {"portfolio_id": 7, "operation": "set-audit-start", "set_path": "one.set", "audit_started_on": ""}
+        with patch.object(manager_portfolio_routes.manager_http, "node_request", return_value=(200, body)) as request:
+            manager_portfolio_routes.manual_portfolio_action(handler, node, "manual-members", body)
+        request.assert_called_once_with(node, "POST", "/api/v1/portfolios/manual-members", body, timeout=120)
+        self.assertEqual(handler.sent, (200, body))
+        self.assertEqual((handler.invalidated, handler.discarded), (["axi"], []))
+
     def test_changing_the_sets_drops_the_promise_of_the_real_account(self) -> None:
         # La firma de la expectativa cubre los miembros, pero `_needs_rebuild`
         # deja pasar hasta 24 h antes de volver a medir: sin este borrado la

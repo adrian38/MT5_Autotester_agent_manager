@@ -37,9 +37,10 @@ from .live_audit_engine import (
     _trade_view, _within_lot_bands,
 )
 from .live_audit_exclusions import (
-    before_exclusion, exclusion_rows, filter_excluded_reals, member_in_period, strategy_exclusions,
+    active_tester_trades, exclusion_rows, filter_excluded_reals, member_in_period, strategy_exclusions, strategy_starts,
     tester_trades_in_window,
 )
+from .live_audit_starts import apply_starts, starts_evidence
 from .live_audit_lot_schedule import normalize_lot_schedule, scheduled_lots
 from .live_audit_manual_pairs import (
     normalize_manual_pairs, real_pair_id, rescued_position_ids,
@@ -359,16 +360,15 @@ def _analysis_inputs(payload: dict[str, Any], request: dict[str, Any]) -> dict[s
     # antes del periodo cerró dentro, pero su tester está en el backtest previo.
     request["_period_start"] = period_start
     exclusions = strategy_exclusions(payload)
+    starts = strategy_starts(payload)
     declared = {
         strategy: count for strategy, count in (payload.get("strategies") or {}).items()
-        if strategy not in exclusions or period_start.date() < exclusions[strategy]
+        if (strategy not in exclusions or period_start.date() < exclusions[strategy])
+        and (strategy not in starts or starts[strategy] <= period_end.date())
     }
-    in_window = tester_trades_in_window(
-        _revive_all(payload.get("tester_trades")), period_start, period_end,
+    tester_trades = active_tester_trades(
+        _revive_all(payload.get("tester_trades")), period_start, period_end, exclusions, starts,
     )
-    tester_trades = [
-        trade for trade in in_window if before_exclusion(trade, str(trade.get("strategy") or ""), exclusions)
-    ]
     counted = Counter(str(trade.get("strategy") or "") for trade in tester_trades)
     artifacts = _counted_artifacts(payload, counted)
     aliases = _symbol_aliases(
@@ -579,13 +579,18 @@ def _attach_evidence(
         # Compatibilidad con resultados archivados anteriores a que el enlace
         # por comentario estuviera disponible para todos los brokers.
         "comment_links_supported": bool(request.get("_comment_links_supported")),
+        **starts_evidence(payload, request.get("_manual_audit_starts")),
     }
     return result
 
 
 def analyze(payload: dict[str, Any], profile: dict[str, Any]) -> dict[str, Any]:
     """Veredicto reanalizable a partir de hechos del nodo y criterio actual."""
+    dates = profile.get("_manual_audit_starts")
+    if dates is not None:
+        payload = apply_starts(payload, dates)
     request = _analysis_request(payload, profile)
+    request["_manual_audit_starts"] = dates
     prepare_request(request)
     inputs = _filter_portfolio_trades(
         payload, request, _analysis_inputs(payload, request),

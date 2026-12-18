@@ -65,8 +65,9 @@ function syncMemberSelection() {
   all.indeterminate = chosen.length > 0 && !all.checked;
   all.disabled = memberChangeRunning || !members.length;
   document.querySelectorAll('#manual-members input, #manual-members button').forEach(element => {
-    if (element.matches('input')) element.checked = selectedSetPaths.has(element.dataset.setPath);
-    element.disabled = memberChangeRunning;
+    if (element.matches('input[type="checkbox"]')) element.checked = selectedSetPaths.has(element.dataset.setPath);
+    const date = element.matches('[data-save-audit-start]') ? element.parentElement.querySelector('input') : null;
+    element.disabled = memberChangeRunning || (date !== null && date.value === date.defaultValue);
   });
   document.querySelector('#manual-selection-count').textContent = `${chosen.length} de ${members.length} seleccionados`;
   document.querySelector('#manual-remove-selected').disabled = memberChangeRunning || !chosen.length;
@@ -87,6 +88,13 @@ function memberActions(member, exclusions) {
   return `<div class="table-actions">${audit}${removal}</div>`;
 }
 
+function memberAuditStart(member) {
+  if (!member.set_path) return '';
+  return `<div class="table-actions"><input type="date" data-audit-start value="${esc(member.audit_started_on || '')}"
+    aria-label="Inicio de uso de ${esc(member.set_name)}" title="La auditoría compara las operaciones del tester abiertas a partir de este día">
+    <button type="button" class="secondary" data-save-audit-start data-set-path="${esc(member.set_path)}" disabled>Guardar</button></div>`;
+}
+
 function renderMembers(portfolio) {
   const reports=new Map((portfolio.history?.strategies||[]).map(item=>[String(item.set_id),item]));
   const exclusions = portfolio.metrics?.inputs?.manual_audit_exclusions;
@@ -98,7 +106,7 @@ function renderMembers(portfolio) {
     const badge = date ? `<small class="member-excluded-chip">Excluida ${esc(date)}</small>`
       : member.excluded_elsewhere ? `<small class="member-excluded-chip">Ya excluida ${esc(exclusionDateText(member.excluded_elsewhere))}</small>` : '';
     const checkbox = member.set_path ? `<input type="checkbox" data-set-path="${esc(member.set_path)}" aria-label="Seleccionar ${esc(member.set_name)}">` : '';
-    return `<tr${date ? ' class="member-excluded"' : ''}><td>${checkbox}</td><td><strong>${esc(member.set_name)}</strong>${badge}</td><td>${esc(expert)}</td><td>${esc(report.symbol||member.symbol)}</td><td>${esc(report.timeframe||member.timeframe)}</td><td>${number(member.lot)}</td><td>${period}</td><td>${report.trades??'—'}</td><td>${report.net_profit==null?'—':number(report.net_profit)}</td><td>${report.max_drawdown==null?'—':number(report.max_drawdown)}</td><td>${report.win_rate==null?'—':`${number(report.win_rate)}%`}</td><td>${report.profit_factor==null?'—':number(report.profit_factor)}</td><td>${esc(report.history_quality||'—')}</td><td>${memberActions(member, exclusions)}</td></tr>`;
+    return `<tr${date ? ' class="member-excluded"' : ''}><td>${checkbox}</td><td><strong>${esc(member.set_name)}</strong>${badge}</td><td>${memberAuditStart(member)}</td><td>${esc(expert)}</td><td>${esc(report.symbol||member.symbol)}</td><td>${esc(report.timeframe||member.timeframe)}</td><td>${number(member.lot)}</td><td>${period}</td><td>${report.trades??'—'}</td><td>${report.net_profit==null?'—':number(report.net_profit)}</td><td>${report.max_drawdown==null?'—':number(report.max_drawdown)}</td><td>${report.win_rate==null?'—':`${number(report.win_rate)}%`}</td><td>${report.profit_factor==null?'—':number(report.profit_factor)}</td><td>${esc(report.history_quality||'—')}</td><td>${memberActions(member, exclusions)}</td></tr>`;
   }).join('');
 }
 
@@ -277,6 +285,27 @@ async function changeMembers(request,question,confirmedWarnings = new Set()) {
   }
   if(!response.ok) throw new Error(data.error||response.statusText);
   return data;
+}
+
+async function saveMemberAuditStart(member, input) {
+  if (!input.reportValidity() || memberChangeRunning) return;
+  const portfolioId = selectedPortfolio.id;
+  memberChangeRunning = true;
+  syncMemberSelection();
+  try {
+    const result = await postNode('manual-members', {
+      operation: 'set-audit-start', portfolio_id: portfolioId,
+      set_path: member.set_path, audit_started_on: input.value,
+    });
+    member.audit_started_on = result.audit_started_on;
+    input.defaultValue = member.audit_started_on;
+    toast(member.audit_started_on ? 'Inicio de uso guardado.' : 'Inicio de uso borrado.');
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    memberChangeRunning = false;
+    syncMemberSelection();
+  }
 }
 
 async function uploadSets(event) {
@@ -547,7 +576,12 @@ document.querySelector('#manual-members').addEventListener('click', event => {
   const button = event.target.closest('button[data-set-path]');
   if (!button || button.disabled || !selectedPortfolio) return;
   const member = selectableMembers().find(item => item.set_path === button.dataset.setPath);
-  if (member) applyMemberBatch(button.dataset.auditOperation || 'remove', [member]);
+  if (!member) return;
+  if (button.hasAttribute('data-save-audit-start')) saveMemberAuditStart(member, button.parentElement.querySelector('input'));
+  else applyMemberBatch(button.dataset.auditOperation || 'remove', [member]);
+});
+document.querySelector('#manual-members').addEventListener('input', event => {
+  if (event.target.matches('[data-audit-start]')) syncMemberSelection();
 });
 document.querySelector('#manual-members').addEventListener('change', event => {
   const input = event.target.closest('input[data-set-path]');

@@ -32,6 +32,7 @@ from ..common import safe_int
 from .live_audit_archive import NON_ARCHIVABLE_STATUSES
 from .live_audit_comment_links import comment_links_supported
 from .live_audit_core import RUNNING_STATUSES
+from .live_audit_starts import current_starts, starts_revision
 
 BALANCE_ERRORS = (KeyError, ValueError, OSError, urllib.error.URLError, TimeoutError)
 """Lo que puede fallar al bajar el informe nativo. No impide analizar: queda
@@ -206,13 +207,18 @@ def analysed_node_state(
     """
     if not live_audit_analysis.has_raw_material(value):
         return value
-    fresh = live_audit_manual_inherit.reapply(node or {}, node_id, memory, value)
+    profile = dict(profile)
+    if "_manual_audit_starts" not in profile:
+        audit = (value.get("audit") or value) if isinstance(value, dict) else {}
+        dates = current_starts(node or {}, audit)
+        if dates is not None:
+            profile["_manual_audit_starts"] = dates
+    fresh = live_audit_manual_inherit.reapply(node or {}, node_id, memory, value, dates=profile.get("_manual_audit_starts"))
     if fresh is not None:
         value = (
             {**value, "audit": fresh}
             if isinstance(value, dict) and isinstance(value.get("audit"), dict) else fresh
         )
-    profile = dict(profile)
     # Conservado en el resultado por compatibilidad con análisis archivados.
     # La capacidad ya no depende del broker.
     profile["_comment_links_supported"] = comment_links_supported(node or {})
@@ -282,6 +288,7 @@ def _archive_entry(
         "currency": str((result.get("account") or {}).get("currency") or ""),
         "status": str(audit.get("status") or ""),
         "criterion_version": live_audit_analysis.CRITERION_VERSION,
+        "manual_audit_starts_revision": (result.get("analysis") or {}).get("manual_audit_starts_revision", ""),
     }
 
 
@@ -372,6 +379,7 @@ def _published_view(audit: dict[str, Any]) -> dict[str, Any]:
 
 def rebuild_stale_executions(
     server: Any, node_id: str, audit_key: str, profile: dict[str, Any],
+    *, dates: dict[str, str] | None = None,
 ) -> int:
     """Rehace desde su materia prima lo archivado con un criterio anterior.
 
@@ -385,13 +393,16 @@ def rebuild_stale_executions(
     archive = getattr(server, "live_audit_archive", None)
     if archive is None:
         return 0
+    portfolio_id = safe_int(profile.get("portfolio_id"), 0)
+    revision = starts_revision(dates) if dates is not None else None
     rebuilt = 0
     for entry in list(archive.index(node_id)):
         execution_id = str(entry.get("execution_id") or "")
-        if (
-            str(entry.get("audit_key") or "") != audit_key
-            or entry.get("criterion_version") == live_audit_analysis.CRITERION_VERSION
-        ):
+        if str(entry.get("audit_key") or "") != audit_key:
+            continue
+        same_portfolio = revision is not None and portfolio_id == entry.get("portfolio_id")
+        dates_changed = same_portfolio and revision != entry.get("manual_audit_starts_revision", "")
+        if entry.get("criterion_version") == live_audit_analysis.CRITERION_VERSION and not dates_changed:
             continue
         raw = archive.raw(node_id, audit_key, execution_id)
         if raw is None:
@@ -399,7 +410,8 @@ def rebuild_stale_executions(
         payload, native = raw
         state = {"status": "completed", "audit_id": execution_id, "last_payload": payload}
         analysed = analysed_node_state(
-            {"_archived_native": native} if native else {}, {"audit": state}, profile,
+            {"_archived_native": native} if native else {}, {"audit": state},
+            {**profile, "_manual_audit_starts": dates} if same_portfolio else profile,
         )
         result = ((analysed or {}).get("audit") or {}).get("last_result")
         if not isinstance(result, dict) or not result.get("comparison_detail"):
@@ -468,7 +480,8 @@ def archive_execution(
     if archive is None or not execution_id or not _archivable_execution(audit, execution_id):
         return
     _keep_raw_material(archive, node, node_id, audit_key, execution_id, audit)
-    rebuild_stale_executions(server, node_id, audit_key, profile)
+    dates = current_starts(node, audit)
+    rebuild_stale_executions(server, node_id, audit_key, profile, dates=dates)
     if not refresh and archive.knows(
         node_id, audit_key, execution_id, manual_evidence(audit),
     ):
@@ -477,7 +490,7 @@ def archive_execution(
         state = dict(audit)
     else:
         analysed = analysed_node_state(
-            node, {"audit": dict(audit)}, profile,
+            node, {"audit": dict(audit)}, {**profile, "_manual_audit_starts": dates},
             memory=getattr(server, "live_audit_manual_memory", None), node_id=node_id,
         )
         state = (analysed or {}).get("audit") or {}

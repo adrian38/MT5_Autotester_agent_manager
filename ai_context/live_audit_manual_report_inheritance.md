@@ -56,6 +56,10 @@ cuanto hay alguna). Un reporte que no las cubre no aporta ninguna operación, y
 ahí pedirlo otra vez es lo correcto: la ficha lleva `manual_report_other_window`
 y la pantalla dice hasta dónde llega el que hay guardado.
 
+Para un set manual con inicio de uso, la comprobación de cobertura empieza en
+la fecha más tardía entre el comienzo del periodo auditado y el inicio del set.
+Un set que todavía no había empezado al final de la ventana no hereda reporte.
+
 ## Dónde está
 
 | Pieza | Qué hace |

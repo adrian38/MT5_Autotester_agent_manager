@@ -214,13 +214,16 @@ def guard_manual_members(handler, node_id: str, body: dict[str, Any]) -> int:
     portfolio_id = safe_int(body.get("portfolio_id"), 0, minimum=1)
     if not portfolio_id:
         raise ValueError("El identificador del portafolio no es válido")
+    operation = str(body.get("operation") or "").strip().lower()
+    if operation == "set-audit-start":
+        return portfolio_id
     # Fuera del cuerpo que se reenvía: el nodo no conoce el campo y la
     # confirmación es un asunto del manager, que es quien sabe qué uso está
     # marcado en real.
     confirmed = body.pop("live_trading_ack", None) is True
     uses = live_trading_uses(handler, node_id, portfolio_id)
     if uses and not confirmed:
-        raise LiveTradingChangeNeedsAck(uses, str(body.get("operation") or "").strip().lower())
+        raise LiveTradingChangeNeedsAck(uses, operation)
     return portfolio_id
 
 
@@ -277,7 +280,7 @@ def manual_portfolio_action(handler, node: dict, action: str, body: dict[str, An
     if portfolio_id and 200 <= status < 300:
         portfolios = handler.server.portfolios
         portfolios._invalidate_node_snapshots(node_id)
-        if not audit_change:
+        if operation in {"add", "remove"}:
             handler.server.live_accounts.discard_expectation(node_id, portfolio_id)
         if plan is not None:
             outcome = (

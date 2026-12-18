@@ -1,7 +1,9 @@
 """Lectura de los históricos OHLC generados para portafolios manuales."""
 from __future__ import annotations
 
+import json
 import re
+import sqlite3
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
@@ -33,6 +35,29 @@ def mark_manual_audit_exclusions(members: list[dict[str, Any]], metrics: dict[st
             if stamp := dates.get(member["set_path"]):
                 member["excluded_since"] = stamp
                 member["source_portfolio_id"] = sources.get(member["set_path"])
+
+
+def mark_manual_audit_starts(members: list[dict[str, Any]], metrics: dict[str, Any]) -> None:
+    inputs = metrics.get("inputs")
+    dates = inputs.get("manual_audit_starts") if isinstance(inputs, dict) else None
+    if isinstance(dates, dict):
+        for member in members:
+            if stamp := dates.get(member["set_path"]):
+                member["audit_started_on"] = stamp
+
+
+def read_manual_audit_starts(conn: sqlite3.Connection, portfolio_id: int) -> dict[str, str] | None:
+    """Incluye cada ruta actual, con una cadena vacía para los sets sin fecha."""
+    row = conn.execute("select metrics_json from portfolios where id=?", (portfolio_id,)).fetchone()
+    metrics = json.loads(row["metrics_json"] or "{}") if row else {}
+    inputs = metrics.get("inputs") if isinstance(metrics, dict) else None
+    if not isinstance(inputs, dict) or not inputs.get("manual_portfolio"):
+        return None
+    dates = inputs.get("manual_audit_starts") or {}
+    if not isinstance(dates, dict):
+        return None
+    members = conn.execute("select set_path from portfolio_allocations where portfolio_id=?", (portfolio_id,))
+    return {member["set_path"]: dates.get(member["set_path"], "") for member in members}
 
 
 def _maximum_drawdown(report: StrategyReport) -> float:

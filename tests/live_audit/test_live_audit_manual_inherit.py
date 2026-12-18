@@ -128,6 +128,23 @@ class ManualReportInheritanceTests(unittest.TestCase):
     def setUp(self) -> None:
         live_audit_manual_inherit._attempts.clear()
 
+    def test_a_recovered_report_only_needs_to_cover_the_sets_active_window(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            store = memory(Path(temp), covered=("2026-10-04", "2026-10-31"))
+            raw = payload("run-20", [artifact()])
+            raw["selected_members"] = [{"candidate_id": STRATEGY, "set_path": SOURCE}]
+            state = {"audit": {"last_payload": raw}}
+            corrected = {"audit": {"last_payload": payload("run-20", [manual_artifact()])}}
+            with patch.object(live_audit_manual_inherit.manager_http, "node_request", return_value=(200, corrected)) as request:
+                self.assertIsNone(live_audit_manual_inherit.reapply({"id": NODE}, NODE, store, state))
+                self.assertIsNone(live_audit_manual_inherit.reapply(
+                    {"id": NODE}, NODE, store, state, dates={SOURCE: "2026-10-12"},
+                ))
+                self.assertIsNotNone(live_audit_manual_inherit.reapply(
+                    {"id": NODE}, NODE, store, state, dates={SOURCE: "2026-10-04"},
+                ))
+            request.assert_called_once()
+
     def test_a_new_execution_at_40_percent_gets_the_stored_report_back(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             store = memory(Path(temp))

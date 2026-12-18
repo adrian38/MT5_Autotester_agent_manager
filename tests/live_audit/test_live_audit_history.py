@@ -290,6 +290,28 @@ class MutableExecutionArchiveTests(unittest.TestCase):
             entry["criterion_version"], live_audit_executions.live_audit_analysis.CRITERION_VERSION,
         )
 
+    def test_a_changed_set_date_rebuilds_a_recovered_audit_from_raw_trades(self) -> None:
+        profile = audit_profile(portfolio_id=11)
+        audit = self._audit(1.0, "manual-report")
+        payload = audit["last_payload"]
+        payload["tester_trades"] = payload["tester_trades"][:1]
+        payload["tester_trades"][0]["strategy"] = "manual:1"
+        payload["strategy_artifacts"][0]["strategy"] = "manual:1"
+        payload["strategies"] = {"manual:1": 1}
+        payload["selected_members"] = [{"candidate_id": "manual:1", "set_path": "one.set"}]
+        live_audit_executions.archive_execution(self.server, {}, "n", "11", audit, profile)
+
+        def rebuild(stamp: str) -> int:
+            return live_audit_executions.rebuild_stale_executions(
+                self.server, "n", "11", profile, dates={"one.set": stamp, "new.set": "2026-09-25"},
+            )
+
+        self.assertEqual(rebuild("2026-09-23"), 1)
+        self.assertEqual(rebuild("2026-09-23"), 0)
+        self.assertEqual(self.archive.detail("n", self.archive.index("n")[0])["operation_comparisons"], [])
+        self.assertEqual(rebuild(""), 1)
+        self.assertEqual(len(self.archive.detail("n", self.archive.index("n")[0])["operation_comparisons"]), 1)
+
     def test_a_native_report_that_does_not_arrive_is_retried_not_skipped(self) -> None:
         html = "<html>informe</html>".encode("utf-16")
         audit = self._audit(1.0)

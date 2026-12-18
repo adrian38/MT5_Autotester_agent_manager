@@ -14,6 +14,19 @@ def strategy_exclusions(payload: dict[str, Any]) -> dict[str, date]:
     }
 
 
+def strategy_starts(payload: dict[str, Any]) -> dict[str, date]:
+    return {
+        _member_strategy_id(member): date.fromisoformat(member["audit_started_on"])
+        for member in payload.get("selected_members") or [] if member.get("audit_started_on")
+    }
+
+
+def on_or_after_strategy_start(trade: dict[str, Any], starts: dict[str, date]) -> bool:
+    start = starts.get(str(trade.get("strategy") or ""))
+    opened = trade.get("open_time")
+    return start is None or (isinstance(opened, datetime) and opened.date() >= start)
+
+
 def exclusion_rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         {
@@ -94,3 +107,13 @@ def tester_trades_in_window(
         if closed_inside or open_at_end:
             kept.append(trade)
     return kept
+
+
+def active_tester_trades(
+    trades: list[dict[str, Any]], start: datetime, end: datetime, exclusions: dict[str, date], starts: dict[str, date],
+) -> list[dict[str, Any]]:
+    return [
+        trade for trade in tester_trades_in_window(trades, start, end)
+        if on_or_after_strategy_start(trade, starts)
+        and before_exclusion(trade, str(trade.get("strategy") or ""), exclusions)
+    ]

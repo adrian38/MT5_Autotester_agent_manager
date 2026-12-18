@@ -29,6 +29,8 @@ from pathlib import Path
 from typing import Any
 
 from . import live_audit_manual_memory as manual_memory
+from .live_audit_exclusions import strategy_starts
+from .live_audit_starts import apply_starts
 from ..manager import manager_http
 
 MINIMUM_QUALITY = 99.995
@@ -80,7 +82,7 @@ def pending_artifacts(payload: dict[str, Any]) -> list[dict[str, Any]]:
     return pending
 
 
-def covers_window(record: dict[str, Any], span: tuple[str, str]) -> bool:
+def covers_window(record: dict[str, Any], span: tuple[str, str], *, start_on: str = "") -> bool:
     """¿El backtest guardado abarca la ventana que se está auditando?
 
     No hace falta que sea la misma ventana: lo que se compara son operaciones,
@@ -97,7 +99,7 @@ def covers_window(record: dict[str, Any], span: tuple[str, str]) -> bool:
         # Una ficha sin rango -un HTML que no se dejó interpretar- sólo se
         # hereda sobre la misma ventana para la que se aceptó.
         return (str(record.get("period_start") or ""), str(record.get("period_end") or "")) == span
-    return start <= span[0][:10] and end >= span[1][:10]
+    return start <= max(span[0][:10], start_on) and end >= span[1][:10]
 
 
 def _project_roots(node: dict[str, Any]) -> list[Path]:
@@ -153,12 +155,12 @@ def _legacy_reports(
 
 def _legacy_content(
     node: dict[str, Any], node_id: str, audit_key: str, source_set: str,
-    span: tuple[str, str],
+    span: tuple[str, str], *, start_on: str,
 ) -> bytes | None:
     """El HTML histórico más reciente que realmente cubra esta ejecución."""
     for path in _legacy_reports(node, node_id, audit_key, source_set):
         start, end = manual_memory.backtest_range(path)
-        if not covers_window({"backtest_start": start, "backtest_end": end}, span):
+        if not covers_window({"backtest_start": start, "backtest_end": end}, span, start_on=start_on):
             continue
         try:
             return path.read_bytes()
@@ -178,18 +180,19 @@ def _claim(node_id: str, audit_key: str, execution_id: str) -> bool:
 
 def _upload(
     memory: Any, node: dict[str, Any], node_id: str, audit_key: str, artifact: dict[str, Any],
-    span: tuple[str, str], execution_id: str,
+    span: tuple[str, str], execution_id: str, *, start_on: str,
 ) -> dict[str, Any] | None:
     """El HTML guardado de esa estrategia, listo para reenviar, si procede."""
     source_set = str(artifact.get("source_set") or "")
     record = memory.lookup(node_id, audit_key, source_set)
     content: bytes | None = None
-    if record and str(record.get("execution_id") or "") != execution_id and covers_window(record, span):
+    covered = record and covers_window(record, span, start_on=start_on)
+    if covered and str(record.get("execution_id") or "") != execution_id:
         try:
             content = memory.content(node_id, audit_key, source_set)
         except REAPPLY_ERRORS as exc:
             artifact["manual_report_error"] = str(exc)
-    elif record and not covers_window(record, span):
+    elif record and not covered:
         artifact["manual_report_other_window"] = {
             "backtest_start": str(record.get("backtest_start") or ""),
             "backtest_end": str(record.get("backtest_end") or ""),
@@ -198,7 +201,7 @@ def _upload(
             "uploaded_at": str(record.get("uploaded_at") or ""),
         }
     if content is None:
-        content = _legacy_content(node, node_id, audit_key, source_set, span)
+        content = _legacy_content(node, node_id, audit_key, source_set, span, start_on=start_on)
     if content is None:
         return None
     artifact.pop("manual_report_error", None)
@@ -217,7 +220,9 @@ def _upload(
     }
 
 
-def reapply(node: dict[str, Any], node_id: str, memory: Any, value: Any) -> dict[str, Any] | None:
+def reapply(
+    node: dict[str, Any], node_id: str, memory: Any, value: Any, *, dates: dict[str, str] | None = None,
+) -> dict[str, Any] | None:
     """Devuelve el estado del nodo ya corregido, o `None` si no había nada que hacer."""
     payload = _payload(value)
     audit_key = str(
@@ -227,12 +232,16 @@ def reapply(node: dict[str, Any], node_id: str, memory: Any, value: Any) -> dict
     if memory is None or not audit_key or not execution_id:
         return None
     span = manual_memory.window(payload)
-    reports = [
-        upload for upload in (
-            _upload(memory, node, node_id, audit_key, artifact, span, execution_id)
-            for artifact in pending_artifacts(payload)
-        ) if upload
-    ]
+    starts = strategy_starts(apply_starts(payload, dates) if dates is not None else payload)
+    reports = []
+    for artifact in pending_artifacts(payload):
+        first = starts.get(str(artifact.get("strategy") or ""))
+        start_on = first.isoformat() if first else ""
+        if first and start_on > span[1][:10]:
+            continue
+        upload = _upload(memory, node, node_id, audit_key, artifact, span, execution_id, start_on=start_on)
+        if upload:
+            reports.append(upload)
     if not reports or not _claim(node_id, audit_key, execution_id):
         return None
     return _send(node, node_id, audit_key, memory, reports)
