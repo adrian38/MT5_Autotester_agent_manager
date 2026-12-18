@@ -1211,7 +1211,10 @@ function renderUnaccounted() {
 
 function resolvedRealRow(row, currency) {
   const trade = row.real;
-  const resolution = row.attribution.source === 'comment' ? 'Comentario del EA' : 'Excel de atribución';
+  const resolution = {
+    comment: 'Comentario del EA',
+    non_counting_comment: 'No contabilizan',
+  }[row.attribution.source] || 'Excel de atribución';
   const {state, strategy, reason} = attributionOf(row);
   const detail = [
     trade.position_id ? `Ticket ${trade.position_id}` : '',
@@ -1357,6 +1360,7 @@ function renderCurves() {
 
 function render(result) {
   currentResult = result;
+  document.querySelector('#open-non-counting').hidden = result.analysis?.analysed_by !== 'manager';
   const currency = result.account?.currency || 'EUR';
   chartContext = {currency, window: periodWindow(result)};
   const mode = modeLabels[result.portfolio_type] || result.portfolio_type || 'sin modo';
@@ -1893,13 +1897,91 @@ async function changeCriterion(criterion, change) {
   reconciliationUploads = state.reconciliation_uploads || {};
   pairSources = state.reconciliation_pair_sources || {};
   render(result);
-  await loadDegradation();
+  await Promise.all([
+    loadDegradation(),
+    criterion === 'non-counting-comments' ? window.LiveAuditHistory?.load() : undefined,
+  ]);
   showAnalysisError('');
 }
 
 function changeAttribution(change) {
   return changeCriterion('attribution', change);
 }
+
+function bindNonCountingComments() {
+  const dialog = document.querySelector('#non-counting-dialog');
+  const fields = document.querySelector('#non-counting-fields');
+  const input = document.querySelector('#non-counting-comment');
+  const submit = document.querySelector('#non-counting-submit');
+  const cancel = document.querySelector('#non-counting-cancel');
+  const body = document.querySelector('#non-counting-body');
+  const feedback = document.querySelector('#non-counting-feedback');
+  const comments = () => currentResult?.analysis?.tolerances?.non_counting_comments || [];
+  let editing = null;
+
+  function renderRules() {
+    body.innerHTML = comments().map((comment, index) => `<tr>
+      <th scope="row">${escapeHtml(comment)}</th>
+      <td><button type="button" class="secondary" data-edit-comment="${index}">Editar</button>
+      <button type="button" class="secondary" data-remove-comment="${index}">Quitar</button></td>
+    </tr>`).join('') || '<tr><td colspan="2">Aún no hay comentarios guardados.</td></tr>';
+  }
+
+  function edit(comment = null) {
+    editing = comment;
+    input.value = comment ?? '';
+    submit.textContent = comment === null ? 'Agregar' : 'Guardar';
+    cancel.hidden = comment === null;
+  }
+
+  async function save(previous, comment) {
+    fields.disabled = true;
+    feedback.textContent = 'Actualizando el análisis…';
+    try {
+      await changeCriterion('non-counting-comments', {previous, comment});
+      if (comment !== null || previous === editing) edit();
+      renderRules();
+      feedback.textContent = 'Análisis actualizado.';
+    } catch (error) {
+      feedback.textContent = error.message;
+    } finally {
+      fields.disabled = false;
+      if (dialog.open) input.focus();
+    }
+  }
+
+  document.querySelector('#open-non-counting').addEventListener('click', () => {
+    edit();
+    feedback.textContent = '';
+    renderRules();
+    dialog.showModal();
+  });
+  document.querySelector('#non-counting-close').addEventListener('click', () => dialog.close());
+  cancel.addEventListener('click', () => {
+    edit();
+    input.focus();
+  });
+  body.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button || fields.disabled) return;
+    if ('editComment' in button.dataset) {
+      edit(comments()[Number(button.dataset.editComment)]);
+      input.focus();
+      input.select();
+    } else {
+      save(comments()[Number(button.dataset.removeComment)], null);
+    }
+  });
+  document.querySelector('#non-counting-form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (fields.disabled) return;
+    const comment = input.value.trim();
+    if (comment) save(editing, comment);
+    else feedback.textContent = 'Escribe el comentario de la operación.';
+  });
+}
+
+bindNonCountingComments();
 
 function manualPairsFromImport(rows) {
   const pairs = {...(currentResult?.analysis?.tolerances?.manual_pairs || {})};

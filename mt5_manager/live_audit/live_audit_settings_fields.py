@@ -25,6 +25,7 @@ from .live_audit_degradation_reviews import (
 )
 from .live_audit_lot_schedule import normalize_lot_schedule
 from .live_audit_comment_links import normalize_comment_links
+from .live_audit_non_counting import change_non_counting_comments
 from .live_audit_manual_pairs import (
     normalize_manual_pairs, normalize_pair_sources, without_source,
 )
@@ -289,6 +290,13 @@ class LiveAuditProfileFieldsMixin:
         return self._set_profile_field(
             node_id, audit_id, "comment_links", normalize_comment_links(links),
         )
+
+    def update_non_counting_comment(self, node_id: str, audit_id: str, change: Any) -> None:
+        with self.lock:
+            profiles = (self.records.get(node_id) or {}).get("profiles") or {}
+            current = (profiles.get(audit_id) or {}).get("non_counting_comments")
+            comments = change_non_counting_comments(current, change)
+            self._set_profile_field(node_id, audit_id, "non_counting_comments", comments)
 
     def real_lot_schedule(self, node_id: str, audit_id: str) -> dict[str, Any]:
         """Los lotes que el usuario declaró vigentes desde una fecha."""

@@ -7,6 +7,7 @@ from typing import Any
 from .live_audit_attribution import empty_attribution, normalize_attribution
 from .live_audit_autolot import empty_autolot, normalize_autolot
 from .live_audit_comment_links import empty_comment_links, normalize_comment_links
+from .live_audit_non_counting import normalize_non_counting_comments
 from .live_audit_degradation_reviews import normalize_reviewed_degradation_strategies
 from .live_audit_lot_schedule import empty_lot_schedule, normalize_lot_schedule
 from .live_audit_manual_pairs import (
@@ -59,6 +60,7 @@ DEFAULT_LIVE_AUDIT_PROFILE: dict[str, Any] = {
     # AXI. También cambia el veredicto: una real que el comentario reclama deja
     # de ser ajena y puede emparejar una fila que estaba «SIN REAL».
     "comment_links": empty_comment_links(),
+    "non_counting_comments": [],
     "autolot": empty_autolot(),
     "real_attribution": empty_attribution(),
     "deployment_name": "",
@@ -435,6 +437,9 @@ def _normalize_scalar_fields(value: dict[str, Any]) -> dict[str, Any]:
     normalized["manual_pairs"] = normalize_manual_pairs(value.get("manual_pairs"))
     normalized["manual_pair_sources"] = normalize_pair_sources(value.get("manual_pair_sources"))
     normalized["comment_links"] = normalize_comment_links(value.get("comment_links"))
+    normalized["non_counting_comments"] = normalize_non_counting_comments(
+        value.get("non_counting_comments"),
+    )
     normalized["real_lot_schedule"] = normalize_lot_schedule(value.get("real_lot_schedule"))
     return normalized
 

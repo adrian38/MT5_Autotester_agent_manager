@@ -13,7 +13,7 @@ import urllib.error
 import urllib.parse
 from typing import Any
 
-from ..live_audit import live_audit_attribution, live_audit_autolot, live_audit_comment_links
+from ..live_audit import live_audit_analysis, live_audit_attribution, live_audit_autolot, live_audit_comment_links
 from ..live_audit import live_audit_degradation_alerts, live_audit_executions, live_audit_manual_memory
 from . import manager_http, manager_live_audit_uploads
 from ..common import safe_int
@@ -309,7 +309,7 @@ def run_payload(handler, node_id: str, node: dict[str, Any], audit_id: str) -> d
             "autolot", "real_attribution", "live_trading",
             "view_lot_overrides", "reviewed_strategies", "reviewed_unpaired_tester",
             "reviewed_history_strategies",
-            "manual_pairs", "manual_pair_sources", "comment_links",
+            "manual_pairs", "manual_pair_sources", "comment_links", "non_counting_comments",
         }
     }
     return {
@@ -389,12 +389,17 @@ def _apply_lot_schedule_change(handler, node_id: str, audit_id: str, body: Any) 
     )
 
 
+def _apply_non_counting_comment_change(handler, node_id: str, audit_id: str, body: Any) -> None:
+    handler.server.live_audit_settings.update_non_counting_comment(node_id, audit_id, body)
+
+
 # Lo que una pantalla cambia del criterio del manager y obliga a reanalizar.
 _SAVED_CRITERION = {
     "attribution": manager_live_audit_uploads.apply_attribution_change,
     "manual-pairs": manager_live_audit_uploads.apply_manual_pairs_change,
     "real-lot-schedule": _apply_lot_schedule_change,
     "comment-links": manager_live_audit_uploads.apply_comment_links_change,
+    "non-counting-comments": _apply_non_counting_comment_change,
 }
 
 
@@ -415,15 +420,24 @@ def _handle_saved_criterion(handler, parts: list[str]) -> bool:
         audit_id = urllib.parse.unquote(parts[4])
         node = handler._node(node_id)
         criterion = parts[5]
+        apply_change = _SAVED_CRITERION[criterion]
         body = (
             handler._body(2_000_000) if criterion in {"attribution", "comment-links", "manual-pairs"}
             else handler._body()
         )
-        _SAVED_CRITERION[criterion](handler, node_id, audit_id, body)
+        if criterion != "non-counting-comments":
+            apply_change(handler, node_id, audit_id, body)
         status, value = manager_http.node_request(
             node, "GET", f"/api/v1/live-audits/{urllib.parse.quote(audit_id, safe='')}",
             timeout=10,
         )
+        if criterion == "non-counting-comments":
+            if status != 200:
+                handler._send_json(status, value)
+                return True
+            if not live_audit_analysis.has_raw_material(value):
+                raise ValueError("Esta ejecución no tiene los datos necesarios para recalcular el análisis")
+            apply_change(handler, node_id, audit_id, body)
         analysed = analysed_live_audit(handler, node_id, audit_id, value, node)
         handler._send_json(status, manager_live_audit_uploads.with_metadata(
             handler, node_id, audit_id, analysed,

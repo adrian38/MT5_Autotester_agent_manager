@@ -77,6 +77,7 @@
           <!-- El que corrige al auditor, no el que lo completa: alcanza a las
                filas ya emparejadas y un ticket vacío las deja sin real. -->
           <label id="pairs-upload" class="button secondary" title="Excel con las columnas Fila, Ticket y Nota para corregir enlaces que el auditor hizo mal. Ticket vacío = esa fila no tiene real"><span id="pairs-label">Corregir enlaces</span><input id="pairs-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
+          <button id="open-non-counting" type="button" class="secondary" hidden>No contabilizan</button>
           <button type="button" class="danger attribution-clear" data-clear-attribution hidden>Quitar toda la atribución</button>
         </div>
         <div id="attribution-sources" class="attribution-sources" hidden></div>
@@ -173,6 +174,33 @@
       <button id="lots-autolot" type="button" class="secondary">Escalar demo al lote real</button>
       <button id="lots-apply" type="button">Aplicar a las curvas</button>
     </div>
+  </dialog>
+
+  <dialog id="non-counting-dialog" class="lots-dialog" aria-labelledby="non-counting-title">
+    <div class="dialog-head">
+      <div>
+        <h2 id="non-counting-title">No contabilizan</h2>
+        <p class="subtitle">Las operaciones con un comentario de apertura que coincida por completo quedan fuera de la auditoría y de la curva Real de este uso. Se ignoran las mayúsculas y los espacios de más.</p>
+      </div>
+      <button id="non-counting-close" type="button" class="icon-button" aria-label="Cerrar">×</button>
+    </div>
+    <form id="non-counting-form">
+      <fieldset id="non-counting-fields">
+        <label for="non-counting-comment">Comentario de la operación</label>
+        <div class="non-counting-input">
+          <input id="non-counting-comment" type="text" maxlength="128" required autofocus>
+          <button id="non-counting-submit" type="submit">Agregar</button>
+          <button id="non-counting-cancel" type="button" class="secondary" hidden>Cancelar edición</button>
+        </div>
+        <div class="lots-table-wrap">
+          <table class="audit-analysis-table">
+            <thead><tr><th>Comentario</th><th>Acciones</th></tr></thead>
+            <tbody id="non-counting-body"></tbody>
+          </table>
+        </div>
+      </fieldset>
+      <p id="non-counting-feedback" role="status"></p>
+    </form>
   </dialog>
 
   <div id="analysis-error" class="audit-analysis-error" role="alert" hidden></div>

@@ -44,6 +44,9 @@ from .live_audit_lot_schedule import normalize_lot_schedule, scheduled_lots
 from .live_audit_manual_pairs import (
     normalize_manual_pairs, real_pair_id, rescued_position_ids,
 )
+from .live_audit_non_counting import (
+    attach_non_counting_trades, normalize_non_counting_comments, split_non_counting_trades,
+)
 
 # Lo que el usuario puede cambiar y volver a aplicar sobre una ejecución guardada.
 REANALYSABLE_TOLERANCES = (
@@ -67,6 +70,7 @@ REANALYSABLE_TOLERANCES = (
     # La tabla `comentario del EA → .set`. También es criterio: el comentario
     # lo trae la materia prima y esto sólo dice cómo leerlo.
     "comment_links",
+    "non_counting_comments",
 )
 CRITERION_VERSION = 2
 """Versión de la lógica que convierte materia prima en veredicto.
@@ -322,6 +326,9 @@ def _analysis_request(payload: dict[str, Any], profile: dict[str, Any]) -> dict[
         request.get("comment_links"), list(payload.get("selected_members") or []),
     )
     request["manual_pairs"] = normalize_manual_pairs(request.get("manual_pairs"))
+    request["non_counting_comments"] = normalize_non_counting_comments(
+        request.get("non_counting_comments"),
+    )
     request["real_lot_schedule"] = normalize_lot_schedule(request.get("real_lot_schedule"))
     return request
 
@@ -368,10 +375,8 @@ def _analysis_inputs(payload: dict[str, Any], request: dict[str, Any]) -> dict[s
         list(payload.get("selected_members") or []), tester_trades, artifacts,
     )
     real_trades = _apply_symbol_aliases(_revive_all(payload.get("real_trades")), aliases)
-    # El comentario del EA resuelve a `ticket → estrategia`, igual que el Excel,
-    # y entra por la misma puerta. Manda sobre él —lo escribió el programa que
-    # operó— salvo sobre una exclusión, que es una afirmación sobre pertenencia
-    # al portafolio y el comentario sólo nombra el `.set`.
+    real_trades, non_counting = split_non_counting_trades(real_trades, request["non_counting_comments"])
+    # La atribución del EA nombra un .set y respeta las exclusiones del Excel.
     request["_real_attribution_by_ticket"] = merged_attribution(
         request.get("_real_attribution_by_ticket") or {},
         attribution_from_comments(
@@ -381,6 +386,7 @@ def _analysis_inputs(payload: dict[str, Any], request: dict[str, Any]) -> dict[s
     open_positions = _apply_symbol_aliases(
         _revive_all(payload.get("open_positions_at_period_end")), aliases,
     )
+    open_positions, _ = split_non_counting_trades(open_positions, request["non_counting_comments"])
     real_trades = filter_excluded_reals(real_trades, request, exclusions)
     open_positions = filter_excluded_reals(open_positions, request, exclusions, as_of=period_end)
     request["real_positions_open_at_period_end"] = open_positions
@@ -392,6 +398,7 @@ def _analysis_inputs(payload: dict[str, Any], request: dict[str, Any]) -> dict[s
         "period_start": period_start,
         "period_end": period_end,
         "real_trades": real_trades,
+        "non_counting_trades": non_counting,
         "tester_trades": tester_trades,
         "symbol_points": {
             str(symbol): float(point or 0.0)
@@ -526,6 +533,7 @@ def _analysis_result(
         result, inputs["strategy_artifacts"], minimum_quality,
     )
     _attach_discarded_reals(result, request, inputs)
+    attach_non_counting_trades(result["comparison_detail"], inputs["non_counting_trades"])
     invalid_tester = sum(
         (comparison.get("comparison_detail") or {}).get("tester_data_issues", {}).values()
     )

@@ -341,7 +341,7 @@ class LiveAuditConfigurationScreenTests(unittest.TestCase):
         criteria = set(re.findall(r"changeCriterion\('([a-z-]+)'", self.analysis_script))
         self.assertEqual(
             criteria,
-            {"attribution", "manual-pairs", "comment-links", "real-lot-schedule"},
+            {"attribution", "manual-pairs", "comment-links", "real-lot-schedule", "non-counting-comments"},
         )
         # Y que estén listados aquí no basta: el que la pantalla nombre mal
         # falla al llegar al manager, no al escribir esta lista.

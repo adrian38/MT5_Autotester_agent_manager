@@ -174,3 +174,17 @@ La seguridad ya no depende del nombre del broker: el documento lo aporta el
 usuario y `links_by_comment` sigue descartando cualquier `.set` que no sea
 miembro del portafolio del uso. Los comentarios que no estén en la tabla no
 atribuyen nada.
+
+## No contabilizan por comentario
+
+Análisis permite agregar, editar y quitar comentarios de apertura por uso. Se
+compara el comentario completo con la misma normalización de mayúsculas y
+espacios del enlace por comentario. Las coincidencias salen del reparto antes
+del filtro de lote y del emparejamiento, incluidas las posiciones abiertas.
+Los cierres quedan en el cuadre con origen «No contabilizan» y fuera de la curva
+Real. Al quitar una regla vuelven a aplicarse los enlaces y las atribuciones
+guardados que correspondan a esos tickets.
+
+Las reglas se guardan en `non_counting_comments` del perfil del manager.
+Cada edición vuelve a evaluar la ejecución publicada con su materia prima y
+la pantalla da paso también a la actualización de la serie histórica vigente.
