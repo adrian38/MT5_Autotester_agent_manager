@@ -11,6 +11,8 @@ peor que ninguno: quien lo lea creerá que ya ha visto lo que hay.
 
 `AGENTS.md`, en la raíz, contiene el flujo obligatorio de trabajo y verificación.
 
+- `carteras_comerciales.md`: atribución de posiciones a portafolios de distintos agentes por el comentario de apertura.
+
 ## El nodo y sus copias bifurcadas
 
 - `node_runtime_is_forked_per_agent.md`: por qué `mt5_manager/node/node.py` y

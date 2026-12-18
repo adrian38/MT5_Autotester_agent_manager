@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Carteras · MT5 Manager</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/live_audit_schedule.css">
+  <link rel="stylesheet" href="/carteras.css">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Carteras</h1>
+      <p class="subtitle">Operaciones y portafolios por cuenta comercial</p>
+    </div>
+    <nav class="header-actions" aria-label="Navegación principal">
+      <span id="refresh-state" role="status">Cargando…</span>
+      <button id="refresh" type="button" class="secondary">Actualizar</button>
+    </nav>
+  </header>
+  <main class="wallets">
+    <div class="wallet-controls">
+      <label>Cuenta comercial<select id="wallet-account"></select></label>
+      <button id="wallet-add" type="button" disabled>Asociar comentario</button>
+    </div>
+    <p id="wallet-error" role="alert" hidden></p>
+    <div id="wallet-content" hidden>
+      <p id="wallet-status" class="subtitle" role="status"></p>
+      <div id="wallet-groups" class="wallet-groups" aria-label="Portafolios asociados"></div>
+      <section class="panel-card">
+        <div class="wallet-controls wallet-table-head">
+          <h2>Operaciones</h2>
+          <label>Portafolio<select id="wallet-filter"></select></label>
+        </div>
+        <div class="universe-table-wrap">
+          <table class="universe-table wallet-table">
+            <thead>
+              <tr><th>Fecha</th><th>Posición</th><th>Símbolo</th><th>Lado</th><th>Lote</th>
+                <th>Comentario de apertura</th><th>Portafolio</th><th>Neto</th></tr>
+            </thead>
+            <tbody id="wallet-operations"></tbody>
+          </table>
+        </div>
+        <div class="wallet-pages">
+          <button type="button" id="wallet-prev" class="secondary">Anterior</button>
+          <span id="wallet-page" aria-live="polite"></span>
+          <button type="button" id="wallet-next" class="secondary">Siguiente</button>
+        </div>
+      </section>
+    </div>
+  </main>
+  <dialog id="wallet-dialog" aria-labelledby="wallet-dialog-title">
+    <form id="wallet-form">
+      <div class="dialog-head"><h2 id="wallet-dialog-title">Asociar comentario</h2></div>
+      <div class="form-grid">
+        <label>Comentario de apertura<input id="wallet-comment" required maxlength="250"></label>
+        <label>Agente de origen<select id="wallet-node" required></select></label>
+        <label>Ámbito
+          <select id="wallet-scope">
+            <option value="full_history">UBS</option>
+            <option value="monthly">Mensual</option>
+            <option value="grid">Grid</option>
+          </select>
+        </label>
+        <label>Portafolio guardado<select id="wallet-portfolio" required></select></label>
+      </div>
+      <p id="wallet-form-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button id="wallet-cancel" class="secondary" type="button">Cancelar</button>
+        <button id="wallet-save" type="submit">Guardar asociación</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="/web_push.js"></script>
+  <script src="/manager_restart.js"></script>
+  <script src="/main_nav.js"></script>
+  <script src="/live_audit_schedule.js"></script>
+  <script src="/carteras.js"></script>
+</body>
+</html>

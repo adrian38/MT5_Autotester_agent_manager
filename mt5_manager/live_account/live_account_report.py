@@ -28,8 +28,10 @@ from .live_account_series import (
 )
 
 
-SERIES_VERSION = "balance-series-v7-zero-cash-balance"
+SERIES_VERSION = "balance-series-v8-positions"
 """Con qué criterio se armó la serie guardada, normalice o no esa cuenta.
+
+La v8 conserva las posiciones y sus comentarios de apertura para Carteras.
 
 La v7 conserva además el saldo cero de un apunte de caja. MT5 también usa
 cero como relleno en las operaciones de mercado, pero en un retiro o
@@ -97,7 +99,7 @@ def ingestion_key(snapshot_id: str, versions: Iterable[str]) -> str:
     return ":".join([snapshot_id, *sorted({str(value) for value in versions} - {""})])
 
 
-CASH_VERSION_PREFIXES = ("balance-series-v6", "balance-series-v7")
+CASH_VERSION_PREFIXES = ("balance-series-v6", "balance-series-v7", "balance-series-v8")
 """Versiones cuya relectura completa incluye los apuntes de saldo."""
 
 

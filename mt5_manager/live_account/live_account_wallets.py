@@ -1,0 +1,175 @@
+"""Carteras comerciales y atribución por comentario de apertura."""
+from __future__ import annotations
+
+from typing import Any
+
+from ..common import load_json, safe_int, save_json
+from ..portfolio.portfolio_scope import normalize_portfolio_scope
+from . import live_account_alternate, live_account_inventory
+from .live_account_archive import identity
+
+PAGE_SIZE = 50
+UNASSIGNED = "unassigned"
+
+
+def _comment_key(value: str) -> str:
+    return " ".join(value.split()).casefold()
+
+
+def _portfolio_key(row: dict[str, Any]) -> str:
+    return f"{row['node_id']}/{row['scope']}/{row['portfolio_id']}"
+
+
+def _register(accounts: dict[str, Any], row: dict[str, Any], source: tuple[str, str]) -> dict[str, Any]:
+    login, host = identity(row["login"], row["server"])
+    key = f"{login}@{host}"
+    account = accounts.setdefault(key, {
+        "key": key, "login": row["login"], "server": row["server"],
+        "sources": [], "portfolios": {},
+    })
+    if source not in account["sources"]:
+        account["sources"].append(source)
+    return account
+
+
+def inventory(server: Any) -> dict[str, dict[str, Any]]:
+    """Una cuenta por login y servidor, aunque figure en varios nodos."""
+    accounts: dict[str, dict[str, Any]] = {}
+    for node in server.nodes:
+        node_id = str(node["id"])
+        for row in live_account_inventory.node_accounts(server, node_id):
+            source = (node_id, row["account_key"])
+            actual = live_account_alternate.source_identity(server, node_id, row)
+            if actual.get("configured") and all(identity(actual["login"], actual["server"])):
+                _register(accounts, actual, source)
+            if not all(identity(row["login"], row["server"])):
+                continue
+            account = _register(accounts, row, source)
+            for portfolio in row["portfolios"]:
+                if not portfolio["portfolio_id"]:
+                    continue
+                item = {**portfolio, "node_id": node_id, "scope": "full_history"}
+                if not item["name"]:
+                    expected = server.live_accounts.read_expectation(node_id, item["portfolio_id"])
+                    item["name"] = str(expected.get("portfolio_name") or "")
+                account["portfolios"][_portfolio_key(item)] = item
+    return accounts
+
+
+def catalog(server: Any) -> dict[str, Any]:
+    accounts = inventory(server)
+    return {
+        "accounts": [
+            {"key": row["key"], "login": row["login"], "server": row["server"],
+             "names": sorted({item["name"] for item in row["portfolios"].values() if item["name"]})}
+            for row in accounts.values()
+        ],
+        "nodes": [
+            {"id": node["id"], "name": node.get("name") or node["id"]}
+            for node in server.nodes
+        ],
+    }
+
+
+def _account(server: Any, key: str) -> dict[str, Any]:
+    account = inventory(server).get(key)
+    if account is None:
+        raise KeyError("La cuenta comercial no está en el sondeo de cuentas")
+    return account
+
+
+def _settings(server: Any) -> dict[str, Any]:
+    path = server.live_accounts.directory / "wallets.json"
+    return load_json(path) if path.is_file() else {}
+
+
+def save_rule(server: Any, key: str, changes: dict[str, Any]) -> None:
+    _account(server, key)
+    comment = str(changes.get("comment") or "").strip()
+    if not comment or len(comment) > 250:
+        raise ValueError("Introduce un comentario de apertura de hasta 250 caracteres")
+    normalized = _comment_key(comment)
+    remove = changes.get("remove") is True
+    if not remove:
+        node_id = str(changes.get("node_id") or "")
+        portfolio_id = safe_int(changes.get("portfolio_id"))
+        name = str(changes.get("name") or "").strip()
+        if not any(node["id"] == node_id for node in server.nodes) or portfolio_id < 1:
+            raise ValueError("Selecciona un portafolio guardado")
+        rule = {
+            "comment": comment, "node_id": node_id, "portfolio_id": portfolio_id,
+            "scope": normalize_portfolio_scope(changes.get("scope")), "name": name[:240],
+        }
+    archive = server.live_accounts
+    with archive.lock:
+        settings = _settings(server)
+        rules = settings.setdefault(key, {})
+        if remove:
+            rules.pop(normalized, None)
+        else:
+            current = rules.get(normalized)
+            if current and _portfolio_key(current) != _portfolio_key(rule):
+                raise ValueError("Ese comentario ya está asociado a otro portafolio de esta cuenta")
+            rules[normalized] = rule
+        save_json(archive.directory / "wallets.json", settings)
+
+
+def _account_record(server: Any, account: dict[str, Any]) -> dict[str, Any]:
+    """Escoge una sola lectura de la cuenta comercial, aunque la lean dos nodos."""
+    records = (server.live_accounts.read(node, key) for node, key in account["sources"])
+    wanted = identity(account["login"], account["server"])
+    return max(
+        (row for row in records if identity(row.get("login"), row.get("server")) == wanted),
+        key=lambda row: (bool(row.get("operations")), row.get("updated_at") or ""),
+        default={},
+    )
+
+
+def _groups(account: dict[str, Any], rules: dict[str, Any]) -> dict[str, Any]:
+    groups = {
+        key: {**item, "key": key, "comments": [], "closed": 0, "open": 0, "net": 0.0}
+        for key, item in account["portfolios"].items()
+    }
+    for rule in rules.values():
+        key = _portfolio_key(rule)
+        group = groups.setdefault(key, {
+            **rule, "key": key, "comments": [], "closed": 0, "open": 0, "net": 0.0,
+        })
+        group["name"] = rule["name"] or group["name"]
+        group["comments"].append(rule["comment"])
+    groups[UNASSIGNED] = {
+        "key": UNASSIGNED, "name": "Sin asignar", "comments": [],
+        "closed": 0, "open": 0, "net": 0.0,
+    }
+    return groups
+
+
+def detail(server: Any, key: str, selected: str, page: int) -> dict[str, Any]:
+    account = _account(server, key)
+    rules = _settings(server).get(key, {})
+    groups = _groups(account, rules)
+    if selected not in groups:
+        selected = ""
+    record = _account_record(server, account)
+    history = record.get("operations") or {}
+    owners = {comment: _portfolio_key(rule) for comment, rule in rules.items()}
+    start = max(0, page - 1) * PAGE_SIZE
+    rows = []
+    matched = 0
+    for status in ("open", "closed"):
+        for row in reversed(history.get(status, [])):
+            owner = owners.get(_comment_key(row["comment"]), UNASSIGNED)
+            group = groups[owner]
+            group[status] += 1
+            group["net"] += row.get("profit", 0.0)
+            if selected and selected != owner:
+                continue
+            if start <= matched < start + PAGE_SIZE:
+                rows.append({**row, "portfolio": owner, "status": status})
+            matched += 1
+    return {
+        "currency": record.get("currency", ""), "updated_at": record.get("updated_at", ""),
+        "available": bool(history), "open_available": history.get("open_available", False),
+        "groups": list(groups.values()), "operations": rows,
+        "total": matched, "page_size": PAGE_SIZE,
+    }

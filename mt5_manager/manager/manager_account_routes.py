@@ -17,13 +17,16 @@ import urllib.parse
 from datetime import datetime, timezone
 from typing import Any
 
+from ..common import safe_int
+
 from ..live_account import (
     live_account_alternate, live_account_collect_lock, live_account_dashboard,
     live_account_inventory, live_account_monthly, live_account_watch,
-    live_account_wealth, live_account_wealth_watch,
+    live_account_wallets, live_account_wealth, live_account_wealth_watch,
 )
 
 ACCOUNTS_PATH = "/api/live-accounts"
+WALLETS_PATH = "/api/carteras"
 ALTERNATE_PATH = "/api/live-account-alternate"
 WEALTH_PATH = "/api/wealth"
 WEALTH_SCHEDULER_PATH = "/api/wealth-scheduler-config"
@@ -120,6 +123,21 @@ def handle_get(handler, parsed: Any, parts: list[str]) -> bool:
     if parsed.path == ACCOUNTS_PATH:
         handler._send_json(200, live_account_dashboard.snapshot(handler.server))
         return True
+    if parsed.path == WALLETS_PATH:
+        query = urllib.parse.parse_qs(parsed.query)
+        key = query.get("account", [""])[0]
+        try:
+            value = (
+                live_account_wallets.detail(
+                    handler.server, key, query.get("portfolio", [""])[0],
+                    safe_int(query.get("page", ["1"])[0], 1, minimum=1),
+                )
+                if key else live_account_wallets.catalog(handler.server)
+            )
+            handler._send_json(200, value)
+        except KeyError as exc:
+            handler._send_json(404, {"error": str(exc)})
+        return True
     # El patrimonio: la vida entera de cada cuenta, mes a mes. Va por su propia
     # ruta y no dentro de `/api/live-accounts` por lo mismo que el gráfico mes
     # a mes: la portada se repinta cada minuto y esto son todos los meses y
@@ -192,7 +210,21 @@ def _handle_wealth_wait_stop(handler, parts: list[str]) -> None:
         handler._send_json(400, {"error": str(exc)})
 
 
+def _save_wallet_rule(handler) -> None:
+    try:
+        body = handler._body()
+        live_account_wallets.save_rule(handler.server, str(body.get("account") or ""), body)
+        handler._send_json(200, {"saved": True})
+    except KeyError as exc:
+        handler._send_json(404, {"error": str(exc)})
+    except (ValueError, OSError) as exc:
+        handler._send_json(400, {"error": str(exc)})
+
+
 def handle_post(handler, parsed: Any, parts: list[str]) -> bool:
+    if parsed.path == WALLETS_PATH:
+        _save_wallet_rule(handler)
+        return True
     if parsed.path == ALTERNATE_PATH:
         try:
             handler._send_json(200, _alternate(handler))
@@ -230,8 +262,6 @@ def handle_post(handler, parsed: Any, parts: list[str]) -> bool:
         except (ValueError, OSError, json.JSONDecodeError) as exc:
             handler._send_json(400, {"error": str(exc)})
         return True
-    # Parar el sondeo: por nodo, igual que se para una auditoría, porque lo
-    # que se detiene es la tanda de **ese** agente y sus terminales.
     if (
         len(parts) == 6 and parts[:2] == ["api", "nodes"]
         and parts[3:] == ["live-accounts", "snapshot", "stop"]

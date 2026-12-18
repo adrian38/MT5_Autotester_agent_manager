@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, Iterable, Sequence
 
 from ..common import load_json, save_json, utc_now
+from .live_account_operations import merge_operations
 from .live_account_series import as_utc, day_key
 
 MAXIMUM_MOVEMENTS = 200_000
@@ -436,6 +437,7 @@ class LiveAccountArchive:
         balances: Sequence[tuple[str, float]] | None = None,
         cash: Sequence[tuple[Any, float, str, str]] | None = None,
         normalization_version: str | None = None,
+        operations: dict[str, list[dict[str, Any]]] | None = None,
     ) -> dict[str, Any]:
         """Mete el sondeo en la serie y devuelve el registro ya guardado."""
         with self.lock:
@@ -474,10 +476,8 @@ class LiveAccountArchive:
                 # tamaño operaba la cuenta cada día. Lo necesita la promesa de
                 # una cuenta con autolote, donde el lote lo decide el saldo.
                 "balances": days,
-                # Los apuntes que no son de operar: ingresos, retiradas,
-                # traspasos y abonos del bróker. Sin ellos el saldo sube igual
-                # ganando que ingresando, y el patrimonio no se puede explicar.
                 "cash": apuntes,
+                "operations": merge_operations(stored, operations, period_start, period_end, MAXIMUM_MOVEMENTS),
                 "normalization_version": (
                     stored.get("normalization_version")
                     if normalization_version is None else normalization_version

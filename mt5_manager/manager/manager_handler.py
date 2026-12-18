@@ -60,6 +60,7 @@ STATIC_FILES = {
     # La portada de cuentas reales, que es la raiz. `dashboard.html` sigue
     # servido en `/live_portfolios.html`, con su enlace en la cabecera.
     "accounts.js", "accounts.css",
+    "carteras.html", "carteras.js", "carteras.css",
     # El ojo de las contraseñas, en las dos pantallas que piden una cuenta de
     # terminal: la portada (sincronizar simbolos) y la de auditoria.
     "password_reveal.js",

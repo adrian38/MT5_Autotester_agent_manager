@@ -24,6 +24,7 @@ import urllib.parse
 from typing import Any
 
 from . import live_account_alternate, live_account_presentation, live_account_report
+from .live_account_operations import report_operations
 from ..manager import manager_http
 from ..common import utc_now
 from .live_account_snapshot import RUNNING_SNAPSHOT_STATUSES
@@ -219,6 +220,7 @@ def _merge_account(
         period_start=period[0], period_end=period[1],
         balance=row.get("balance"), equity=row.get("equity"), balances=balances,
         cash=cash, normalization_version=version if fully_rewritten else None,
+        operations=report_operations(body),
     )
     return len(found)
 

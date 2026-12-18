@@ -53,10 +53,10 @@ SEEDS = "Experimenta Seeds"
 
 MAIN_NAV = "main_nav.js"
 NAV = (
-    WEALTH, SUMMARY, ACCOUNTS, "Portafolios activos", "Generación",
+    WEALTH, SUMMARY, ACCOUNTS, "Portafolios activos", "Carteras", "Generación",
     "Experimenta 1M", "Experimenta Prop", SEEDS,
 )
-"""Los ocho destinos comunes, en el orden que pidió el usuario (2026-11-13).
+"""Los destinos comunes, en el orden que pidió el usuario.
 
 Están en las veinte pantallas y **siempre los primeros**: el de la pantalla
 que se está viendo ocupa su hueco sin enlace, porque lo que se pidió no es sólo
@@ -243,14 +243,12 @@ class HeaderActionsOrderTests(unittest.TestCase):
         "patrimonio.html": [
             "Cargando…", "Actualizar", *NAV, BACK_ARROW, BELL, RESTART_LABEL,
         ],
+        "carteras.html": [
+            "Cargando…", "Actualizar", *NAV, BACK_ARROW, BELL, RESTART_LABEL,
+        ],
         "live_audit.html": [*NAV, "⚙ Cuenta final", BACK_ARROW, BELL, RESTART_LABEL],
         "live_audit_analysis.html": [
-            *NAV,
-            # «Enlazar por comentario» está disponible para cualquier broker.
-            "Lotes por estrategia", "Atribuir reales sin pareja",
-            # El Excel que corrige los enlaces que el auditor hizo mal.
-            "Corregir enlaces",
-            "Enlazar por comentario", "Ver detalle de operaciones",
+            *NAV, "Lotes por estrategia", "Ver detalle de operaciones",
             AUDITOR_BACK, BACK_ARROW, BELL, RESTART_LABEL,
         ],
         "live_audit_result.html": [*NAV, AUDITOR_BACK, BACK_ARROW, BELL, RESTART_LABEL],

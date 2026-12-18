@@ -1,4 +1,4 @@
-// La navegación común: los mismos siete destinos, en el mismo orden, en todas
+// La navegación común: los mismos destinos, en el mismo orden, en todas
 // las pantallas.
 //
 // Hasta el 2026-11-13 cada HTML escribía sus enlaces a mano, así que el orden
@@ -54,6 +54,7 @@
     },
     {label: 'Cuentas en real', url: '/', className: 'dashboard-link'},
     {label: 'Portafolios activos', url: '/live_portfolios.html', className: 'dashboard-link'},
+    {label: 'Carteras', url: '/carteras.html', className: 'dashboard-link'},
     {label: 'Generación', url: '/generation.html', className: 'generation-link'},
     {
       label: 'Experimenta 1M', url: '/experiment.html', blank: true,
