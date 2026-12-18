@@ -30,9 +30,12 @@
 .wallet-group h3 { margin: 0; }
 .wallet-group p, .wallet-pages span { color: var(--muted); }
 .wallet-comments { display: flex; flex-wrap: wrap; gap: 6px; }
+.wallet-audits { display: grid; gap: 4px; font-size: 13px; }
+.wallet-audits a { color: var(--accent2); }
 .wallet-comments button { padding: 4px 8px; overflow-wrap: anywhere; max-width: 100%; }
 .wallet-table-head { justify-content: space-between; padding: 16px; }
 .wallet-table { min-width: 800px; }
 .wallet-table button { padding: 4px 8px; }
+.wallet-table td small { display: block; color: var(--muted); }
 .wallet-pages { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 16px; }
 #wallet-error, #wallet-form-error { color: var(--danger); margin-top: 12px; }

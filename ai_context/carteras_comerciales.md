@@ -1,7 +1,8 @@
 # Carteras comerciales (2026-12-18)
 
 Carteras reúne por login y servidor los portafolios asociados a una cuenta
-comercial. El inventario parte de los usos en real del sondeo. Un portafolio
+comercial. El inventario parte de los perfiles de auditoría con cuenta y
+portafolio, con los usos que operan en real primero. Un portafolio
 copiado desde otro broker se puede enlazar con el comentario de apertura en
 esta cuenta, eligiendo su agente, ámbito e ID. Por ejemplo, en la cuenta de
 Profalgo, `p280` identifica a `Port_Prop_ICT`.
@@ -10,6 +11,18 @@ El mapa vive en `live_accounts/wallets.json` al lado del archivo del sondeo.
 Compara el comentario completo, normalizando espacios y mayúsculas. Cada
 comentario tiene un único destino por cuenta y puede quedar sin asignar.
 La auditoría individual conserva sus exclusiones por comentario y sus reglas.
+
+El mismo portafolio de origen puede tener otro comentario en otra cuenta.
+La regla explícita de la cuenta prevalece sobre la atribución por auditoría.
+Para esa atribución se usan las parejas y reales atribuidas del cuadre
+archivado, verificando el login y el servidor observados por la ejecución y
+la apertura del ticket. En caso de conflicto, se da prioridad al uso activo.
+Si aún hay más de un portafolio con la misma prioridad, el ticket queda sin
+asignar. Los descartes y las exclusiones vigentes por comentario no atribuyen
+al portafolio auditado.
+
+Si todavía no hay posiciones del sondeo, la pantalla muestra los cierres que
+constan en los cuadres archivados e indica que el alcance es el de la auditoría.
 
 La versión v8 del archivo pide una lectura de toda la vida de la cuenta.
 Guarda las posiciones del informe nativo con su comentario de apertura y su

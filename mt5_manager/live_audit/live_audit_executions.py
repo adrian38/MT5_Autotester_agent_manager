@@ -272,6 +272,7 @@ def _archive_entry(
     audit: dict[str, Any], profile: dict[str, Any], audit_key: str, execution_id: str,
     result: dict[str, Any],
 ) -> dict[str, Any]:
+    account = result.get("account") or {}
     return {
         "audit_key": audit_key, "execution_id": execution_id,
         "manual_reports": manual_evidence(audit),
@@ -285,7 +286,9 @@ def _archive_entry(
         "completed_at": str(result.get("completed_at") or ""),
         "period_start": str(result.get("period_start") or ""),
         "period_end": str(result.get("period_end") or ""),
-        "currency": str((result.get("account") or {}).get("currency") or ""),
+        "currency": str(account.get("currency") or ""),
+        "source_login": str(account.get("login") or ""),
+        "source_server": str(account.get("server") or ""),
         "status": str(audit.get("status") or ""),
         "criterion_version": live_audit_analysis.CRITERION_VERSION,
         "manual_audit_starts_revision": (result.get("analysis") or {}).get("manual_audit_starts_revision", ""),

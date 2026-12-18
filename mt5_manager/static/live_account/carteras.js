@@ -84,6 +84,18 @@
     card.className = 'panel-card wallet-group';
     card.append(element('h3', row.key === 'unassigned' ? row.name : portfolioName(row)));
     if (row.node_id) card.append(element('p', origin(row)));
+    if (row.audits?.length) {
+      const links = element('div', '');
+      links.className = 'wallet-audits';
+      for (const audit of row.audits) {
+        const label = audit.active ? 'Auditoría activa · Ver análisis' : 'Auditoría configurada · Ver análisis';
+        const link = element('a', label);
+        const query = new URLSearchParams({node: row.node_id, audit: audit.id});
+        link.href = '/live_audit_analysis.html?' + query;
+        links.append(link);
+      }
+      card.append(links);
+    }
     if (data.available) {
       const counts = row.closed + ' cerradas' + (data.open_available ? ' · ' + row.open + ' abiertas' : '');
       card.append(element('p', counts), element('strong', money(row.net, data.currency)));
@@ -116,6 +128,8 @@
       const owner = element('td', portfolioName(group));
       if (operation.portfolio === 'unassigned' && operation.comment) {
         owner.replaceChildren(action('Asociar', () => openDialog(operation.comment)));
+      } else if (operation.attribution) {
+        owner.append(element('small', operation.attribution === 'audit' ? 'Por auditoría' : 'Por comentario'));
       }
       row.append(code, owner, element('td', closed ? money(operation.profit, data.currency) : 'Abierta'));
       return row;
@@ -135,9 +149,11 @@
       new Option(portfolioName(group) + (group.node_id ? ' · ' + origin(group) : ''), group.key)));
     filter.value = data.groups.some(group => group.key === selected) ? selected : '';
     byId('wallet-groups').replaceChildren(...data.groups.map(group => renderGroup(group, data)));
-    const status = data.available
-      ? 'Último sondeo: ' + date(data.updated_at) + ' · Neto en moneda de la cuenta'
-      : 'Las operaciones estarán disponibles tras la próxima lectura completa de esta cuenta.';
+    const labels = {
+      snapshot: 'Último sondeo: ' + date(data.updated_at) + ' · Neto en moneda de la cuenta',
+      audit: 'Cierres que constan en auditorías archivadas · Última auditoría: ' + date(data.updated_at),
+    };
+    const status = labels[data.source] || 'La cuenta todavía no tiene operaciones en el sondeo ni en una auditoría archivada.';
     byId('wallet-status').textContent = status;
     renderOperations(data);
     const pages = Math.max(1, Math.ceil(data.total / data.page_size));
@@ -187,7 +203,7 @@
       nodeNames = Object.fromEntries(data.nodes.map(item => [item.id, item.name]));
       node.replaceChildren(...data.nodes.map(item => new Option(item.name, item.id)));
       byId('wallet-add').disabled = !account.value || !node.value;
-      byId('refresh-state').textContent = data.accounts.length ? '' : 'No hay cuentas comerciales en el sondeo.';
+      byId('refresh-state').textContent = data.accounts.length ? '' : 'No hay cuentas comerciales configuradas.';
       await loadDetail();
     } catch (failure) {
       message(error, failure.message);

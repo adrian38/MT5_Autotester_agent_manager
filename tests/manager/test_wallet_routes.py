@@ -99,3 +99,39 @@ class WalletRoutesTests(unittest.TestCase):
             self.archive({"open": [], "closed": [closed]}, start="2026-10-23", end="2026-10-24")
         operations = self.detail()["operations"]
         self.assertEqual([(row["status"], row["comment"]) for row in operations], [("closed", "p280")])
+
+    def test_audit_supplies_verified_tickets_and_preserves_account_specific_comments(self):
+        second = {**self.profile, "source_login": "200", "live_trading": False, "portfolio_id": 20}
+        self.manager.live_audit_settings.state.return_value["profiles"]["audit-20"] = second
+        real = {"position_id": 7, "open_time": "2026-10-19T15:34:30+00:00",
+                "close_time": "2026-10-24T09:10:00+00:00", "comment": "base",
+                "profit": 9, "symbol": "EURUSD", "volume": 0.1, "side": "buy"}
+        copied = {**real, "position_id": 8, "comment": "p280"}
+        archive = self.manager.live_audit_archive
+        for node, audit, login, portfolio in (
+            ("commercial", "audit-19", "", 19), ("ic", "audit-19", "999", 19),
+            ("commercial", "audit-20", "200", 20),
+        ):
+            archive.remember(node, {
+                "audit_key": audit, "execution_id": "run", "source_login": login,
+                "source_server": "Commercial-Live", "portfolio_id": portfolio,
+                "executed_at": "2026-10-25T01:00:00+00:00", "currency": "EUR",
+            }, {"operation_comparisons": [{"real": real}, {"real": copied}]})
+        archive.keep_raw("commercial", "audit-19", "run", {
+            "account": {"login": "100", "server": "Commercial-Live"},
+        }, None)
+        rule = {"comment": "p280", "node_id": "ic", "scope": "full_history",
+                "portfolio_id": 62, "name": "Port_Prop_ICT"}
+        self.request("/api/carteras", {**rule, "account": ACCOUNT})
+        second_key = "200@commercial-live"
+        self.request("/api/carteras", {**rule, "account": second_key, "comment": "other-code"})
+        first_result = self.detail()
+        self.assertEqual(first_result["source"], "audit")
+        self.assertEqual(first_result["groups"][0]["audits"], [{"id": "audit-19", "active": True}])
+        first_owners = {r["comment"]: (r["portfolio"], r["attribution"]) for r in first_result["operations"]}
+        self.assertEqual(first_owners, {"base": ("commercial/full_history/19", "audit"),
+                                        "p280": ("ic/full_history/62", "comment")})
+        result = self.request("/api/carteras?" + urllib.parse.urlencode({"account": second_key}))
+        groups = {r["key"]: r for r in result["groups"]}
+        self.assertEqual(groups["ic/full_history/62"]["comments"], ["other-code"])
+        self.assertEqual(groups["unassigned"]["closed"], 1)

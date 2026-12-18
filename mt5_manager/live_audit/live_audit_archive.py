@@ -152,15 +152,21 @@ class LiveAuditArchive:
                 stem.with_suffix(".html").write_bytes(native_html)
             save_json(stem.with_suffix(".json"), payload)
 
+    def raw_payload(self, node_id: str, audit_key: str, execution_id: str) -> dict[str, Any] | None:
+        stem = self._raw_stem(node_id, audit_key, execution_id)
+        try:
+            return load_json(stem.with_suffix(".json"))
+        except (OSError, ValueError):
+            return None
+
     def raw(
         self, node_id: str, audit_key: str, execution_id: str,
     ) -> tuple[dict[str, Any], bytes | None] | None:
         """El payload y el HTML nativo guardados, o `None` si no hay."""
-        stem = self._raw_stem(node_id, audit_key, execution_id)
-        try:
-            payload = load_json(stem.with_suffix(".json"))
-        except (OSError, ValueError):
+        payload = self.raw_payload(node_id, audit_key, execution_id)
+        if payload is None:
             return None
+        stem = self._raw_stem(node_id, audit_key, execution_id)
         html_path = stem.with_suffix(".html")
         return payload, (html_path.read_bytes() if html_path.is_file() else None)
 

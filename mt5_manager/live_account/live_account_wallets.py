@@ -4,16 +4,15 @@ from __future__ import annotations
 from typing import Any
 
 from ..common import load_json, safe_int, save_json
+from ..live_audit.live_audit_comment_links import comment_key
+from ..live_audit.live_audit_watch import live_audit_ids
 from ..portfolio.portfolio_scope import normalize_portfolio_scope
-from . import live_account_alternate, live_account_inventory
-from .live_account_archive import identity
+from . import live_account_alternate
+from .live_account_archive import account_key, identity
+from .live_account_wallet_audits import audit_operations, ticket_of
 
 PAGE_SIZE = 50
 UNASSIGNED = "unassigned"
-
-
-def _comment_key(value: str) -> str:
-    return " ".join(value.split()).casefold()
 
 
 def _portfolio_key(row: dict[str, Any]) -> str:
@@ -25,11 +24,34 @@ def _register(accounts: dict[str, Any], row: dict[str, Any], source: tuple[str, 
     key = f"{login}@{host}"
     account = accounts.setdefault(key, {
         "key": key, "login": row["login"], "server": row["server"],
-        "sources": [], "portfolios": {},
+        "sources": [], "portfolios": {}, "audits": [],
     })
     if source not in account["sources"]:
         account["sources"].append(source)
     return account
+
+
+def _register_audit(
+    server: Any, account: dict[str, Any], node_id: str, audit_id: str,
+    profile: dict[str, Any], active: bool,
+) -> None:
+    portfolio_id = safe_int(profile.get("portfolio_id"))
+    if not portfolio_id:
+        return
+    expected = server.live_accounts.read_expectation(node_id, portfolio_id)
+    item = {
+        "node_id": node_id, "scope": "full_history", "portfolio_id": portfolio_id,
+        "name": str(profile.get("deployment_name") or expected.get("portfolio_name") or ""),
+        "active_audit": active,
+    }
+    key = _portfolio_key(item)
+    existing = account["portfolios"].get(key)
+    if not existing or active and not existing["active_audit"]:
+        account["portfolios"][key] = item
+    account["audits"].append({
+        **item, "audit_id": audit_id, "active": active, "portfolio_key": key,
+        "excluded_comments": {comment_key(value) for value in profile.get("non_counting_comments") or []},
+    })
 
 
 def inventory(server: Any) -> dict[str, dict[str, Any]]:
@@ -37,22 +59,20 @@ def inventory(server: Any) -> dict[str, dict[str, Any]]:
     accounts: dict[str, dict[str, Any]] = {}
     for node in server.nodes:
         node_id = str(node["id"])
-        for row in live_account_inventory.node_accounts(server, node_id):
-            source = (node_id, row["account_key"])
-            actual = live_account_alternate.source_identity(server, node_id, row)
-            if actual.get("configured") and all(identity(actual["login"], actual["server"])):
-                _register(accounts, actual, source)
-            if not all(identity(row["login"], row["server"])):
+        state = server.live_audit_settings.state(node_id)
+        active = live_audit_ids(state)
+        for audit_id, profile in (state.get("profiles") or {}).items():
+            login, host = (str(profile.get(field) or "").strip() for field in ("source_login", "source_server"))
+            if not login or not host or not safe_int(profile.get("portfolio_id")):
                 continue
+            row = {"login": login, "server": host, "account_key": account_key(login, host)}
+            source = (node_id, row["account_key"])
             account = _register(accounts, row, source)
-            for portfolio in row["portfolios"]:
-                if not portfolio["portfolio_id"]:
-                    continue
-                item = {**portfolio, "node_id": node_id, "scope": "full_history"}
-                if not item["name"]:
-                    expected = server.live_accounts.read_expectation(node_id, item["portfolio_id"])
-                    item["name"] = str(expected.get("portfolio_name") or "")
-                account["portfolios"][_portfolio_key(item)] = item
+            _register_audit(server, account, node_id, audit_id, profile, audit_id in active)
+            if audit_id in active:
+                actual = live_account_alternate.source_identity(server, node_id, row)
+                if actual.get("configured") and all(identity(actual["login"], actual["server"])):
+                    _register(accounts, actual, source)
     return accounts
 
 
@@ -62,7 +82,9 @@ def catalog(server: Any) -> dict[str, Any]:
         "accounts": [
             {"key": row["key"], "login": row["login"], "server": row["server"],
              "names": sorted({item["name"] for item in row["portfolios"].values() if item["name"]})}
-            for row in accounts.values()
+            for row in sorted(accounts.values(), key=lambda row: (
+                not any(audit["active"] for audit in row["audits"]), row["server"], row["login"],
+            ))
         ],
         "nodes": [
             {"id": node["id"], "name": node.get("name") or node["id"]}
@@ -74,7 +96,7 @@ def catalog(server: Any) -> dict[str, Any]:
 def _account(server: Any, key: str) -> dict[str, Any]:
     account = inventory(server).get(key)
     if account is None:
-        raise KeyError("La cuenta comercial no está en el sondeo de cuentas")
+        raise KeyError("La cuenta comercial ya no está disponible en Carteras")
     return account
 
 
@@ -88,7 +110,7 @@ def save_rule(server: Any, key: str, changes: dict[str, Any]) -> None:
     comment = str(changes.get("comment") or "").strip()
     if not comment or len(comment) > 250:
         raise ValueError("Introduce un comentario de apertura de hasta 250 caracteres")
-    normalized = _comment_key(comment)
+    normalized = comment_key(comment)
     remove = changes.get("remove") is True
     if not remove:
         node_id = str(changes.get("node_id") or "")
@@ -137,6 +159,10 @@ def _groups(account: dict[str, Any], rules: dict[str, Any]) -> dict[str, Any]:
         })
         group["name"] = rule["name"] or group["name"]
         group["comments"].append(rule["comment"])
+    for audit in sorted(account["audits"], key=lambda row: not row["active"]):
+        groups[audit["portfolio_key"]].setdefault("audits", []).append({
+            "id": audit["audit_id"], "active": audit["active"],
+        })
     groups[UNASSIGNED] = {
         "key": UNASSIGNED, "name": "Sin asignar", "comments": [],
         "closed": 0, "open": 0, "net": 0.0,
@@ -152,24 +178,35 @@ def detail(server: Any, key: str, selected: str, page: int) -> dict[str, Any]:
         selected = ""
     record = _account_record(server, account)
     history = record.get("operations") or {}
+    audit_owners, archived = audit_operations(server.live_audit_archive, account)
+    data_source = "snapshot" if history else "audit" if archived["closed"] else ""
+    if data_source == "audit":
+        history = record = archived
     owners = {comment: _portfolio_key(rule) for comment, rule in rules.items()}
     start = max(0, page - 1) * PAGE_SIZE
     rows = []
     matched = 0
     for status in ("open", "closed"):
         for row in reversed(history.get(status, [])):
-            owner = owners.get(_comment_key(row["comment"]), UNASSIGNED)
+            explicit = owners.get(comment_key(row.get("comment")))
+            audited = audit_owners.get(ticket_of(row))
+            owner = explicit or audited or UNASSIGNED
             group = groups[owner]
             group[status] += 1
             group["net"] += row.get("profit", 0.0)
             if selected and selected != owner:
                 continue
             if start <= matched < start + PAGE_SIZE:
-                rows.append({**row, "portfolio": owner, "status": status})
+                rows.append({**row, "portfolio": owner, "status": status,
+                             "attribution": "comment" if explicit else "audit" if audited else ""})
             matched += 1
     return {
         "currency": record.get("currency", ""), "updated_at": record.get("updated_at", ""),
-        "available": bool(history), "open_available": history.get("open_available", False),
-        "groups": list(groups.values()), "operations": rows,
+        "available": bool(data_source), "source": data_source,
+        "open_available": history.get("open_available", False),
+        "groups": sorted(groups.values(), key=lambda row: (
+            row["key"] == UNASSIGNED, not row.get("active_audit"), not row.get("audits"),
+        )),
+        "operations": rows,
         "total": matched, "page_size": PAGE_SIZE,
     }
