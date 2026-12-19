@@ -11,6 +11,7 @@ from unittest.mock import patch
 from mt5_manager.live_account.live_account_operations import report_operations
 from mt5_manager.manager.manager import ManagerServer
 from tests.portfolio.test_mt5_account_history import DEALS, _closed_row, _report
+from tools.package_layout import static_source
 
 ACCOUNT = "100@commercial-live"
 SOURCE_KEY = "100@Commercial-Live"
@@ -71,7 +72,7 @@ class WalletRoutesTests(unittest.TestCase):
         operations = report_operations(html.encode("utf-16"))
         self.archive(operations)
         self.archive(operations, node="ic")
-        self.assertIn("Carteras", self.request("/carteras.html"))
+        self.assertEqual(self.request("/carteras.html").splitlines(), static_source("carteras.html").splitlines())
         self.assertEqual(len(self.request("/api/carteras")["accounts"]), 1)
         rule = {"account": ACCOUNT, "comment": " p280 ", "node_id": "ic",
                 "scope": "full_history", "portfolio_id": 280, "name": "Port_Prop_ICT"}
