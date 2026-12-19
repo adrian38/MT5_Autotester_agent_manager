@@ -47,7 +47,9 @@ window.PortfolioCurveView = (() => {
     }).join('');
   }
 
-  function renderCurve(target, curve) {
+  // `underwater` pinta la distancia al máximo como área bajo cero, que es como
+  // la enseñan los sitios de seguimiento de carteras; la curva normal, línea.
+  function renderCurve(target, curve, options = {}) {
     if (!target) return;
     const series = points(curve);
     if (series.length < 2) {
@@ -55,14 +57,19 @@ window.PortfolioCurveView = (() => {
       return;
     }
     const box = bounds(series);
+    if (options.underwater) box.maxValue = 0;
     const x = time => 78 + (time - box.minTime) / Math.max(1, box.maxTime - box.minTime) * 820;
     const y = value => 22 + (box.maxValue - value) / Math.max(1, box.maxValue - box.minValue) * 260;
     const line = series.map(point => `${x(point.time).toFixed(1)},${y(point.value).toFixed(1)}`).join(' ');
     const label = time => new Date(time).toLocaleDateString('es-ES');
+    const zero = y(0).toFixed(1);
+    const area = options.underwater
+      ? `<polygon class="audit-analysis-area drawdown" points="${x(box.minTime).toFixed(1)},${zero} ${line} ${x(box.maxTime).toFixed(1)},${zero}"/>`
+      : '';
     target.innerHTML = '<svg viewBox="0 0 930 330" role="img">'
-      + '<title>Beneficio acumulado del portafolio</title>'
-      + `${grid(box)}<line class="audit-analysis-zero" x1="78" y1="${y(0)}" x2="898" y2="${y(0)}"/>`
-      + `<polyline class="audit-analysis-line real" points="${line}"/>`
+      + `<title>${esc(options.title || 'Beneficio acumulado del portafolio')}</title>`
+      + `${grid(box)}${area}<line class="audit-analysis-zero" x1="78" y1="${zero}" x2="898" y2="${zero}"/>`
+      + `<polyline class="audit-analysis-line ${options.underwater ? 'drawdown' : 'real'}" points="${line}"/>`
       + `<text class="audit-analysis-axis" x="78" y="300">${esc(label(box.minTime))}</text>`
       + `<text class="audit-analysis-axis" x="898" y="300" text-anchor="end">${esc(label(box.maxTime))}</text>`
       + '</svg>';
@@ -79,7 +86,33 @@ window.PortfolioCurveView = (() => {
     ).join('') || '<tr><td colspan="5">Sin operaciones dentro del valle.</td></tr>';
   }
 
-  function paint(target, valleys, selected) {
+  // Una cartera desglosa por portafolio y dice qué parte del valle es de cada
+  // uno; las partes suman 100 % y una negativa es quien lo amortiguó.
+  function portfolioRows(valley) {
+    return (valley.portfolios || []).map(row => {
+      const share = Number(row.share || 0);
+      const width = Math.max(0, Math.min(100, share));
+      return `<tr><td>${esc(row.name)}</td><td>${esc(row.trades)}</td>`
+        + `<td class="${tone(row.net_profit)}">${esc(number(row.net_profit))}</td>`
+        + `<td><span class="valley-share"><span class="valley-share-bar" style="width:${width}%"></span></span>`
+        + `<strong class="${share > 0 ? 'worse' : share < 0 ? 'better' : ''}">`
+        + `${esc(share.toLocaleString('es-ES', {maximumFractionDigits: 1}))} %</strong></td></tr>`;
+    }).join('') || '<tr><td colspan="4">Sin operaciones dentro del valle.</td></tr>';
+  }
+
+  const BREAKDOWNS = {
+    strategies: {head: '<th>Símbolo / TF</th><th>Set</th><th>Unid.</th><th>Operaciones</th><th>Aporte</th>', rows: valleyRows},
+    portfolios: {head: '<th>Portafolio</th><th>Operaciones</th><th>Aporte hasta el fondo</th><th>Culpa</th>', rows: portfolioRows},
+  };
+
+  function breakdown(valley, kind) {
+    const table = BREAKDOWNS[kind];
+    if (!table) return '';
+    return '<div class="universe-table-wrap"><table class="universe-table"><thead><tr>'
+      + `${table.head}</tr></thead><tbody>${table.rows(valley)}</tbody></table></div>`;
+  }
+
+  function paint(target, valleys, selected, kind = 'strategies') {
     const valley = valleys[Math.min(selected, valleys.length - 1)];
     const recovered = valley.recovered_at
       ? `recuperado el ${esc(day(valley.recovered_at))}`
@@ -94,12 +127,11 @@ window.PortfolioCurveView = (() => {
       + `<p class="subtitle">Desde el ${esc(day(valley.started_at))} `
       + `(máximo ${esc(number(valley.peak))}), fondo el ${esc(day(valley.trough_at))}, ${recovered}.</p>`
       + '</div>'
-      + '<div class="universe-table-wrap"><table class="universe-table"><thead><tr>'
-      + '<th>Símbolo / TF</th><th>Set</th><th>Unid.</th><th>Operaciones</th><th>Aporte</th>'
-      + `</tr></thead><tbody>${valleyRows(valley)}</tbody></table></div>`;
+      + breakdown(valley, kind);
   }
 
-  function mountValleys(target, valleys) {
+  // `options.breakdown`: 'strategies' (por defecto), 'portfolios' o 'none'.
+  function mountValleys(target, valleys, options = {}) {
     if (!target) return;
     const rows = valleys || [];
     if (!rows.length) {
@@ -113,11 +145,13 @@ window.PortfolioCurveView = (() => {
       target.addEventListener('click', event => {
         const button = event.target.closest('button[data-valley]');
         if (!button) return;
-        paint(target, JSON.parse(target.dataset.valleys || '[]'), Number(button.dataset.valley));
+        paint(target, JSON.parse(target.dataset.valleys || '[]'), Number(button.dataset.valley),
+          target.dataset.breakdown);
       });
     }
     target.dataset.valleys = JSON.stringify(rows);
-    paint(target, rows, 0);
+    target.dataset.breakdown = options.breakdown || 'strategies';
+    paint(target, rows, 0, target.dataset.breakdown);
   }
 
   return {renderCurve, mountValleys};

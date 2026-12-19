@@ -111,6 +111,10 @@ class WalletRoutesTests(unittest.TestCase):
         self.assertEqual((result["source"], result["currency"], result["net"]), ("snapshot", "EUR", 7))
         self.assertEqual([(row["name"], row["net"]) for row in result["portfolios"]],
                          [("Directo", -2), ("IC Prop", 9)])
+        self.assertEqual([(row["drawdown"], row["current_drawdown"]) for row in result["portfolios"]], [(2, 2), (0, 0)])
+        wallet = result["curves"]["wallet"]
+        self.assertEqual((wallet["trades"], wallet["drawdown"]), (2, 2))
+        self.assertEqual(set(result["curves"]["portfolios"]), {row["key"] for row in result["portfolios"]})
 
     def test_wallet_remainder_only_counts_closes_without_a_configured_copy_comment(self):
         body = self.copied_wallet()

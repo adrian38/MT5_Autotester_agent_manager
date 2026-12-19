@@ -11,6 +11,7 @@ from ..portfolio.portfolio_scope import normalize_portfolio_scope
 from . import live_account_alternate
 from .live_account_archive import account_key, identity
 from .live_account_wallet_audits import Ticket, audit_operations, ticket_of
+from .live_account_wallet_curves import closed_trade, wallet_curves
 
 PAGE_SIZE = 50
 UNASSIGNED = "unassigned"
@@ -230,7 +231,7 @@ def wallet_summary(server: Any, wallet: dict[str, Any]) -> dict[str, Any]:
         comment = comment_key(member.get("copy_comment"))
         missing = not comment and needs_copy_comment(member, account["key"], audited, has_remainder=bool(remainder))
         groups[key] = {
-            **member, "net": 0.0, "missing_comment": missing,
+            **member, "key": key, "net": 0.0, "missing_comment": missing,
         }
         if comment:
             owners[comment] = key
@@ -241,6 +242,7 @@ def wallet_summary(server: Any, wallet: dict[str, Any]) -> dict[str, Any]:
             "portfolios": [{**group, "net": None} for group in groups.values()],
         }
     history, record, audit_owners, source = _operation_history(server, account)
+    trades = {key: [] for key in groups}
     for row in history.get("closed", []):
         if remainder:
             key = owners.get(comment_key(row.get("comment")), remainder)
@@ -250,10 +252,17 @@ def wallet_summary(server: Any, wallet: dict[str, Any]) -> dict[str, Any]:
         # La fecha de incorporación se aplica a la apertura, incluso si se cerró después.
         if group and str(row.get("open_time") or "")[:10] >= group["start_on"]:
             group["net"] += row.get("profit", 0.0)
+            trade = closed_trade(row)
+            if trade is not None:
+                trades[key].append(trade)
+    curves = wallet_curves(trades, {key: group["name"] or f"#{group['portfolio_id']}" for key, group in groups.items()})
+    for key, group in groups.items():
+        group["drawdown"] = curves["portfolios"][key]["drawdown"]
+        group["current_drawdown"] = curves["portfolios"][key]["current_drawdown"]
     return {
         "currency": record.get("currency", ""), "source": source, "updated_at": record.get("updated_at", ""),
         "net": sum(group["net"] for group in groups.values()), "pending_comments": False,
-        "calculated_at": calculated_at, "portfolios": list(groups.values()),
+        "calculated_at": calculated_at, "portfolios": list(groups.values()), "curves": curves,
     }
 
 

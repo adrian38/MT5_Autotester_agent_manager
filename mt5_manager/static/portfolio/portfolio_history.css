@@ -29,4 +29,8 @@
 .portfolio-history-valley-tabs button strong { font-size: 14px; }
 .portfolio-history-valley-head h3 { margin: 0; font-size: 22px; color: #ff9d9d; }
 .portfolio-history-valley-head .subtitle { margin-top: 4px; font-size: 12px; }
+/* La parte del valle que es culpa de cada portafolio de una cartera. */
+.valley-share { display: inline-block; width: 90px; height: 8px; margin-right: 10px; border-radius: 99px;
+  background: var(--panel2); vertical-align: middle; overflow: hidden; }
+.valley-share-bar { display: block; height: 100%; background: #ff9d9d; }
 .portfolio-history-page #history-totals { padding: 0 18px 18px; }

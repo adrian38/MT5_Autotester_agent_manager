@@ -21,6 +21,8 @@
 .audit-analysis-line { fill: none; stroke-width: 3; vector-effect: non-scaling-stroke; }
 .audit-analysis-line.demo { stroke: #68a7ff; }
 .audit-analysis-line.real { stroke: #63e6be; }
+.audit-analysis-line.drawdown { stroke: #ff9d9d; stroke-width: 2; }
+.audit-analysis-area.drawdown { fill: rgba(255, 157, 157, .18); stroke: none; }
 .audit-analysis-dot.demo { fill: #68a7ff; }
 .audit-analysis-dot.real { fill: #63e6be; }
 .audit-analysis-legend { fill: var(--text); font-size: 12px; font-weight: 700; }

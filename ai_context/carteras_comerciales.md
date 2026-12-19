@@ -27,6 +27,29 @@ pestaña abierta antes de un cambio o de un despliegue no sigue enseñando el
 neto anterior; eso es lo que pasó el 2026-12-19 con Profalgo_Robo, que el
 servidor ya calculaba desde el 27 de mayo (1.957,64 EUR con el sondeo del 18).
 
+## Drawdown, valles y culpables
+
+El resumen trae `curves`: la cartera y cada portafolio, solo con los cierres
+que cuentan en ella (misma atribución y misma fecha de incorporación que el
+neto). La curva es el beneficio cerrado acumulado ordenado por cierre, en la
+moneda de la cuenta; no hay porcentaje porque no hay un capital por portafolio.
+De cada curva salen el DD máximo, el DD actual (distancia al último máximo),
+la curva «bajo el agua» con el peor momento de cada día y los cinco peores
+valles. Todo lo calcula `portfolio_curve_math`, igual que el histórico de un
+portafolio guardado; `live_account_wallet_curves.py` solo añade la curva bajo
+el agua y la culpa.
+
+La culpa de un valle de la cartera es lo que aportó cada portafolio **desde el
+máximo hasta el fondo**, dividido por la hondura. Las partes suman 100 %; una
+negativa es un portafolio que ganó mientras la cartera caía. La recuperación
+queda fuera, por el mismo motivo que en el histórico. La pantalla reutiliza
+`portfolio_curve_view.js` con `mountValleys(..., {breakdown: 'portfolios'})`
+y `renderCurve(..., {underwater: true})`; sin opciones pinta como siempre.
+
+Con el sondeo del 18-12-2026: DD máximo de la cartera 896,47 EUR (del 1 al 29
+de octubre, todo de Profalgo_Robo); el valle abierto del 8 de diciembre,
+423,28 EUR, es 69,8 % de Port_Prop_ICT y 30,2 % de Profalgo_Robo.
+
 ## Atribución anterior por cuenta comercial
 
 Carteras reúne por login y servidor los portafolios asociados a una cuenta

@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Carteras · MT5 Manager</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/live_audit_analysis.css">
+  <link rel="stylesheet" href="/portfolio_history.css">
   <link rel="stylesheet" href="/live_audit_schedule.css">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icon-180.png">
@@ -12,9 +14,23 @@
     .wallet-page { max-width: 90rem; margin-inline: auto; }
     .wallet-toolbar { margin-bottom: 18px; }
     .wallet-toolbar label { max-width: 26rem; }
-    .wallet-net { margin-bottom: 18px; }
-    .wallet-contributions .universe-table td:last-child, .wallet-contributions .universe-table th:last-child { text-align: right; }
-    .wallet-contributions td { overflow-wrap: anywhere; }
+    #wallet-summary { display: grid; gap: 18px; }
+    .wallet-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
+    .wallet-metrics .metric { min-width: 0; }
+    .wallet-metrics .metric strong { font-variant-numeric: tabular-nums; }
+    .wallet-metrics #wallet-drawdown, .wallet-metrics #wallet-current-drawdown { color: #ff9d9d; }
+    .wallet-page .universe-table td { font-variant-numeric: tabular-nums; }
+    .wallet-page .better { color: var(--accent2); font-weight: 700; }
+    .wallet-page .worse { color: #ff9d9d; font-weight: 700; }
+    .wallet-contributions .universe-table :is(td, th):not(:first-child),
+    .wallet-valley-compare :is(td, th):not(:first-child) { text-align: right; }
+    .wallet-contributions th[scope="row"] { overflow-wrap: anywhere; }
+    .wallet-contributions td, .wallet-valley-compare td { white-space: nowrap; }
+    .wallet-valley-compare td small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
+    .wallet-curve-tabs { margin: 0; padding: 0 18px; }
+    .wallet-curve-heading { padding: 14px 18px 0; }
+    .wallet-curve-heading h3 { margin: 0; font-size: 15px; }
+    @media (max-width: 700px) { .wallet-metrics { grid-template-columns: 1fr; } }
     .wallet-configuration .wallet-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
     .wallet-configuration .wallet-portfolios, .wallet-picker label { min-width: 0; }
     .wallet-picker { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
@@ -52,17 +68,54 @@
     </div>
     <p id="wallet-summary-status" class="subtitle" role="status"></p>
     <div id="wallet-summary" hidden>
-      <section class="metric wallet-net" aria-label="Neto de la cartera">
-        <span>Neto de la cartera</span>
-        <strong id="wallet-net"></strong>
-        <p id="wallet-source" class="subtitle"></p>
-      </section>
+      <div class="summary wallet-metrics">
+        <section class="metric wallet-net" aria-label="Neto de la cartera">
+          <span>Neto de la cartera</span>
+          <strong id="wallet-net"></strong>
+          <p id="wallet-source" class="subtitle"></p>
+        </section>
+        <section class="metric" aria-label="Drawdown máximo de la cartera">
+          <span>DD máximo de la cartera</span>
+          <strong id="wallet-drawdown"></strong>
+          <p id="wallet-drawdown-note" class="subtitle"></p>
+        </section>
+        <section class="metric" aria-label="Drawdown actual de la cartera">
+          <span>DD actual</span>
+          <strong id="wallet-current-drawdown"></strong>
+          <p class="subtitle">Distancia al último máximo de la curva</p>
+        </section>
+      </div>
       <section class="panel-card wallet-contributions">
         <div class="panel-title"><h2>Aporte por portafolio</h2></div>
-        <table class="universe-table">
-          <thead><tr><th scope="col">Portafolio</th><th scope="col">Neto</th></tr></thead>
-          <tbody id="wallet-contributions"></tbody>
-        </table>
+        <div class="universe-table-wrap">
+          <table class="universe-table">
+            <thead><tr><th scope="col">Portafolio</th><th scope="col">Neto</th><th scope="col">DD máx.</th><th scope="col">DD actual</th></tr></thead>
+            <tbody id="wallet-contributions"></tbody>
+          </table>
+        </div>
+      </section>
+      <section id="wallet-valleys-panel" class="panel-card audit-analysis-section wallet-valley-compare" hidden>
+        <div class="panel-title"><div><p class="eyebrow">VALLES</p><h2>Los cinco peores valles</h2>
+          <p class="subtitle">Caída desde un máximo de la curva de cierres hasta el fondo, de la cartera y de cada portafolio
+            dentro de ella (solo las operaciones que cuentan en la cartera, desde su incorporación).</p></div></div>
+        <div class="universe-table-wrap">
+          <table class="universe-table">
+            <thead id="wallet-valley-head"></thead>
+            <tbody id="wallet-valley-rows"></tbody>
+          </table>
+        </div>
+      </section>
+      <section id="wallet-curve-panel" class="panel-card audit-analysis-section" hidden>
+        <div class="panel-title"><div><p class="eyebrow">CURVA Y DRAWDOWN</p><h2 id="wallet-curve-title">Cartera</h2>
+          <p class="subtitle">Beneficio cerrado acumulado y, debajo, la distancia a su máximo día a día. Elige la cartera o un portafolio.</p></div></div>
+        <div id="wallet-curve-tabs" class="detail-actions wallet-curve-tabs" role="group" aria-label="Curva que se muestra"></div>
+        <div class="wallet-curve-heading"><h3>Beneficio acumulado</h3></div>
+        <div id="wallet-curve" class="audit-analysis-chart" aria-label="Beneficio acumulado"></div>
+        <div class="wallet-curve-heading"><h3>Drawdown (bajo el agua)</h3></div>
+        <div id="wallet-underwater" class="audit-analysis-chart" aria-label="Drawdown día a día"></div>
+        <div class="wallet-curve-heading"><h3 id="wallet-valleys-title">Valles y culpables</h3>
+          <p id="wallet-valleys-note" class="subtitle"></p></div>
+        <div id="wallet-valleys" class="portfolio-history-valleys"></div>
       </section>
     </div>
   </main>
@@ -101,6 +154,7 @@
   <script src="/manager_restart.js"></script>
   <script src="/main_nav.js"></script>
   <script src="/live_audit_schedule.js"></script>
+  <script src="/portfolio_curve_view.js"></script>
   <script>
     (() => {
       const byId = id => document.getElementById(id);
@@ -130,6 +184,7 @@
       let editingId = '';
       let summaryRequest = 0;
       let portfolioRequest = 0;
+      let curveKey = 'wallet';
       const brokers = new Map();
 
       async function request(url, options = {}) {
@@ -257,18 +312,120 @@
         byId('wallet-source').textContent = data.pending_comments ? ''
           : (source || 'La cuenta aún no tiene operaciones disponibles.') + calculated;
         summaryStatus.textContent = data.pending_comments ? 'Cálculo pendiente. Completa los comentarios de copia en Configuración.' : '';
+        const curves = available ? data.curves : null;
+        const wallet = curves?.wallet;
+        byId('wallet-drawdown').textContent = wallet ? loss(wallet.drawdown, data.currency) : '—';
+        byId('wallet-current-drawdown').textContent = wallet ? loss(wallet.current_drawdown, data.currency) : '—';
+        const deepest = wallet?.valleys?.[0];
+        byId('wallet-drawdown-note').textContent = deepest
+          ? 'Fondo el ' + day(deepest.trough_at) + (deepest.recovered_at ? ' · recuperado el ' + day(deepest.recovered_at) : ' · sin recuperar')
+          : '';
         byId('wallet-contributions').replaceChildren(...data.portfolios.map(row => {
           const line = document.createElement('tr');
           const title = document.createElement('th');
           title.scope = 'row';
           title.textContent = portfolioLabel(row);
-          const cell = document.createElement('td');
-          cell.textContent = row.missing_comment ? 'Falta el comentario de copia'
-            : available ? money(row.net, data.currency) : '—';
-          line.append(title, cell);
+          const cells = [row.net, row.drawdown, row.current_drawdown].map((value, index) => {
+            const cell = document.createElement('td');
+            if (row.missing_comment) cell.textContent = index ? '' : 'Falta el comentario de copia';
+            else if (!available) cell.textContent = '—';
+            else cell.textContent = index ? loss(value, data.currency) : money(value, data.currency);
+            if (available && index && value) cell.className = 'worse';
+            return cell;
+          });
+          line.append(title, ...cells);
           return line;
         }));
+        renderValleyComparison(data, curves);
+        renderCurves(data, curves);
         summary.hidden = false;
+      }
+
+      function loss(value, currency) {
+        return value ? '−' + money(value, currency) : money(0, currency);
+      }
+
+      function day(value) {
+        return value ? new Date(value).toLocaleDateString('es-ES') : '';
+      }
+
+      // Las tres curvas: la cartera y cada portafolio con lo que cuenta en ella.
+      function curveEntries(data, curves) {
+        return [
+          {key: 'wallet', label: 'Cartera', curve: curves.wallet},
+          ...data.portfolios.map(row => ({key: row.key, label: row.name || '#' + row.portfolio_id, curve: curves.portfolios[row.key]})),
+        ].filter(entry => entry.curve);
+      }
+
+      function valleyCell(valley) {
+        const cell = document.createElement('td');
+        if (!valley) {
+          cell.textContent = '—';
+          return cell;
+        }
+        const depth = document.createElement('strong');
+        depth.className = 'worse';
+        depth.textContent = '−' + amount.format(valley.depth);
+        const dates = document.createElement('small');
+        dates.textContent = day(valley.started_at) + ' → ' + day(valley.trough_at)
+          + (valley.recovered_at ? '' : ' · sin recuperar');
+        cell.append(depth, dates);
+        return cell;
+      }
+
+      function renderValleyComparison(data, curves) {
+        const panel = byId('wallet-valleys-panel');
+        panel.hidden = !curves;
+        if (!curves) return;
+        const entries = curveEntries(data, curves);
+        const head = document.createElement('tr');
+        for (const text of ['#', ...entries.map(entry => entry.label)]) {
+          const cell = document.createElement('th');
+          cell.scope = 'col';
+          cell.textContent = text;
+          head.append(cell);
+        }
+        byId('wallet-valley-head').replaceChildren(head);
+        byId('wallet-valley-rows').replaceChildren(...[0, 1, 2, 3, 4].map(index => {
+          const line = document.createElement('tr');
+          const rank = document.createElement('th');
+          rank.scope = 'row';
+          rank.textContent = 'Valle ' + (index + 1);
+          line.append(rank, ...entries.map(entry => valleyCell(entry.curve.valleys[index])));
+          return line;
+        }));
+      }
+
+      function showCurve(entries, currency) {
+        const entry = entries.find(item => item.key === curveKey) || entries[0];
+        curveKey = entry.key;
+        byId('wallet-curve-title').textContent = entry.label;
+        byId('wallet-curve-tabs').replaceChildren(...entries.map(item => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = item.label;
+          button.className = item.key === entry.key ? '' : 'secondary';
+          button.setAttribute('aria-pressed', String(item.key === entry.key));
+          button.addEventListener('click', () => { curveKey = item.key; showCurve(entries, currency); });
+          return button;
+        }));
+        PortfolioCurveView.renderCurve(byId('wallet-curve'), entry.curve.curve, {title: 'Beneficio acumulado de ' + entry.label});
+        PortfolioCurveView.renderCurve(byId('wallet-underwater'), entry.curve.underwater,
+          {underwater: true, title: 'Drawdown de ' + entry.label});
+        const isWallet = entry.key === 'wallet';
+        byId('wallet-valleys-title').textContent = isWallet ? 'Valles y culpables' : 'Valles';
+        byId('wallet-valleys-note').textContent = isWallet
+          ? 'Culpa: lo que aportó cada portafolio desde el máximo hasta el fondo, como parte de la caída (' + currency
+            + '). Suman 100 %; una parte negativa es un portafolio que ganó mientras la cartera caía.'
+          : 'Valles de este portafolio con sus propias operaciones dentro de la cartera.';
+        PortfolioCurveView.mountValleys(byId('wallet-valleys'), entry.curve.valleys,
+          {breakdown: isWallet ? 'portfolios' : 'none'});
+      }
+
+      function renderCurves(data, curves) {
+        const panel = byId('wallet-curve-panel');
+        panel.hidden = !curves;
+        if (curves) showCurve(curveEntries(data, curves), data.currency);
       }
 
       async function loadSummary() {
