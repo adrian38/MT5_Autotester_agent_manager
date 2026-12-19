@@ -251,7 +251,11 @@
           snapshot: 'Operaciones cerradas del sondeo de la cuenta',
           audit: 'Operaciones cerradas que constan en auditorías archivadas',
         }[data.source];
-        byId('wallet-source').textContent = data.pending_comments ? '' : (source || 'La cuenta aún no tiene operaciones disponibles.');
+        const calculated = data.calculated_at
+          ? ' · Calculado: ' + new Date(data.calculated_at).toLocaleString('es-ES', {dateStyle: 'short', timeStyle: 'short'})
+          : '';
+        byId('wallet-source').textContent = data.pending_comments ? ''
+          : (source || 'La cuenta aún no tiene operaciones disponibles.') + calculated;
         summaryStatus.textContent = data.pending_comments ? 'Cálculo pendiente. Completa los comentarios de copia en Configuración.' : '';
         byId('wallet-contributions').replaceChildren(...data.portfolios.map(row => {
           const line = document.createElement('tr');
@@ -424,6 +428,12 @@
       add.addEventListener('click', addMember);
       byId('wallet-form').addEventListener('submit', saveWallet);
       refresh.addEventListener('click', refreshCatalog);
+      // La configuración puede cambiar en otra pestaña o con el manager recién
+      // desplegado: al volver a la pantalla se relee y se recalcula, salvo si
+      // se está editando, para no pisar el formulario abierto.
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && !dialog.open && !refresh.disabled) refreshCatalog();
+      });
       refreshCatalog();
     })();
   </script>

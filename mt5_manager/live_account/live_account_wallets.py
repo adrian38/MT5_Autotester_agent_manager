@@ -1,6 +1,7 @@
 """Carteras comerciales y atribución por comentario de apertura."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
 from ..common import load_json, safe_int, save_json
@@ -211,6 +212,8 @@ def _owner(
 
 
 def wallet_summary(server: Any, wallet: dict[str, Any]) -> dict[str, Any]:
+    """Se calcula entero en cada petición, con la definición guardada en ese momento."""
+    calculated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     accounts = inventory(server)
     account = accounts.get(wallet["account"])
     if account is None:
@@ -234,6 +237,7 @@ def wallet_summary(server: Any, wallet: dict[str, Any]) -> dict[str, Any]:
     if any(group["missing_comment"] for group in groups.values()):
         return {
             "currency": "", "source": "", "updated_at": "", "net": None, "pending_comments": True,
+            "calculated_at": calculated_at,
             "portfolios": [{**group, "net": None} for group in groups.values()],
         }
     history, record, audit_owners, source = _operation_history(server, account)
@@ -249,7 +253,7 @@ def wallet_summary(server: Any, wallet: dict[str, Any]) -> dict[str, Any]:
     return {
         "currency": record.get("currency", ""), "source": source, "updated_at": record.get("updated_at", ""),
         "net": sum(group["net"] for group in groups.values()), "pending_comments": False,
-        "portfolios": list(groups.values()),
+        "calculated_at": calculated_at, "portfolios": list(groups.values()),
     }
 
 

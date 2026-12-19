@@ -19,6 +19,14 @@ El comentario explícito prevalece sobre la asignación del resto y sobre el
 cuadre archivado para que un cierre cuente una sola vez. Si falta el sondeo,
 los resultados disponibles proceden de las auditorías archivadas.
 
+El resumen no se guarda: cada petición lo calcula con la definición vigente y
+devuelve `calculated_at`, que la pantalla muestra junto al origen. Guardar la
+configuración vuelve a pedirlo, y la pantalla también relee definiciones y
+resumen al volver a estar visible (sin pisar el diálogo abierto). Así una
+pestaña abierta antes de un cambio o de un despliegue no sigue enseñando el
+neto anterior; eso es lo que pasó el 2026-12-19 con Profalgo_Robo, que el
+servidor ya calculaba desde el 27 de mayo (1.957,64 EUR con el sondeo del 18).
+
 ## Atribución anterior por cuenta comercial
 
 Carteras reúne por login y servidor los portafolios asociados a una cuenta

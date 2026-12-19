@@ -144,6 +144,27 @@ class WalletRoutesTests(unittest.TestCase):
         self.assertIsNone(result["net"])
         self.assertEqual([row["net"] for row in result["portfolios"]], [None, None])
 
+    def test_wallet_summary_recalculates_after_the_configuration_changes(self):
+        body = self.copied_wallet()
+        direct, copied = body["portfolios"]
+        direct["receives_remainder"] = True
+        copied["copy_comment"] = "p280"
+        wallet = self.request("/api/carteras/definiciones", body)
+        default = {"position_id": 1, "open_time": "2026-11-27T15:00:00+00:00",
+                   "close_time": "2026-11-30T14:00:00+00:00", "comment": "", "profit": 11}
+        copy = {**default, "position_id": 2, "comment": "p280", "profit": 6}
+        self.archive({"closed": [default, copy]})
+        path = "/api/carteras/resumen?wallet=" + wallet["id"]
+        first = self.request(path)
+        self.assertEqual(first["net"], 17)
+        self.assertTrue(first["calculated_at"])
+
+        direct["added_on"] = "2026-11-28"
+        self.request("/api/carteras/definiciones", {**body, "id": wallet["id"]})
+        result = self.request(path)
+        self.assertEqual(result["net"], 6)
+        self.assertEqual([row["net"] for row in result["portfolios"]], [0, 6])
+
     def test_wallet_definitions_reject_new_grid_and_monthly_members(self):
         path = "/api/carteras/definiciones"
         ubs = {"node_id": "commercial", "scope": "full_history", "portfolio_id": 19,
