@@ -24,6 +24,7 @@
       align-items: end; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
     .wallet-members li + li { margin-top: 12px; }
     .wallet-members strong { align-self: center; overflow-wrap: anywhere; }
+    .wallet-remainder { margin-top: 12px; }
     .wallet-comment { grid-column: 1 / -1; }
     .wallet-actions { align-items: center; }
     .wallet-feedback { display: grid; gap: 4px; margin-inline-end: auto; color: var(--muted); font-size: 13px; }
@@ -80,6 +81,10 @@
             <button type="button" class="secondary" id="wallet-add" disabled>Añadir portafolio</button>
           </div>
           <ul class="wallet-members" id="wallet-members"></ul>
+          <label class="wallet-remainder" id="wallet-remainder-field" hidden>
+            Portafolio para el resto de operaciones
+            <select id="wallet-remainder"></select>
+          </label>
         </fieldset>
         <div class="builder-actions wallet-actions">
           <div class="wallet-feedback">
@@ -105,6 +110,7 @@
       const account = byId('wallet-account');
       const picker = byId('wallet-portfolio');
       const add = byId('wallet-add');
+      const remainder = byId('wallet-remainder');
       const error = byId('wallet-error');
       const dialog = byId('wallet-dialog');
       const configure = byId('wallet-configure');
@@ -158,7 +164,8 @@
 
       function copyCommentField(row, title) {
         const sources = auditedAccounts(row);
-        const required = Boolean(account.value && sources.length && !sources.includes(account.value));
+        const differentAccount = Boolean(account.value && sources.length && !sources.includes(account.value));
+        const required = differentAccount || (!row.receives_remainder && memberRows.some(member => member.receives_remainder));
         if (!required && sources.includes(account.value) && !row.copy_comment) return null;
         const label = document.createElement('label');
         label.className = 'wallet-comment';
@@ -171,7 +178,7 @@
         input.setAttribute('aria-label', label.textContent + ' de ' + title);
         input.addEventListener('input', () => { row.copy_comment = input.value; });
         label.append(input);
-        if (required) {
+        if (differentAccount) {
           const hint = document.createElement('small');
           const sourcesText = sources.map(key => {
             const source = accounts.get(key);
@@ -210,6 +217,11 @@
 
       function renderMembers() {
         byId('wallet-members').replaceChildren(...memberRows.map(memberItem));
+        remainder.replaceChildren(new Option('Usar la atribución de auditoría', ''),
+          ...memberRows.map((row, index) => new Option(portfolioLabel(row), String(index))));
+        const selected = memberRows.findIndex(row => row.receives_remainder);
+        remainder.value = selected < 0 ? '' : String(selected);
+        byId('wallet-remainder-field').hidden = !memberRows.length;
         showStart();
       }
 
@@ -233,15 +245,14 @@
       }
 
       function renderSummary(data) {
-        const available = Boolean(data.source);
-        const missing = data.portfolios.some(row => row.missing_comment);
-        byId('wallet-net').textContent = available && data.portfolios.some(row => !row.missing_comment)
-          ? money(data.net, data.currency) : '—';
-        byId('wallet-source').textContent = {
+        const available = Boolean(data.source) && !data.pending_comments;
+        byId('wallet-net').textContent = available ? money(data.net, data.currency) : '—';
+        const source = {
           snapshot: 'Operaciones cerradas del sondeo de la cuenta',
           audit: 'Operaciones cerradas que constan en auditorías archivadas',
-        }[data.source] || 'La cuenta aún no tiene operaciones disponibles.';
-        summaryStatus.textContent = missing ? 'Faltan comentarios de copia. Completa la configuración para incluir esos portafolios.' : '';
+        }[data.source];
+        byId('wallet-source').textContent = data.pending_comments ? '' : (source || 'La cuenta aún no tiene operaciones disponibles.');
+        summaryStatus.textContent = data.pending_comments ? 'Cálculo pendiente. Completa los comentarios de copia en Configuración.' : '';
         byId('wallet-contributions').replaceChildren(...data.portfolios.map(row => {
           const line = document.createElement('tr');
           const title = document.createElement('th');
@@ -403,6 +414,10 @@
       dialog.addEventListener('cancel', event => { if (fields.disabled) event.preventDefault(); });
       account.addEventListener('change', () => {
         for (const row of memberRows) row.copy_comment = '';
+        renderMembers();
+      });
+      remainder.addEventListener('change', () => {
+        memberRows.forEach((row, index) => { row.receives_remainder = String(index) === remainder.value; });
         renderMembers();
       });
       picker.addEventListener('change', () => { add.disabled = !picker.value; });

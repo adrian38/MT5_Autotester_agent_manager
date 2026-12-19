@@ -9,11 +9,15 @@ ese portafolio en la definición de la cartera. Se compara el comentario
 completo, normalizando espacios y mayúsculas, y solo puede
 identificar un portafolio de esa cartera.
 
-El neto suma únicamente cierres atribuidos a portafolios de la cartera, desde
-la fecha de apertura en que se incorporó cada uno. El comentario explícito
-prevalece sobre el cuadre archivado para que un cierre cuente una sola vez. Si
-falta el comentario de una copia ya guardada, la pantalla lo señala. Si falta
-el sondeo, los resultados disponibles proceden de las auditorías archivadas.
+El neto suma cierres según la fecha de apertura y la incorporación de cada
+portafolio. La configuración puede asignar las operaciones cuyo comentario no
+coincide con ninguna copia al portafolio elegido para el resto. Si se configura
+ese portafolio, los demás requieren su propio comentario. Mientras falte un
+comentario obligatorio, quedan pendientes el neto y todos los aportes.
+
+El comentario explícito prevalece sobre la asignación del resto y sobre el
+cuadre archivado para que un cierre cuente una sola vez. Si falta el sondeo,
+los resultados disponibles proceden de las auditorías archivadas.
 
 ## Atribución anterior por cuenta comercial
 

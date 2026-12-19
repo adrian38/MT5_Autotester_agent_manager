@@ -8,7 +8,10 @@ import urllib.request
 from pathlib import Path
 from unittest.mock import patch
 
+from mt5_manager.common import load_json, save_json
+from mt5_manager.live_account import live_account_wallets
 from mt5_manager.live_account.live_account_operations import report_operations
+from mt5_manager.manager.manager_account_routes import WALLET_DEFINITIONS_FILE
 from mt5_manager.manager.manager import ManagerServer
 from tests.portfolio.test_mt5_account_history import DEALS, _closed_row, _report
 from tools.package_layout import static_source
@@ -108,6 +111,38 @@ class WalletRoutesTests(unittest.TestCase):
         self.assertEqual((result["source"], result["currency"], result["net"]), ("snapshot", "EUR", 7))
         self.assertEqual([(row["name"], row["net"]) for row in result["portfolios"]],
                          [("Directo", -2), ("IC Prop", 9)])
+
+    def test_wallet_remainder_only_counts_closes_without_a_configured_copy_comment(self):
+        body = self.copied_wallet()
+        direct, copied = body["portfolios"]
+        direct["receives_remainder"] = True
+        copied["copy_comment"] = "p280"
+        wallet = self.request("/api/carteras/definiciones", body)
+        default = {"position_id": 1, "open_time": "2026-11-27T15:00:00+00:00",
+                   "close_time": "2026-11-30T14:00:00+00:00", "comment": "", "profit": 11}
+        copy = {**default, "position_id": 2, "comment": " P280 ", "profit": 6}
+        before_copy = {**copy, "position_id": 3, "open_time": "2026-11-26T14:00:00+00:00", "profit": 40}
+        other = {**default, "position_id": 4, "comment": "p280 antiguo", "profit": -2}
+        self.archive({"closed": [default, copy, before_copy, other]})
+        path = "/api/carteras/resumen?wallet=" + wallet["id"]
+        result = self.request(path)
+        self.assertEqual(result["net"], 15)
+        self.assertEqual([row["net"] for row in result["portfolios"]], [9, 6])
+
+        # Reproduce una definición anterior sin comentario y sin auditoría de la copia.
+        storage = self.manager.live_accounts.directory / WALLET_DEFINITIONS_FILE
+        definitions = load_json(storage)
+        definitions[wallet["id"]]["portfolios"][1]["copy_comment"] = ""
+        save_json(storage, definitions)
+        self.manager.live_audit_settings.state.side_effect = lambda node: (
+            {"profiles": {"audit-19": self.profile}} if node == "commercial" else {"profiles": {}}
+        )
+        with patch.object(live_account_wallets, "_operation_history") as history:
+            result = self.request(path)
+        history.assert_not_called()
+        self.assertTrue(result["pending_comments"])
+        self.assertIsNone(result["net"])
+        self.assertEqual([row["net"] for row in result["portfolios"]], [None, None])
 
     def test_wallet_definitions_reject_new_grid_and_monthly_members(self):
         path = "/api/carteras/definiciones"

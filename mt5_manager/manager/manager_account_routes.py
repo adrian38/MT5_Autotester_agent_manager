@@ -298,15 +298,21 @@ def _wallet_member(row: dict[str, Any], node_ids: set[str]) -> dict[str, Any]:
         "node_id": node_id, "scope": normalize_portfolio_scope(row.get("scope")),
         "portfolio_id": portfolio_id, "name": str(row.get("name") or "").strip()[:240],
         "added_on": added, "created_on": created, "start_on": added or created, "copy_comment": comment,
+        "receives_remainder": row.get("receives_remainder") is True,
     }
 
 
 def _validate_wallet_comments(members: list[dict[str, Any]], account: str, accounts: dict[str, Any]) -> None:
+    remainder_count = sum(member["receives_remainder"] for member in members)
+    if remainder_count > 1:
+        raise ValueError("Solo un portafolio puede recibir el resto de operaciones")
     audited = live_account_wallets.audit_accounts(accounts)
     comments = set()
     for member in members:
         comment = comment_key(member["copy_comment"])
-        if not comment and live_account_wallets.needs_copy_comment(member, account, audited):
+        if not comment and live_account_wallets.needs_copy_comment(
+            member, account, audited, has_remainder=bool(remainder_count),
+        ):
             name = member["name"] or f"#{member['portfolio_id']}"
             raise ValueError(f"Indica el comentario de copia de {name} para esta cuenta")
         if comment:

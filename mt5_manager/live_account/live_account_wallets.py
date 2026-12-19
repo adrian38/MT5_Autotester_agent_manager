@@ -102,8 +102,10 @@ def audit_accounts(accounts: dict[str, Any]) -> dict[str, set[str]]:
 
 
 def needs_copy_comment(
-    portfolio: dict[str, Any], account: str, audited: dict[str, set[str]],
+    portfolio: dict[str, Any], account: str, audited: dict[str, set[str]], *, has_remainder: bool = False,
 ) -> bool:
+    if has_remainder and not portfolio.get("receives_remainder"):
+        return True
     sources = audited.get(_portfolio_key(portfolio), set())
     return bool(sources) and account not in sources
 
@@ -214,26 +216,40 @@ def wallet_summary(server: Any, wallet: dict[str, Any]) -> dict[str, Any]:
     if account is None:
         raise KeyError("La cuenta de esta cartera ya no está disponible")
     audited = audit_accounts(accounts)
+    remainder = next(
+        (_portfolio_key(member) for member in wallet["portfolios"] if member.get("receives_remainder")),
+        "",
+    )
     groups = {}
     owners = {}
     for member in wallet["portfolios"]:
         key = _portfolio_key(member)
         comment = comment_key(member.get("copy_comment"))
+        missing = not comment and needs_copy_comment(member, account["key"], audited, has_remainder=bool(remainder))
         groups[key] = {
-            **member, "net": 0.0, "missing_comment": not comment and needs_copy_comment(member, account["key"], audited),
+            **member, "net": 0.0, "missing_comment": missing,
         }
         if comment:
             owners[comment] = key
+    if any(group["missing_comment"] for group in groups.values()):
+        return {
+            "currency": "", "source": "", "updated_at": "", "net": None, "pending_comments": True,
+            "portfolios": [{**group, "net": None} for group in groups.values()],
+        }
     history, record, audit_owners, source = _operation_history(server, account)
     for row in history.get("closed", []):
-        key, _ = _owner(row, owners, audit_owners)
+        if remainder:
+            key = owners.get(comment_key(row.get("comment")), remainder)
+        else:
+            key, _ = _owner(row, owners, audit_owners)
         group = groups.get(key)
         # La fecha de incorporación se aplica a la apertura, incluso si se cerró después.
         if group and str(row.get("open_time") or "")[:10] >= group["start_on"]:
             group["net"] += row.get("profit", 0.0)
     return {
         "currency": record.get("currency", ""), "source": source, "updated_at": record.get("updated_at", ""),
-        "net": sum(group["net"] for group in groups.values()), "portfolios": list(groups.values()),
+        "net": sum(group["net"] for group in groups.values()), "pending_comments": False,
+        "portfolios": list(groups.values()),
     }
 
 
