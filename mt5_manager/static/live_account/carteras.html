@@ -168,7 +168,8 @@
         return [...latest.values()];
       }
 
-      async function readPortfolios(node, scope) {
+      async function readPortfolios(node) {
+        const scope = 'full_history';
         const url = '/api/nodes/' + encodeURIComponent(node.id) + '/portfolios?scope=' + scope;
         const data = await request(url);
         if (data.node?.broker) brokers.set(node.id, data.node.broker);
@@ -181,8 +182,7 @@
       async function loadPortfolios(nodes) {
         add.disabled = true;
         picker.replaceChildren(new Option('Cargando portafolios…', ''));
-        const scopes = ['full_history', 'monthly', 'grid'];
-        const results = await Promise.allSettled(nodes.flatMap(node => scopes.map(scope => readPortfolios(node, scope))));
+        const results = await Promise.allSettled(nodes.map(readPortfolios));
         const loaded = results.filter(result => result.status === 'fulfilled');
         const partial = loaded.length !== results.length;
         available = loaded.flatMap(result => result.value)

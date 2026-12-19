@@ -63,6 +63,26 @@ class WalletRoutesTests(unittest.TestCase):
     def detail(self, **filters):
         return self.request("/api/carteras?" + urllib.parse.urlencode({"account": ACCOUNT, **filters}))
 
+    def test_wallet_definitions_reject_new_grid_and_monthly_members(self):
+        path = "/api/carteras/definiciones"
+        ubs = {"node_id": "commercial", "scope": "full_history", "portfolio_id": 19,
+               "created_on": "2026-10-12"}
+        body = {"name": "Mi cartera", "account": ACCOUNT, "portfolios": [ubs]}
+        saved = self.request(path, body)
+        for scope in ("grid", "monthly"):
+            excluded = {**ubs, "scope": scope, "portfolio_id": 28}
+            for changes in (
+                {**body, "name": "Cartera nueva", "portfolios": [excluded]},
+                {**body, "id": saved["id"], "portfolios": [ubs, excluded]},
+            ):
+                with self.subTest(scope=scope, editing="id" in changes):
+                    with self.assertRaises(urllib.error.HTTPError) as failure:
+                        self.request(path, changes)
+                    with failure.exception as response:
+                        self.assertEqual(response.code, 400)
+                        self.assertEqual(json.load(response)["error"], "Solo se pueden añadir portafolios UBS")
+        self.assertEqual(self.request(path)["wallets"], [saved])
+
     def test_commercial_account_groups_native_positions_across_brokers(self):
         copied = _closed_row("2026.10.19 15:34:30", "772603812", "EURUSD", "buy", "0.08",
                              "1.1", "0", "0", "2026.10.22 22:08:39", "1.2", "-1", "0", "10")

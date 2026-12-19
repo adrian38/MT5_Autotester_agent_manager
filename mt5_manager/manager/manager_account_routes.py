@@ -257,6 +257,10 @@ def _wallet_definitions(path) -> dict[str, Any]:
     return load_json(path) if path.is_file() else {}
 
 
+def _wallet_member_key(row: dict[str, Any]) -> tuple[str, str, int]:
+    return row["node_id"], row["scope"], row["portfolio_id"]
+
+
 def _wallet_member(row: dict[str, Any], node_ids: set[str]) -> dict[str, Any]:
     node_id = str(row.get("node_id") or "")
     portfolio_id = safe_int(str(row.get("portfolio_id")))
@@ -288,7 +292,7 @@ def _wallet_definition(server, body: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Añade al menos un portafolio a la cartera")
     node_ids = {str(node["id"]) for node in server.nodes}
     members = [_wallet_member(row, node_ids) for row in rows]
-    unique = {(row["node_id"], row["scope"], row["portfolio_id"]) for row in members}
+    unique = {_wallet_member_key(row) for row in members}
     if len(unique) != len(members):
         raise ValueError("Cada portafolio solo puede añadirse una vez a la cartera")
     return {
@@ -305,6 +309,11 @@ def _save_wallet_definition(server, body: dict[str, Any]) -> dict[str, Any]:
         definitions = _wallet_definitions(path)
         if requested_id and requested_id not in definitions:
             raise ValueError("La cartera ya no está disponible")
+        previous = definitions.get(requested_id, {}).get("portfolios", [])
+        previous_keys = {_wallet_member_key(row) for row in previous}
+        if any(row["scope"] != "full_history" and _wallet_member_key(row) not in previous_keys
+               for row in wallet["portfolios"]):
+            raise ValueError("Solo se pueden añadir portafolios UBS")
         if any(row["name"].casefold() == wallet["name"].casefold()
                for key, row in definitions.items() if key != requested_id):
             raise ValueError("Ya hay una cartera con ese nombre")
