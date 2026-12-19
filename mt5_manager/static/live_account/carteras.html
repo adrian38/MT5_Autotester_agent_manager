@@ -9,14 +9,25 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icon-180.png">
   <style>
-    #wallet-form fieldset { min-width: 0; margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; }
+    .wallet-card { max-width: 76rem; margin-inline: auto; }
+    .wallet-card .wallet-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+    .wallet-card .wallet-portfolios, .wallet-card label { min-width: 0; }
+    .wallet-selector { max-width: 26rem; margin-bottom: 18px; }
     .wallet-picker { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
-    .wallet-picker label { flex: 1 1 220px; min-width: 0; }
+    .wallet-picker label { flex: 1 1 220px; }
     .wallet-members { list-style: none; padding: 0; margin: 12px 0 0; }
-    .wallet-members li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 1fr) auto;
-      align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+    .wallet-members li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem) auto;
+      align-items: end; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .wallet-members li + li { margin-top: 12px; }
+    .wallet-members strong { align-self: center; overflow-wrap: anywhere; }
+    .wallet-actions { align-items: center; }
+    .wallet-feedback { display: grid; gap: 4px; margin-inline-end: auto; color: var(--muted); font-size: 13px; }
     #wallet-error { color: var(--danger); margin-top: 10px; }
-    @media (max-width: 560px) { .wallet-members li { grid-template-columns: 1fr; } }
+    .wallet-members:empty, #wallet-error:empty { display: none; }
+    @media (max-width: 560px) {
+      .wallet-members li { grid-template-columns: minmax(0, 1fr) auto; }
+      .wallet-members strong { grid-column: 1 / -1; }
+    }
   </style>
 </head>
 <body>
@@ -28,27 +39,33 @@
     </nav>
   </header>
   <main>
-    <form id="wallet-form">
-      <fieldset id="wallet-fields" disabled aria-label="Configuración de la cartera">
-        <legend><label>Cartera<select id="wallet" disabled><option value="">Nueva cartera</option></select></label></legend>
-        <div class="form-grid">
-          <label>Nombre de la cartera<input id="wallet-name" required maxlength="120"></label>
-          <label>Cuenta real<select id="wallet-account" required></select></label>
-        </div>
-        <fieldset>
-          <legend>Portafolios</legend>
-          <div class="wallet-picker">
-            <label>Portafolio guardado<select id="wallet-portfolio" disabled></select></label>
-            <button type="button" class="secondary" id="wallet-add" disabled>Añadir portafolio</button>
+    <section class="panel-card portfolio-builder wallet-card" aria-label="Configuración de la cartera">
+      <form id="wallet-form">
+        <fieldset class="wallet-fields" id="wallet-fields" disabled aria-label="Configuración de la cartera">
+          <label class="wallet-selector">Cartera<select id="wallet" disabled><option value="">Nueva cartera</option></select></label>
+          <div class="form-grid">
+            <label>Nombre de la cartera<input id="wallet-name" required maxlength="120"></label>
+            <label>Cuenta real<select id="wallet-account" required></select></label>
           </div>
-          <ul class="wallet-members" id="wallet-members"></ul>
+          <fieldset class="wallet-portfolios">
+            <legend>Portafolios</legend>
+            <div class="wallet-picker">
+              <label>Portafolio guardado<select id="wallet-portfolio" disabled></select></label>
+              <button type="button" class="secondary" id="wallet-add" disabled>Añadir portafolio</button>
+            </div>
+            <ul class="wallet-members" id="wallet-members"></ul>
+          </fieldset>
+          <div class="builder-actions wallet-actions">
+            <div class="wallet-feedback">
+              <p id="wallet-start"></p>
+              <p id="wallet-status" role="status"></p>
+            </div>
+            <button type="submit">Guardar cartera</button>
+          </div>
         </fieldset>
-        <button type="submit">Guardar cartera</button>
-        <span id="wallet-start"></span>
-        <span id="wallet-status" role="status"></span>
-      </fieldset>
-    </form>
-    <p id="wallet-error" role="alert"></p>
+        <p id="wallet-error" role="alert"></p>
+      </form>
+    </section>
   </main>
   <script src="/web_push.js"></script>
   <script src="/manager_restart.js"></script>

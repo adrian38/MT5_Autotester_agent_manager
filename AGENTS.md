@@ -322,6 +322,13 @@ del paquete, más `generation/` (el `index.html` histórico y Universo) y
 iconos) más lo que montan varias pantallas: la campana, el ojo de las
 contraseñas, los tres botones de cita y las primitivas compartidas a propósito.
 
+**Reutilizar los componentes visuales existentes.** Antes de tocar una pantalla,
+localiza y usa el marcado, las clases y los scripts compartidos de cabeceras,
+paneles, formularios, botones, tablas y estados que ya existan. Conserva sus
+márgenes, alineación y comportamiento adaptable. Limita los estilos locales a
+la distribución específica de la pantalla y verifica el resultado en el navegador
+con los tamaños de escritorio y móvil pertinentes.
+
 Lo raro de este reparto es que **el espacio de nombres de la URL no se movió**:
 cada página referencia a sus hermanos en absoluto (`src="/app.js"`), `sw.js`
 sólo manda desde su carpeta hacia abajo y el manifiesto declara `scope: "/"`.
