@@ -122,6 +122,21 @@ def _improvement_origin(
         origin["added_count"] = int(added)
     return origin
 
+def _saved_revision(
+    inputs: dict[str, Any], seasonal: dict[str, Any], origin: dict[str, Any],
+) -> dict[str, Any]:
+    improvement = seasonal.get("portfolio_improvement") or {}
+    if improvement.get("imported_lineage"):
+        # Los ID históricos de una importación pueden pertenecer a otra memoria.
+        return {key: origin[key] for key in ("source_uid", "root_uid") if origin.get(key)}
+    repair = seasonal.get("portfolio_repair") or {}
+    parent = safe_int(
+        inputs.get("repair_source_portfolio_id") or repair.get("source_portfolio_id")
+        or origin.get("source_id"),
+    )
+    return {"source_id": parent} if parent > 0 else {}
+
+
 def _annotate_improvement_lineage(
     portfolios: list[dict[str, Any]], rows: list[Any], value: Callable[..., Any],
 ) -> None:
@@ -136,7 +151,12 @@ def _annotate_improvement_lineage(
             metrics = json.loads(value(row, "metrics_json", "{}") or "{}")
             inputs = metrics.get("inputs") or {}
             portfolio["alias"] = normalize_portfolio_alias(inputs.get("portfolio_alias"))
-            audit = (metrics.get("seasonal_validation") or {}).get("portfolio_improvement") or {}
+            seasonal = metrics.get("seasonal_validation") or {}
+            audit = seasonal.get("portfolio_improvement") or {}
+            uid = _valid_portfolio_uid(inputs.get("portfolio_uid") or audit.get("portfolio_uid"))
+            if uid:
+                portfolio["portfolio_uid"] = uid
+            origin = {}
             source_id = int(inputs.get("improvement_source_portfolio_id") or audit.get("source_portfolio_id") or 0)
             mode = inputs.get("improvement_portfolio_type") or audit.get("target_portfolio_type") or inputs.get("portfolio_type")
             if source_id > 0 and mode in TYPE_LABELS:
@@ -149,6 +169,8 @@ def _annotate_improvement_lineage(
                 ).strip()
                 origin["label"] = visible_label
                 portfolio["name"] = visible_label
+            if revision := _saved_revision(inputs, seasonal, origin):
+                portfolio["revision"] = revision
         except (ValueError, TypeError, AttributeError):
             pass
 

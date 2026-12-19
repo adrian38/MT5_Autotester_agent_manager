@@ -138,12 +138,42 @@
         renderMembers();
       }
 
+      function revisionFamily(row, byId, byUid) {
+        const seen = new Set();
+        let current = row;
+        while (!seen.has(current.id)) {
+          seen.add(current.id);
+          const revision = current.revision || {};
+          const parent = byId.get(revision.source_id) || byUid.get(revision.source_uid) || byUid.get(revision.root_uid);
+          if (parent) {
+            current = parent;
+            continue;
+          }
+          const uid = revision.root_uid || revision.source_uid;
+          return uid ? 'uid:' + uid : 'id:' + (revision.source_id || current.id);
+        }
+        return 'id:' + row.id;
+      }
+
+      function latestPortfolios(rows) {
+        const byId = new Map(rows.map(row => [row.id, row]));
+        const byUid = new Map(rows.filter(row => row.portfolio_uid).map(row => [row.portfolio_uid, row]));
+        const latest = new Map();
+        const ranked = rows.map(row => ({row, time: Date.parse(row.created_at) || 0}))
+          .sort((a, b) => b.time - a.time || b.row.id - a.row.id);
+        for (const {row} of ranked) {
+          const key = revisionFamily(row, byId, byUid);
+          if (!latest.has(key)) latest.set(key, row);
+        }
+        return [...latest.values()];
+      }
+
       async function readPortfolios(node, scope) {
         const url = '/api/nodes/' + encodeURIComponent(node.id) + '/portfolios?scope=' + scope;
         const data = await request(url);
         if (data.node?.broker) brokers.set(node.id, data.node.broker);
-        return (data.portfolios || []).map(row => ({
-          node_id: node.id, scope, portfolio_id: Number(row.id), name: row.alias || row.name || '',
+        return latestPortfolios(data.portfolios || []).map(row => ({
+          node_id: node.id, scope, portfolio_id: Number(row.id), name: String(row.alias || '').trim() || row.name || '',
           created_on: String(row.created_at || '').slice(0, 10), added_on: '',
         }));
       }
