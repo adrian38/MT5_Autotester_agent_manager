@@ -9,10 +9,14 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icon-180.png">
   <style>
-    .wallet-card { max-width: 76rem; margin-inline: auto; }
-    .wallet-card .wallet-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
-    .wallet-card .wallet-portfolios, .wallet-card label { min-width: 0; }
-    .wallet-selector { max-width: 26rem; margin-bottom: 18px; }
+    .wallet-page { max-width: 90rem; margin-inline: auto; }
+    .wallet-toolbar { margin-bottom: 18px; }
+    .wallet-toolbar label { max-width: 26rem; }
+    .wallet-net { margin-bottom: 18px; }
+    .wallet-contributions .universe-table td:last-child, .wallet-contributions .universe-table th:last-child { text-align: right; }
+    .wallet-contributions td { overflow-wrap: anywhere; }
+    .wallet-configuration .wallet-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+    .wallet-configuration .wallet-portfolios, .wallet-picker label { min-width: 0; }
     .wallet-picker { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
     .wallet-picker label { flex: 1 1 220px; }
     .wallet-members { list-style: none; padding: 0; margin: 12px 0 0; }
@@ -20,6 +24,7 @@
       align-items: end; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
     .wallet-members li + li { margin-top: 12px; }
     .wallet-members strong { align-self: center; overflow-wrap: anywhere; }
+    .wallet-comment { grid-column: 1 / -1; }
     .wallet-actions { align-items: center; }
     .wallet-feedback { display: grid; gap: 4px; margin-inline-end: auto; color: var(--muted); font-size: 13px; }
     #wallet-error { color: var(--danger); margin-top: 10px; }
@@ -38,35 +43,55 @@
       <button id="refresh" type="button" class="secondary" disabled>Actualizar</button>
     </nav>
   </header>
-  <main>
-    <section class="panel-card portfolio-builder wallet-card" aria-label="Configuración de la cartera">
-      <form id="wallet-form">
-        <fieldset class="wallet-fields" id="wallet-fields" disabled aria-label="Configuración de la cartera">
-          <label class="wallet-selector">Cartera<select id="wallet" disabled><option value="">Nueva cartera</option></select></label>
-          <div class="form-grid">
-            <label>Nombre de la cartera<input id="wallet-name" required maxlength="120"></label>
-            <label>Cuenta real<select id="wallet-account" required></select></label>
-          </div>
-          <fieldset class="wallet-portfolios">
-            <legend>Portafolios</legend>
-            <div class="wallet-picker">
-              <label>Portafolio guardado<select id="wallet-portfolio" disabled></select></label>
-              <button type="button" class="secondary" id="wallet-add" disabled>Añadir portafolio</button>
-            </div>
-            <ul class="wallet-members" id="wallet-members"></ul>
-          </fieldset>
-          <div class="builder-actions wallet-actions">
-            <div class="wallet-feedback">
-              <p id="wallet-start"></p>
-              <p id="wallet-status" role="status"></p>
-            </div>
-            <button type="submit">Guardar cartera</button>
-          </div>
-        </fieldset>
-        <p id="wallet-error" role="alert"></p>
-      </form>
-    </section>
+  <main class="wallet-page">
+    <div class="wallet-picker wallet-toolbar">
+      <label>Cartera<select id="wallet" disabled></select></label>
+      <button id="wallet-configure" type="button" class="secondary" disabled aria-label="Configuración de la cartera">⚙ Configuración</button>
+      <button id="wallet-new" type="button" class="secondary" disabled>Nueva cartera</button>
+    </div>
+    <p id="wallet-summary-status" class="subtitle" role="status"></p>
+    <div id="wallet-summary" hidden>
+      <section class="metric wallet-net" aria-label="Neto de la cartera">
+        <span>Neto de la cartera</span>
+        <strong id="wallet-net"></strong>
+        <p id="wallet-source" class="subtitle"></p>
+      </section>
+      <section class="panel-card wallet-contributions">
+        <div class="panel-title"><h2>Aporte por portafolio</h2></div>
+        <table class="universe-table">
+          <thead><tr><th scope="col">Portafolio</th><th scope="col">Neto</th></tr></thead>
+          <tbody id="wallet-contributions"></tbody>
+        </table>
+      </section>
+    </div>
   </main>
+  <dialog id="wallet-dialog" class="log-dialog portfolio-builder wallet-configuration" aria-labelledby="wallet-dialog-title">
+    <div class="dialog-head"><h2 id="wallet-dialog-title">Configuración de la cartera</h2></div>
+    <form id="wallet-form">
+      <fieldset class="wallet-fields" id="wallet-fields" disabled aria-label="Configuración de la cartera">
+        <div class="form-grid">
+          <label>Nombre de la cartera<input id="wallet-name" required maxlength="120"></label>
+          <label>Cuenta real<select id="wallet-account" required></select></label>
+        </div>
+        <fieldset class="wallet-portfolios">
+          <legend>Portafolios</legend>
+          <div class="wallet-picker">
+            <label>Portafolio guardado<select id="wallet-portfolio" disabled></select></label>
+            <button type="button" class="secondary" id="wallet-add" disabled>Añadir portafolio</button>
+          </div>
+          <ul class="wallet-members" id="wallet-members"></ul>
+        </fieldset>
+        <div class="builder-actions wallet-actions">
+          <div class="wallet-feedback">
+            <p id="wallet-start"></p>
+          </div>
+          <button id="wallet-cancel" class="secondary" type="button">Cancelar</button>
+          <button type="submit">Guardar cartera</button>
+        </div>
+      </fieldset>
+      <p id="wallet-error" role="alert"></p>
+    </form>
+  </dialog>
   <script src="/web_push.js"></script>
   <script src="/manager_restart.js"></script>
   <script src="/main_nav.js"></script>
@@ -81,15 +106,24 @@
       const picker = byId('wallet-portfolio');
       const add = byId('wallet-add');
       const error = byId('wallet-error');
-      const status = byId('wallet-status');
+      const dialog = byId('wallet-dialog');
+      const configure = byId('wallet-configure');
+      const create = byId('wallet-new');
+      const summary = byId('wallet-summary');
+      const summaryStatus = byId('wallet-summary-status');
       const refresh = byId('refresh');
       const refreshState = byId('refresh-state');
       const path = '/api/carteras/definiciones';
-      let initialized = false;
+      const amount = new Intl.NumberFormat('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2});
       let definitions = new Map();
+      let accounts = new Map();
+      let nodes = [];
       let memberRows = [];
       let available = [];
-      let auditLogins = {};
+      let auditAccounts = {};
+      let editingId = '';
+      let summaryRequest = 0;
+      let portfolioRequest = 0;
       const brokers = new Map();
 
       async function request(url, options = {}) {
@@ -100,9 +134,11 @@
       }
 
       function showWalletOptions(selected = '') {
-        select.replaceChildren(new Option('Nueva cartera', ''),
-          ...Array.from(definitions.values(), row => new Option(row.name, row.id)));
-        select.value = selected;
+        const options = Array.from(definitions.values(), row => new Option(row.name, row.id));
+        select.replaceChildren(...(options.length ? options : [new Option('Sin carteras', '')]));
+        if (definitions.has(selected)) select.value = selected;
+        select.disabled = !options.length;
+        configure.disabled = !options.length;
       }
 
       function showStart() {
@@ -112,9 +148,39 @@
       }
 
       function portfolioLabel(row) {
-        const key = [row.node_id, row.scope, row.portfolio_id].join('/');
-        const logins = auditLogins[key] || [];
+        const logins = [...new Set(auditedAccounts(row).map(key => accounts.get(key)?.login).filter(Boolean))];
         return [row.name || '#' + row.portfolio_id, logins.join(', '), brokers.get(row.node_id)].filter(Boolean).join(' · ');
+      }
+
+      function auditedAccounts(row) {
+        return auditAccounts[[row.node_id, row.scope, row.portfolio_id].join('/')] || [];
+      }
+
+      function copyCommentField(row, title) {
+        const sources = auditedAccounts(row);
+        const required = Boolean(account.value && sources.length && !sources.includes(account.value));
+        if (!required && sources.includes(account.value) && !row.copy_comment) return null;
+        const label = document.createElement('label');
+        label.className = 'wallet-comment';
+        label.textContent = required ? 'Comentario de copia' : 'Comentario de copia (opcional)';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.maxLength = 250;
+        input.required = required;
+        input.value = row.copy_comment || '';
+        input.setAttribute('aria-label', label.textContent + ' de ' + title);
+        input.addEventListener('input', () => { row.copy_comment = input.value; });
+        label.append(input);
+        if (required) {
+          const hint = document.createElement('small');
+          const sourcesText = sources.map(key => {
+            const source = accounts.get(key);
+            return source ? source.login + ' · ' + source.server : key;
+          }).join(', ');
+          hint.textContent = 'La auditoría usa otra cuenta (' + sourcesText + '). Introduce el comentario de apertura en esta cuenta.';
+          label.append(hint);
+        }
+        return label;
       }
 
       function memberItem(row) {
@@ -137,6 +203,8 @@
         remove.setAttribute('aria-label', 'Quitar ' + title.textContent);
         remove.addEventListener('click', () => { memberRows = memberRows.filter(member => member !== row); renderMembers(); });
         item.append(title, label, remove);
+        const comment = copyCommentField(row, title.textContent);
+        if (comment) item.append(comment);
         return item;
       }
 
@@ -145,14 +213,63 @@
         showStart();
       }
 
-      function showWallet() {
-        const wallet = definitions.get(select.value);
+      function openWallet(wallet) {
+        editingId = wallet?.id || '';
+        byId('wallet-dialog-title').textContent = wallet ? 'Configuración de la cartera' : 'Nueva cartera';
         name.value = wallet?.name || '';
         account.value = wallet?.account || '';
         memberRows = (wallet?.portfolios || []).map(row => ({...row}));
         error.textContent = wallet && !account.value ? 'La cuenta guardada ya no está disponible.' : '';
-        status.textContent = '';
+        fields.disabled = false;
         renderMembers();
+        dialog.showModal();
+        Array.from(dialog.querySelectorAll('.wallet-comment input:required'))
+          .find(input => !input.value)?.focus();
+        loadPortfolios(nodes);
+      }
+
+      function money(value, currency) {
+        return amount.format(value) + (currency ? ' ' + currency : '');
+      }
+
+      function renderSummary(data) {
+        const available = Boolean(data.source);
+        const missing = data.portfolios.some(row => row.missing_comment);
+        byId('wallet-net').textContent = available && data.portfolios.some(row => !row.missing_comment)
+          ? money(data.net, data.currency) : '—';
+        byId('wallet-source').textContent = {
+          snapshot: 'Operaciones cerradas del sondeo de la cuenta',
+          audit: 'Operaciones cerradas que constan en auditorías archivadas',
+        }[data.source] || 'La cuenta aún no tiene operaciones disponibles.';
+        summaryStatus.textContent = missing ? 'Faltan comentarios de copia. Completa la configuración para incluir esos portafolios.' : '';
+        byId('wallet-contributions').replaceChildren(...data.portfolios.map(row => {
+          const line = document.createElement('tr');
+          const title = document.createElement('th');
+          title.scope = 'row';
+          title.textContent = portfolioLabel(row);
+          const cell = document.createElement('td');
+          cell.textContent = row.missing_comment ? 'Falta el comentario de copia'
+            : available ? money(row.net, data.currency) : '—';
+          line.append(title, cell);
+          return line;
+        }));
+        summary.hidden = false;
+      }
+
+      async function loadSummary() {
+        const current = ++summaryRequest;
+        summary.hidden = true;
+        if (!select.value) {
+          summaryStatus.textContent = 'Crea una cartera para ver su resultado.';
+          return;
+        }
+        summaryStatus.textContent = 'Cargando cartera…';
+        try {
+          const data = await request('/api/carteras/resumen?wallet=' + encodeURIComponent(select.value));
+          if (current === summaryRequest) renderSummary(data);
+        } catch (failure) {
+          if (current === summaryRequest) summaryStatus.textContent = failure.message;
+        }
       }
 
       function revisionFamily(row, byId, byUid) {
@@ -197,9 +314,12 @@
       }
 
       async function loadPortfolios(nodes) {
+        const current = ++portfolioRequest;
+        picker.disabled = true;
         add.disabled = true;
         picker.replaceChildren(new Option('Cargando portafolios…', ''));
         const results = await Promise.allSettled(nodes.map(readPortfolios));
+        if (current !== portfolioRequest) return;
         const loaded = results.filter(result => result.status === 'fulfilled');
         const partial = loaded.length !== results.length;
         available = loaded.flatMap(result => result.value)
@@ -209,7 +329,6 @@
         picker.replaceChildren(new Option(available.length ? prompt : empty, ''),
           ...available.map((row, index) => new Option(portfolioLabel(row), String(index))));
         picker.disabled = !available.length;
-        renderMembers();
       }
 
       function addMember() {
@@ -222,61 +341,70 @@
         error.textContent = '';
         memberRows.push(row);
         renderMembers();
+        byId('wallet-members').lastElementChild.querySelector('.wallet-comment input:required')?.focus();
       }
 
       async function saveWallet(event) {
         event.preventDefault();
         error.textContent = '';
-        status.textContent = '';
         if (!memberRows.length) {
           error.textContent = 'Añade al menos un portafolio a la cartera.';
           picker.focus();
           return;
         }
-        fields.disabled = select.disabled = refresh.disabled = true;
+        fields.disabled = true;
+        byId('wallet-cancel').disabled = true;
         try {
           const wallet = await request(path, {
             method: 'POST', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({id: select.value, name: name.value, account: account.value, portfolios: memberRows}),
+            body: JSON.stringify({id: editingId, name: name.value, account: account.value, portfolios: memberRows}),
           });
           definitions.set(wallet.id, wallet);
           showWalletOptions(wallet.id);
-          showWallet();
-          status.textContent = 'Cartera guardada.';
+          dialog.close();
+          await loadSummary();
         } catch (failure) {
           error.textContent = failure.message;
         } finally {
-          fields.disabled = select.disabled = refresh.disabled = false;
+          fields.disabled = false;
+          byId('wallet-cancel').disabled = false;
         }
       }
 
       async function refreshCatalog() {
-        fields.disabled = select.disabled = refresh.disabled = true;
+        refresh.disabled = create.disabled = configure.disabled = true;
         refreshState.textContent = 'Cargando…';
-        error.textContent = '';
         try {
           const data = await request(path);
           const walletId = select.value;
-          const accountKey = account.value;
           definitions = new Map(data.wallets.map(row => [row.id, row]));
-          auditLogins = data.audit_logins;
+          accounts = new Map(data.accounts.map(row => [row.key, row]));
+          auditAccounts = data.audit_accounts;
+          nodes = data.nodes;
+          for (const node of nodes) brokers.set(node.id, node.broker);
           account.replaceChildren(new Option(data.accounts.length ? 'Selecciona una cuenta real' : 'Sin cuentas configuradas', ''),
             ...data.accounts.map(row => new Option(row.login + ' · ' + row.server, row.key)));
-          showWalletOptions(initialized ? walletId : data.wallets[0]?.id);
-          if (initialized) account.value = accountKey;
-          else showWallet();
-          initialized = true;
-          await loadPortfolios(data.nodes);
+          showWalletOptions(walletId);
+          await loadSummary();
         } catch (failure) {
-          error.textContent = failure.message;
+          summaryStatus.textContent = failure.message;
         } finally {
-          fields.disabled = select.disabled = !initialized;
           refresh.disabled = false;
+          create.disabled = !accounts.size;
+          configure.disabled = !select.value;
           refreshState.textContent = '';
         }
       }
 
-      select.addEventListener('change', showWallet);
+      select.addEventListener('change', loadSummary);
+      configure.addEventListener('click', () => openWallet(definitions.get(select.value)));
+      create.addEventListener('click', () => openWallet());
+      byId('wallet-cancel').addEventListener('click', () => dialog.close());
+      dialog.addEventListener('cancel', event => { if (fields.disabled) event.preventDefault(); });
+      account.addEventListener('change', () => {
+        for (const row of memberRows) row.copy_comment = '';
+        renderMembers();
+      });
       picker.addEventListener('change', () => { add.disabled = !picker.value; });
       add.addEventListener('click', addMember);
       byId('wallet-form').addEventListener('submit', saveWallet);

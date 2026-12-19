@@ -1,5 +1,22 @@
 # Carteras comerciales (2026-12-18)
 
+## Configuración y neto de la cartera
+
+El engranaje abre la configuración de la cartera elegida. Cada portafolio
+auditado en otro login o servidor exige el comentario de apertura con el que
+se copian sus operaciones a la cuenta de la cartera. La regla se guarda con
+ese portafolio en la definición de la cartera. Se compara el comentario
+completo, normalizando espacios y mayúsculas, y solo puede
+identificar un portafolio de esa cartera.
+
+El neto suma únicamente cierres atribuidos a portafolios de la cartera, desde
+la fecha de apertura en que se incorporó cada uno. El comentario explícito
+prevalece sobre el cuadre archivado para que un cierre cuente una sola vez. Si
+falta el comentario de una copia ya guardada, la pantalla lo señala. Si falta
+el sondeo, los resultados disponibles proceden de las auditorías archivadas.
+
+## Atribución anterior por cuenta comercial
+
 Carteras reúne por login y servidor los portafolios asociados a una cuenta
 comercial. El inventario parte de los perfiles de auditoría con cuenta y
 portafolio, con los usos que operan en real primero. Un portafolio

@@ -63,6 +63,52 @@ class WalletRoutesTests(unittest.TestCase):
     def detail(self, **filters):
         return self.request("/api/carteras?" + urllib.parse.urlencode({"account": ACCOUNT, **filters}))
 
+    def copied_wallet(self):
+        copied_profile = {**self.profile, "source_server": "IC-Live", "portfolio_id": 280}
+        self.manager.live_audit_settings.state.side_effect = lambda node: (
+            {"profiles": {"copy": copied_profile}} if node == "ic"
+            else {"profiles": {"audit-19": self.profile}, "live_audit_ids": ["audit-19"]}
+        )
+        today = {"created_on": "2026-10-12", "scope": "full_history"}
+        direct = {**today, "node_id": "commercial", "portfolio_id": 19, "name": "Directo"}
+        copied = {**today, "node_id": "ic", "portfolio_id": 280, "name": "IC Prop", "added_on": "2026-11-27"}
+        return {"name": "Mi cartera", "account": ACCOUNT, "portfolios": [direct, copied]}
+
+    def test_copy_comment_required_for_different_audit_server_and_unique_after_normalization(self):
+        path = "/api/carteras/definiciones"
+        body = self.copied_wallet()
+        self.assertEqual(self.request(path)["audit_accounts"]["ic/full_history/280"], ["100@ic-live"])
+        direct, copied = body["portfolios"]
+        for portfolios in ([direct, copied],
+                           [{**direct, "copy_comment": "P280"}, {**copied, "copy_comment": " p280 "}]):
+            with self.assertRaises(urllib.error.HTTPError) as failure:
+                self.request(path, {**body, "portfolios": portfolios})
+            with failure.exception as response:
+                self.assertEqual(response.code, 400)
+        self.assertEqual(self.request(path)["wallets"], [])
+
+    def test_wallet_summary_counts_closed_positions_from_each_incorporation_date(self):
+        body = self.copied_wallet()
+        self.profile["non_counting_comments"] = []
+        body["portfolios"][1]["copy_comment"] = " p280 "
+        wallet = self.request("/api/carteras/definiciones", body)
+        base = {"position_id": 10, "open_time": "2026-11-27T15:00:00+00:00",
+                "close_time": "2026-11-30T14:00:00+00:00", "comment": "direct", "profit": -2}
+        copy = {**base, "position_id": 11, "comment": "P280", "profit": 9}
+        old_copy = {**copy, "position_id": 12, "open_time": "2026-11-26T15:00:00+00:00", "profit": 30}
+        other = {**base, "position_id": 13, "comment": "otro", "profit": 100}
+        self.archive({"open": [{**copy, "position_id": 14, "profit": 20}],
+                      "closed": [base, copy, old_copy, other]})
+        self.manager.live_audit_archive.remember("commercial", {
+            "audit_key": "audit-19", "execution_id": "run", "source_login": "100",
+            "source_server": "Commercial-Live", "portfolio_id": 19,
+            "executed_at": "2026-12-01T01:00:00+00:00", "currency": "EUR",
+        }, {"operation_comparisons": [{"real": base}, {"real": copy}]})
+        result = self.request("/api/carteras/resumen?wallet=" + wallet["id"])
+        self.assertEqual((result["source"], result["currency"], result["net"]), ("snapshot", "EUR", 7))
+        self.assertEqual([(row["name"], row["net"]) for row in result["portfolios"]],
+                         [("Directo", -2), ("IC Prop", 9)])
+
     def test_wallet_definitions_reject_new_grid_and_monthly_members(self):
         path = "/api/carteras/definiciones"
         ubs = {"node_id": "commercial", "scope": "full_history", "portfolio_id": 19,

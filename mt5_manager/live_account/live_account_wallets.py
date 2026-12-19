@@ -9,7 +9,7 @@ from ..live_audit.live_audit_watch import live_audit_ids
 from ..portfolio.portfolio_scope import normalize_portfolio_scope
 from . import live_account_alternate
 from .live_account_archive import account_key, identity
-from .live_account_wallet_audits import audit_operations, ticket_of
+from .live_account_wallet_audits import Ticket, audit_operations, ticket_of
 
 PAGE_SIZE = 50
 UNASSIGNED = "unassigned"
@@ -93,6 +93,21 @@ def catalog(server: Any) -> dict[str, Any]:
     }
 
 
+def audit_accounts(accounts: dict[str, Any]) -> dict[str, set[str]]:
+    result: dict[str, set[str]] = {}
+    for account, row in accounts.items():
+        for key in row["portfolios"]:
+            result.setdefault(key, set()).add(account)
+    return result
+
+
+def needs_copy_comment(
+    portfolio: dict[str, Any], account: str, audited: dict[str, set[str]],
+) -> bool:
+    sources = audited.get(_portfolio_key(portfolio), set())
+    return bool(sources) and account not in sources
+
+
 def _account(server: Any, key: str) -> dict[str, Any]:
     account = inventory(server).get(key)
     if account is None:
@@ -170,35 +185,79 @@ def _groups(account: dict[str, Any], rules: dict[str, Any]) -> dict[str, Any]:
     return groups
 
 
-def detail(server: Any, key: str, selected: str, page: int) -> dict[str, Any]:
-    account = _account(server, key)
-    rules = _settings(server).get(key, {})
-    groups = _groups(account, rules)
-    if selected not in groups:
-        selected = ""
+def _operation_history(
+    server: Any, account: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any], dict[Ticket, str], str]:
     record = _account_record(server, account)
     history = record.get("operations") or {}
     audit_owners, archived = audit_operations(server.live_audit_archive, account)
     data_source = "snapshot" if history else "audit" if archived["closed"] else ""
     if data_source == "audit":
         history = record = archived
+    return history, record, audit_owners, data_source
+
+
+def _owner(
+    row: dict[str, Any], owners: dict[str, str], audit_owners: dict[Ticket, str],
+) -> tuple[str, str]:
+    explicit = owners.get(comment_key(row.get("comment")))
+    if explicit:
+        return explicit, "comment"
+    ticket = ticket_of(row)
+    audited = audit_owners.get(ticket) if ticket is not None else None
+    return (audited, "audit") if audited else (UNASSIGNED, "")
+
+
+def wallet_summary(server: Any, wallet: dict[str, Any]) -> dict[str, Any]:
+    accounts = inventory(server)
+    account = accounts.get(wallet["account"])
+    if account is None:
+        raise KeyError("La cuenta de esta cartera ya no está disponible")
+    audited = audit_accounts(accounts)
+    groups = {}
+    owners = {}
+    for member in wallet["portfolios"]:
+        key = _portfolio_key(member)
+        comment = comment_key(member.get("copy_comment"))
+        groups[key] = {
+            **member, "net": 0.0, "missing_comment": not comment and needs_copy_comment(member, account["key"], audited),
+        }
+        if comment:
+            owners[comment] = key
+    history, record, audit_owners, source = _operation_history(server, account)
+    for row in history.get("closed", []):
+        key, _ = _owner(row, owners, audit_owners)
+        group = groups.get(key)
+        # La fecha de incorporación se aplica a la apertura, incluso si se cerró después.
+        if group and str(row.get("open_time") or "")[:10] >= group["start_on"]:
+            group["net"] += row.get("profit", 0.0)
+    return {
+        "currency": record.get("currency", ""), "source": source, "updated_at": record.get("updated_at", ""),
+        "net": sum(group["net"] for group in groups.values()), "portfolios": list(groups.values()),
+    }
+
+
+def detail(server: Any, key: str, selected: str, page: int) -> dict[str, Any]:
+    account = _account(server, key)
+    rules = _settings(server).get(key, {})
+    groups = _groups(account, rules)
+    if selected not in groups:
+        selected = ""
+    history, record, audit_owners, data_source = _operation_history(server, account)
     owners = {comment: _portfolio_key(rule) for comment, rule in rules.items()}
     start = max(0, page - 1) * PAGE_SIZE
     rows = []
     matched = 0
     for status in ("open", "closed"):
         for row in reversed(history.get(status, [])):
-            explicit = owners.get(comment_key(row.get("comment")))
-            audited = audit_owners.get(ticket_of(row))
-            owner = explicit or audited or UNASSIGNED
+            owner, attribution = _owner(row, owners, audit_owners)
             group = groups[owner]
             group[status] += 1
             group["net"] += row.get("profit", 0.0)
             if selected and selected != owner:
                 continue
             if start <= matched < start + PAGE_SIZE:
-                rows.append({**row, "portfolio": owner, "status": status,
-                             "attribution": "comment" if explicit else "audit" if audited else ""})
+                rows.append({**row, "portfolio": owner, "status": status, "attribution": attribution})
             matched += 1
     return {
         "currency": record.get("currency", ""), "updated_at": record.get("updated_at", ""),

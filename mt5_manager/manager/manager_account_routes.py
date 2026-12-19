@@ -19,6 +19,7 @@ from typing import Any
 from uuid import uuid4
 
 from ..common import load_json, safe_int, save_json
+from ..live_audit.live_audit_comment_links import comment_key
 from ..portfolio.portfolio_scope import normalize_portfolio_scope
 
 from ..live_account import (
@@ -30,6 +31,7 @@ from ..live_account import (
 ACCOUNTS_PATH = "/api/live-accounts"
 WALLETS_PATH = "/api/carteras"
 WALLET_DEFINITIONS_PATH = f"{WALLETS_PATH}/definiciones"
+WALLET_SUMMARY_PATH = f"{WALLETS_PATH}/resumen"
 WALLET_DEFINITIONS_FILE = "wallet_definitions.json"
 ALTERNATE_PATH = "/api/live-account-alternate"
 WEALTH_PATH = "/api/wealth"
@@ -123,20 +125,33 @@ def _handle_alternate_password(handler, parts: list[str]) -> bool:
 
 def _read_wallet_definitions(handler) -> None:
     server = handler.server
-    accounts = sorted(live_account_wallets.inventory(server).values(), key=lambda row: (
+    inventory = live_account_wallets.inventory(server)
+    accounts = sorted(inventory.values(), key=lambda row: (
         not any(audit["active"] for audit in row["audits"]), row["server"], row["login"],
     ))
-    audit_logins: dict[str, set[str]] = {}
-    for row in accounts:
-        for key in row["portfolios"]:
-            audit_logins.setdefault(key, set()).add(row["login"])
+    audited = live_account_wallets.audit_accounts(inventory)
     definitions = _wallet_definitions(server.live_accounts.directory / WALLET_DEFINITIONS_FILE)
     handler._send_json(200, {
         "accounts": [{field: row[field] for field in ("key", "login", "server")} for row in accounts],
-        "nodes": [{"id": node["id"]} for node in server.nodes],
+        "nodes": [{"id": node["id"], "broker": node.get("portfolio_broker") or node.get("broker") or ""}
+                  for node in server.nodes],
         "wallets": sorted(definitions.values(), key=lambda row: row["name"].casefold()),
-        "audit_logins": {key: sorted(logins) for key, logins in audit_logins.items()},
+        "audit_accounts": {key: sorted(accounts) for key, accounts in audited.items()},
     })
+
+
+def _read_wallet_summary(handler, parsed: Any) -> None:
+    wallet_id = urllib.parse.parse_qs(parsed.query).get("wallet", [""])[0]
+    server = handler.server
+    try:
+        wallet = _wallet_definitions(server.live_accounts.directory / WALLET_DEFINITIONS_FILE).get(wallet_id)
+        if wallet is None:
+            raise KeyError("La cartera ya no está disponible")
+        handler._send_json(200, live_account_wallets.wallet_summary(server, wallet))
+    except KeyError as exc:
+        handler._send_json(404, {"error": exc.args[0]})
+    except (ValueError, OSError) as exc:
+        handler._send_json(400, {"error": str(exc)})
 
 
 def _legacy_wallet_detail(handler, parsed: Any) -> None:
@@ -163,6 +178,9 @@ def handle_get(handler, parsed: Any, parts: list[str]) -> bool:
         return True
     if parsed.path == WALLET_DEFINITIONS_PATH:
         _read_wallet_definitions(handler)
+        return True
+    if parsed.path == WALLET_SUMMARY_PATH:
+        _read_wallet_summary(handler, parsed)
         return True
     if parsed.path == WALLETS_PATH:
         _legacy_wallet_detail(handler, parsed)
@@ -273,18 +291,36 @@ def _wallet_member(row: dict[str, Any], node_ids: set[str]) -> dict[str, Any]:
         raise ValueError(f"La fecha del portafolio #{portfolio_id} no es válida") from exc
     if not (added or created):
         raise ValueError(f"Indica la fecha de incorporación del portafolio #{portfolio_id}")
+    comment = str(row.get("copy_comment") or "").strip()
+    if len(comment) > 250:
+        raise ValueError("El comentario de copia puede tener hasta 250 caracteres")
     return {
         "node_id": node_id, "scope": normalize_portfolio_scope(row.get("scope")),
         "portfolio_id": portfolio_id, "name": str(row.get("name") or "").strip()[:240],
-        "added_on": added, "created_on": created, "start_on": added or created,
+        "added_on": added, "created_on": created, "start_on": added or created, "copy_comment": comment,
     }
+
+
+def _validate_wallet_comments(members: list[dict[str, Any]], account: str, accounts: dict[str, Any]) -> None:
+    audited = live_account_wallets.audit_accounts(accounts)
+    comments = set()
+    for member in members:
+        comment = comment_key(member["copy_comment"])
+        if not comment and live_account_wallets.needs_copy_comment(member, account, audited):
+            name = member["name"] or f"#{member['portfolio_id']}"
+            raise ValueError(f"Indica el comentario de copia de {name} para esta cuenta")
+        if comment:
+            if comment in comments:
+                raise ValueError("Cada comentario de copia debe identificar un solo portafolio")
+            comments.add(comment)
 
 
 def _wallet_definition(server, body: dict[str, Any]) -> dict[str, Any]:
     name = str(body.get("name") or "").strip()
     if not name or len(name) > 120:
         raise ValueError("Introduce un nombre de hasta 120 caracteres para la cartera")
-    account = live_account_wallets.inventory(server).get(str(body.get("account") or ""))
+    accounts = live_account_wallets.inventory(server)
+    account = accounts.get(str(body.get("account") or ""))
     if account is None:
         raise ValueError("Selecciona una cuenta real configurada")
     rows = body.get("portfolios")
@@ -295,6 +331,7 @@ def _wallet_definition(server, body: dict[str, Any]) -> dict[str, Any]:
     unique = {_wallet_member_key(row) for row in members}
     if len(unique) != len(members):
         raise ValueError("Cada portafolio solo puede añadirse una vez a la cartera")
+    _validate_wallet_comments(members, account["key"], accounts)
     return {
         "name": name, "account": account["key"], "login": account["login"], "server": account["server"],
         "portfolios": members, "start_on": min(row["start_on"] for row in members),
