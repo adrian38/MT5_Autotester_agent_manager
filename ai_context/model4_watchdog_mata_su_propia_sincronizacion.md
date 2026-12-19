@@ -125,6 +125,5 @@ había tres `*.model4-preflight-<pid>-<ns>.bak` del 12-dic: un runner que murió
 entre la rotación y `finish_model4_history_preflight`. No eran la causa, pero
 nada los recoge.
 
-El runner del agente sigue sin distinguir este caso: con `rates base receive
-error` o `thread finished` sin `final balance` en el log del agente debería
-fallar al momento con ese motivo, en vez de esperar al watchdog y reintentar.
+El runner del agente sigue sin distinguir este caso. Queda anotado como deuda,
+con el arreglo propuesto, en `deuda_tecnica.md`.

@@ -12,6 +12,8 @@ peor que ninguno: quien lo lea creerá que ya ha visto lo que hay.
 `AGENTS.md`, en la raíz, contiene el flujo obligatorio de trabajo y verificación.
 
 - `carteras_comerciales.md`: atribución de posiciones a portafolios de distintos agentes por el comentario de apertura.
+- `deuda_tecnica.md`: problemas diagnosticados que se dejan sin arreglar a
+  propósito, con su causa, el arreglo propuesto y los checkouts que toca.
 
 ## El nodo y sus copias bifurcadas
 
