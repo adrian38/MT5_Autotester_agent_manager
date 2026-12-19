@@ -30,6 +30,7 @@ from ..live_account import (
 ACCOUNTS_PATH = "/api/live-accounts"
 WALLETS_PATH = "/api/carteras"
 WALLET_DEFINITIONS_PATH = f"{WALLETS_PATH}/definiciones"
+WALLET_DEFINITIONS_FILE = "wallet_definitions.json"
 ALTERNATE_PATH = "/api/live-account-alternate"
 WEALTH_PATH = "/api/wealth"
 WEALTH_SCHEDULER_PATH = "/api/wealth-scheduler-config"
@@ -121,10 +122,21 @@ def _handle_alternate_password(handler, parts: list[str]) -> bool:
 
 
 def _read_wallet_definitions(handler) -> None:
-    catalog = live_account_wallets.catalog(handler.server)
-    definitions = _wallet_definitions(_wallet_definitions_path(handler.server))
-    catalog["wallets"] = sorted(definitions.values(), key=lambda row: row["name"].casefold())
-    handler._send_json(200, catalog)
+    server = handler.server
+    accounts = sorted(live_account_wallets.inventory(server).values(), key=lambda row: (
+        not any(audit["active"] for audit in row["audits"]), row["server"], row["login"],
+    ))
+    audit_logins: dict[str, set[str]] = {}
+    for row in accounts:
+        for key in row["portfolios"]:
+            audit_logins.setdefault(key, set()).add(row["login"])
+    definitions = _wallet_definitions(server.live_accounts.directory / WALLET_DEFINITIONS_FILE)
+    handler._send_json(200, {
+        "accounts": [{field: row[field] for field in ("key", "login", "server")} for row in accounts],
+        "nodes": [{"id": node["id"]} for node in server.nodes],
+        "wallets": sorted(definitions.values(), key=lambda row: row["name"].casefold()),
+        "audit_logins": {key: sorted(logins) for key, logins in audit_logins.items()},
+    })
 
 
 def _legacy_wallet_detail(handler, parsed: Any) -> None:
@@ -247,10 +259,6 @@ def _save_wallet(handler, *, definition: bool) -> None:
         handler._send_json(400, {"error": str(exc)})
 
 
-def _wallet_definitions_path(server):
-    return server.live_accounts.directory / "wallet_definitions.json"
-
-
 def _wallet_definitions(path) -> dict[str, Any]:
     return load_json(path) if path.is_file() else {}
 
@@ -297,7 +305,7 @@ def _wallet_definition(server, body: dict[str, Any]) -> dict[str, Any]:
 
 def _save_wallet_definition(server, body: dict[str, Any]) -> dict[str, Any]:
     wallet = _wallet_definition(server, body)
-    path = _wallet_definitions_path(server)
+    path = server.live_accounts.directory / WALLET_DEFINITIONS_FILE
     requested_id = str(body.get("id") or "")
     with server.live_accounts.lock:
         definitions = _wallet_definitions(path)
@@ -435,6 +443,8 @@ WALLET_PAGE = """<!doctype html>
       let definitions = new Map();
       let memberRows = [];
       let available = [];
+      let auditLogins = {};
+      const brokers = new Map();
 
       async function request(url, options = {}) {
         const response = await fetch(url, {cache: 'no-store', ...options});
@@ -456,7 +466,9 @@ WALLET_PAGE = """<!doctype html>
       }
 
       function portfolioLabel(row) {
-        return row.name || '#' + row.portfolio_id;
+        const key = [row.node_id, row.scope, row.portfolio_id].join('/');
+        const logins = auditLogins[key] || [];
+        return [row.name || '#' + row.portfolio_id, logins.join(', '), brokers.get(row.node_id)].filter(Boolean).join(' · ');
       }
 
       function memberItem(row) {
@@ -500,6 +512,7 @@ WALLET_PAGE = """<!doctype html>
       async function readPortfolios(node, scope) {
         const url = '/api/nodes/' + encodeURIComponent(node.id) + '/portfolios?scope=' + scope;
         const data = await request(url);
+        if (data.node?.broker) brokers.set(node.id, data.node.broker);
         return (data.portfolios || []).map(row => ({
           node_id: node.id, scope, portfolio_id: Number(row.id), name: row.alias || row.name || '',
           created_on: String(row.created_at || '').slice(0, 10), added_on: '',
@@ -519,6 +532,7 @@ WALLET_PAGE = """<!doctype html>
         picker.replaceChildren(new Option(available.length ? prompt : empty, ''),
           ...available.map((row, index) => new Option(portfolioLabel(row), String(index))));
         picker.disabled = !available.length;
+        renderMembers();
       }
 
       function addMember() {
@@ -563,17 +577,17 @@ WALLET_PAGE = """<!doctype html>
         try {
           const data = await request(path);
           definitions = new Map(data.wallets.map(row => [row.id, row]));
+          auditLogins = data.audit_logins;
           account.replaceChildren(new Option(data.accounts.length ? 'Selecciona una cuenta real' : 'Sin cuentas configuradas', ''),
             ...data.accounts.map(row => new Option(row.login + ' · ' + row.server, row.key)));
           showWalletOptions(data.wallets[0]?.id);
           showWallet();
           fields.disabled = select.disabled = false;
-          loadPortfolios(data.nodes);
+          await loadPortfolios(data.nodes);
         } catch (failure) {
           error.textContent = failure.message;
         }
       }
-
       select.addEventListener('change', showWallet);
       picker.addEventListener('change', () => { add.disabled = !picker.value; });
       add.addEventListener('click', addMember);
