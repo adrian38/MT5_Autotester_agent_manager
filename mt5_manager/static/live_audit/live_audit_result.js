@@ -72,6 +72,10 @@ function marketDateTime(value) {
   return match ? `${match[3]}/${match[2]}/${match[1]}, ${match[4]}:${match[5]}:${match[6]}` : String(value);
 }
 
+function openingDay(value) {
+  return String(value ?? '').match(/^\d{4}-\d{2}-\d{2}(?=[T ]|$)/)?.[0] || '';
+}
+
 function metric(label, value, tone = '') {
   return `<div class="${tone}"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value ?? '—')}</dd></div>`;
 }
@@ -782,7 +786,7 @@ function comparisonMarkup(row) {
     pnlDelta(measurements, limits.pnl_pct),
     scaleNote ? `<small>${escapeHtml(scaleNote)}</small>` : '',
   ].join('');
-  return `<tr data-status="${escapeHtml(displayStatus)}" data-search="${escapeHtml(`${row.strategy || ''} ${row.strategy_set || ''} ${tester.symbol || ''} ${real.strategy || nearest.strategy || ''}`.toLocaleLowerCase('es'))}">
+  return `<tr data-status="${escapeHtml(displayStatus)}" data-opening-day="${openingDay(tester.open_time)}" data-search="${escapeHtml(`${row.strategy || ''} ${row.strategy_set || ''} ${tester.symbol || ''} ${real.strategy || nearest.strategy || ''}`.toLocaleLowerCase('es'))}">
     <td><span class="audit-status ${statusClass}">${escapeHtml(statusLabel)}</span><small>#T${escapeHtml(row.tester_index)}</small>${realTicketNote(real) ? `<small>${escapeHtml(realTicketNote(real).replace(/^ · /, ''))}</small>` : ''}</td>
     <td><strong>${escapeHtml(tester.symbol)} · ${escapeHtml(number(tester.volume, 4))} lotes</strong><span>${escapeHtml(tester.side)}</span><small>${escapeHtml(row.strategy_set || row.strategy)}</small>${row.strategy_set ? `<small>${escapeHtml(row.strategy)}</small>` : ''}</td>
     <td>${pair(tester.open_time, openReal, marketDateTime)}${delta(openDelta, limits.open_time_seconds, ' s')}${nearestNote}</td>
@@ -800,7 +804,7 @@ function comparisonMarkup(row) {
 function extraComparisonMarkup(row) {
   const real = row.real || {};
   const ticket = realTicketNote(real).replace(/^ · /, '');
-  return `<tr data-status="extra" data-search="${escapeHtml(`${real.symbol || ''} ${real.strategy || ''}`.toLocaleLowerCase('es'))}">
+  return `<tr data-status="extra" data-opening-day="${openingDay(real.open_time)}" data-search="${escapeHtml(`${real.symbol || ''} ${real.strategy || ''}`.toLocaleLowerCase('es'))}">
     <td><span class="audit-status bad">REAL SIN TESTER</span><small>#R${escapeHtml(row.real_index)}</small>${ticket ? `<small>${escapeHtml(ticket)}</small>` : ''}</td>
     <td><strong>${escapeHtml(real.symbol)} · ${escapeHtml(number(real.volume, 4))} lotes</strong><span>${escapeHtml(real.side)}</span><small>Sin estrategia del tester</small>${real.strategy ? `<small>magic ${escapeHtml(real.strategy)}</small>` : ''}</td>
     <td>${realOnly(real.open_time, marketDateTime)}</td>
@@ -818,11 +822,16 @@ function rowMarkup(row) {
 
 function applyFilters() {
   const query = document.querySelector('#comparison-search').value.trim().toLocaleLowerCase('es');
+  const from = document.querySelector('#comparison-from').value;
+  const to = document.querySelector('#comparison-to').value;
+  document.querySelector('#comparison-date-error').hidden = !(from && to && from > to);
   let visible = 0;
   document.querySelectorAll('#comparison-body tr[data-status]').forEach(row => {
     const statusMatches = activeFilter === 'all' || row.dataset.status === activeFilter
       || (activeFilter === 'issues' && ['deviation', 'missing', 'extra', 'invalid'].includes(row.dataset.status));
-    const show = statusMatches && (!query || row.dataset.search.includes(query));
+    const day = row.dataset.openingDay;
+    const dateMatches = (!from && !to) || (day && (!from || day >= from) && (!to || day <= to));
+    const show = statusMatches && dateMatches && (!query || row.dataset.search.includes(query));
     row.hidden = !show;
     if (show) visible += 1;
   });
@@ -1059,7 +1068,7 @@ document.querySelectorAll('[data-status-filter]').forEach(button => button.addEv
   document.querySelectorAll('[data-status-filter]').forEach(item => item.classList.toggle('active', item === button));
   applyFilters();
 }));
-document.querySelector('#comparison-search').addEventListener('input', applyFilters);
+document.querySelectorAll('.audit-filters input').forEach(input => input.addEventListener('input', applyFilters));
 document.querySelector('#download-comparison').addEventListener('click', downloadComparisons);
 document.querySelector('#manual-report-files').addEventListener('change', event => {
   uploadManualReports(event.target.files).catch(error => {

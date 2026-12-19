@@ -772,6 +772,13 @@ en fórmula. El nombre incluye ejecución y periodo. El botón queda deshabilita
 en resultados antiguos sin detalle por operación. Es una descarga enteramente
 cliente: no añade endpoint ni modifica el runtime de ningún agente.
 
+### Filtro por fecha de apertura
+
+En «Comparación tester ↔ real», «Apertura desde» y «Apertura hasta» acotan
+las filas visibles y el contador. Los límites son opcionales e incluyen el día
+completo. Se usa el día de apertura del tester, o el de la real en «Real sin
+tester», tal como figura en la tabla. El rango se combina con estado y búsqueda.
+
 ## Lote real independiente por estrategia (2026-09-14)
 
 El lote guardado en el portafolio describe la ejecución del Strategy Tester,

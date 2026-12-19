@@ -37,7 +37,7 @@
     </section>
 
     <section class="panel-card audit-section audit-comparisons">
-      <div class="panel-title"><div><p class="eyebrow">3 · OPERACIONES</p><h2>Comparación tester ↔ real, fila por fila</h2><p class="audit-section-help">Una fila por operación del tester y, al final, una por cada real que ningún resultado del tester reclamó. Usa los filtros para aislar problemas o coincidencias correctas; la descarga CSV lleva lo mismo que la tabla.</p></div><span id="comparison-count" class="badge idle">0 FILAS</span></div>
+      <div class="panel-title"><div><p class="eyebrow">3 · OPERACIONES</p><h2>Comparación tester ↔ real, fila por fila</h2><p class="audit-section-help">Una fila por operación del tester y, al final, una por cada real que ningún resultado del tester reclamó. El Excel incluye todas las filas.</p></div><span id="comparison-count" class="badge idle">0 FILAS</span></div>
       <div class="audit-filters" role="group" aria-label="Filtros de comparación">
         <button type="button" class="secondary active" data-status-filter="all">Todas</button>
         <button type="button" class="secondary" data-status-filter="issues">Problemas</button>
@@ -48,7 +48,10 @@
         <button type="button" class="secondary" data-status-filter="extra">Real sin tester</button>
         <button type="button" class="secondary" data-status-filter="invalid">Fuente inválida</button>
         <button type="button" class="secondary" id="download-comparison" disabled>Descargar tabla Excel</button>
-        <label>Buscar estrategia o símbolo<input id="comparison-search" type="search" placeholder="Ej.: EURUSD"></label>
+        <label class="comparison-search">Buscar estrategia o símbolo<input id="comparison-search" type="search" placeholder="Ej.: EURUSD"></label>
+        <label>Apertura desde<input id="comparison-from" type="date" aria-describedby="comparison-date-error"></label>
+        <label>Apertura hasta<input id="comparison-to" type="date" aria-describedby="comparison-date-error"></label>
+        <p id="comparison-date-error" class="comparison-date-error" role="status" hidden>La fecha «Hasta» debe ser igual o posterior a «Desde».</p>
       </div>
       <div id="legacy-warning" class="audit-warning" hidden></div>
       <div class="audit-table-wrap audit-operation-wrap"><table class="audit-table audit-operation-table"><thead><tr><th>Estado</th><th>Mercado</th><th>Apertura</th><th>Cierre</th><th>Precio apertura</th><th>Volumen</th><th>PnL</th><th>Por qué</th></tr></thead><tbody id="comparison-body"></tbody></table></div>

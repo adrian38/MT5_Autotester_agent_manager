@@ -75,8 +75,10 @@
 .bad-text { color: #ff9da5 !important; }
 .audit-filters { display: flex; align-items: end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--line); flex-wrap: wrap; }
 .audit-filters button.active { border-color: var(--accent2); color: var(--accent2); background: #2d8c7724; }
-.audit-filters label { flex: 1 1 240px; margin-left: auto; color: var(--muted); font-size: 11px; }
+.audit-filters label { color: var(--muted); font-size: 11px; }
+.audit-filters .comparison-search { flex: 1 1 200px; }
 .audit-filters input { margin-top: 5px; }
+.comparison-date-error { flex-basis: 100%; color: var(--warn); font-size: 12px; }
 .audit-warning { display: flex; gap: 8px; margin: 0 20px 16px; padding: 13px; border: 1px solid #8f681f; border-radius: 10px; background: #221a0d; }
 .audit-warning span { color: var(--muted); }
 .audit-empty { padding: 26px !important; color: var(--muted); text-align: center !important; }
