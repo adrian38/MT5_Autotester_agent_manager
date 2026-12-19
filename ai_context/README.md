@@ -268,7 +268,9 @@ peor que ninguno: quien lo lea creerá que ya ha visto lo que hay.
 - `deleted_portfolio_leaves_live_audit_profile.md`: por qué borrar una cartera
   debe retirar también todos sus usos de auditoría, credenciales y marca activa.
 - `model4_watchdog_mata_su_propia_sincronizacion.md`: por qué fallaban las
-  auditorías con «MT5 Model=4 volvió a bloquearse», y dónde está la evidencia
+  auditorías con «MT5 Model=4 volvió a bloquearse» —el watchdog matando la
+  resincronización M1, o el almacén `.hcs` del agente de pruebas corrupto
+  («bad container»)—, y dónde está la evidencia
   —sábado a las 23:00 con reintentos—, la campana de avisos, por qué el hilo
   vigila siempre pero sólo lanza con el interruptor, y el periodo que se
   engancha con el de la auditoría anterior. Incluye los dos fallos de la
