@@ -383,7 +383,8 @@ WALLET_PAGE = """<!doctype html>
   <link rel="stylesheet" href="/styles.css">
   <style>
     fieldset { min-width: 0; margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; }
-    .wallet-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 12px; align-items: end; }
+    .wallet-picker { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+    .wallet-picker label { flex: 1 1 220px; min-width: 0; }
     .wallet-members { list-style: none; padding: 0; margin: 12px 0 0; }
     .wallet-members li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 1fr) auto;
       align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
@@ -407,12 +408,7 @@ WALLET_PAGE = """<!doctype html>
         <fieldset>
           <legend>Portafolios</legend>
           <div class="wallet-picker">
-            <label>Agente de origen<select id="wallet-node"></select></label>
-            <label>Ámbito<select id="wallet-scope">
-              <option value="full_history">UBS</option><option value="monthly">Mensual</option>
-              <option value="grid">Grid</option>
-            </select></label>
-            <label>Portafolio guardado<select id="wallet-portfolio"></select></label>
+            <label>Portafolio guardado<select id="wallet-portfolio" disabled></select></label>
             <button type="button" class="secondary" id="wallet-add" disabled>Añadir portafolio</button>
           </div>
           <ul class="wallet-members" id="wallet-members"></ul>
@@ -431,18 +427,14 @@ WALLET_PAGE = """<!doctype html>
       const fields = byId('wallet-fields');
       const name = byId('wallet-name');
       const account = byId('wallet-account');
-      const node = byId('wallet-node');
-      const scope = byId('wallet-scope');
       const picker = byId('wallet-portfolio');
       const add = byId('wallet-add');
       const error = byId('wallet-error');
       const status = byId('wallet-status');
       const path = '/api/carteras/definiciones';
-      const scopes = {full_history: 'UBS', monthly: 'Mensual', grid: 'Grid'};
       let definitions = new Map();
       let memberRows = [];
-      let nodeNames = new Map();
-      let portfolioRequest = 0;
+      let available = [];
 
       async function request(url, options = {}) {
         const response = await fetch(url, {cache: 'no-store', ...options});
@@ -463,11 +455,14 @@ WALLET_PAGE = """<!doctype html>
         byId('wallet-start').textContent = start ? 'Inicio de la cartera: ' + start : '';
       }
 
+      function portfolioLabel(row) {
+        return row.name || '#' + row.portfolio_id;
+      }
+
       function memberItem(row) {
         const item = document.createElement('li');
         const title = document.createElement('strong');
-        title.textContent = [row.name || '#' + row.portfolio_id, nodeNames.get(row.node_id) || row.node_id,
-          scopes[row.scope], row.name ? '#' + row.portfolio_id : ''].filter(Boolean).join(' · ');
+        title.textContent = portfolioLabel(row);
         const label = document.createElement('label');
         label.textContent = row.created_on ? 'Incorporación (si se omite: ' + row.created_on + ')' : 'Incorporación';
         const date = document.createElement('input');
@@ -502,34 +497,32 @@ WALLET_PAGE = """<!doctype html>
         renderMembers();
       }
 
-      async function loadPortfolios() {
-        const current = ++portfolioRequest;
-        add.disabled = true;
-        picker.replaceChildren(new Option(node.value ? 'Cargando…' : 'Sin agentes', ''));
-        if (!node.value) return;
-        try {
-          const url = '/api/nodes/' + encodeURIComponent(node.value) + '/portfolios?scope=' + scope.value;
-          const data = await request(url);
-          if (current !== portfolioRequest) return;
-          const options = (data.portfolios || []).map(row => {
-            const label = row.alias || row.name || '';
-            const option = new Option('#' + row.id + (label ? ' · ' + label : ''), row.id);
-            option.dataset.name = label;
-            option.dataset.createdOn = String(row.created_at || '').slice(0, 10);
-            return option;
-          });
-          picker.replaceChildren(new Option(options.length ? 'Selecciona un portafolio' : 'Sin portafolios', ''), ...options);
-        } catch (failure) {
-          if (current !== portfolioRequest) return;
-          picker.replaceChildren(new Option('No disponibles', ''));
-          error.textContent = failure.message;
-        }
+      async function readPortfolios(node, scope) {
+        const url = '/api/nodes/' + encodeURIComponent(node.id) + '/portfolios?scope=' + scope;
+        const data = await request(url);
+        return (data.portfolios || []).map(row => ({
+          node_id: node.id, scope, portfolio_id: Number(row.id), name: row.alias || row.name || '',
+          created_on: String(row.created_at || '').slice(0, 10), added_on: '',
+        }));
+      }
+
+      async function loadPortfolios(nodes) {
+        picker.replaceChildren(new Option('Cargando portafolios…', ''));
+        const scopes = ['full_history', 'monthly', 'grid'];
+        const results = await Promise.allSettled(nodes.flatMap(node => scopes.map(scope => readPortfolios(node, scope))));
+        const loaded = results.filter(result => result.status === 'fulfilled');
+        const partial = loaded.length !== results.length;
+        available = loaded.flatMap(result => result.value)
+          .sort((a, b) => portfolioLabel(a).localeCompare(portfolioLabel(b), 'es'));
+        const empty = partial ? 'Portafolios no disponibles' : 'Sin portafolios guardados';
+        const prompt = partial ? 'Selecciona un portafolio (lista parcial)' : 'Selecciona un portafolio';
+        picker.replaceChildren(new Option(available.length ? prompt : empty, ''),
+          ...available.map((row, index) => new Option(portfolioLabel(row), String(index))));
+        picker.disabled = !available.length;
       }
 
       function addMember() {
-        const option = picker.selectedOptions[0];
-        const row = {node_id: node.value, scope: scope.value, portfolio_id: Number(option.value),
-          name: option.dataset.name, created_on: option.dataset.createdOn, added_on: ''};
+        const row = {...available[picker.value]};
         if (memberRows.some(member => member.node_id === row.node_id &&
             member.scope === row.scope && member.portfolio_id === row.portfolio_id)) {
           error.textContent = 'Ese portafolio ya está en la cartera.';
@@ -570,22 +563,18 @@ WALLET_PAGE = """<!doctype html>
         try {
           const data = await request(path);
           definitions = new Map(data.wallets.map(row => [row.id, row]));
-          nodeNames = new Map(data.nodes.map(row => [row.id, row.name]));
           account.replaceChildren(new Option(data.accounts.length ? 'Selecciona una cuenta real' : 'Sin cuentas configuradas', ''),
             ...data.accounts.map(row => new Option(row.login + ' · ' + row.server, row.key)));
-          node.replaceChildren(...data.nodes.map(row => new Option(row.name, row.id)));
           showWalletOptions(data.wallets[0]?.id);
           showWallet();
           fields.disabled = select.disabled = false;
-          loadPortfolios();
+          loadPortfolios(data.nodes);
         } catch (failure) {
           error.textContent = failure.message;
         }
       }
 
       select.addEventListener('change', showWallet);
-      node.addEventListener('change', loadPortfolios);
-      scope.addEventListener('change', loadPortfolios);
       picker.addEventListener('change', () => { add.disabled = !picker.value; });
       add.addEventListener('click', addMember);
       byId('wallet-form').addEventListener('submit', saveWallet);
