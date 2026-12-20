@@ -268,6 +268,42 @@ def _historical_valleys(server, member, latest, positions):
         return {}
 
 
+#: Los reportes de los que sale el DD de un miembro UBS, en el orden en que se
+#: enseñan. Con «Final Tick continuo» manda sólo la pasada continua.
+UBS_DRAWDOWN_REPORTS = (
+    ("Base", "is_report_path"), ("Robustez", "oos_report_path"), ("Final Tick 6M", "final_tick_report_path"),
+)
+CONTINUOUS_DRAWDOWN_REPORT = (("Final Tick continuo", "full_history_report_path"),)
+
+
+def _report_equity_drawdown(report, currency, settings):
+    """DD de equidad del reporte, a 0,01 lotes y en la moneda de la cuenta."""
+    sizes = {round(trade.size, 8) for trade in report.trades if trade.size > 0}
+    factor = _currency_factor(report.currency, currency, settings)
+    if len(sizes) != 1 or not factor:
+        return None
+    return round(maximal_drawdowns_from_report(report)[1] * HISTORICAL_RISK_LOT / sizes.pop() * factor, 2)
+
+
+def _drawdown_segments(source, row, currency, settings):
+    """El DD de cada reporte con sus fechas: el histórico es el mayor de ellos.
+
+    No hay una sola pasada de 2020 a hoy salvo que exista el Final Tick
+    continuo: son tramos medidos por separado (Base, Robustez y Final Tick 6M)
+    y el guardado es el peor. Enseñar sólo el nombre del ganador confundía.
+    """
+    continuous = str(row.get("floating_dd_source") or "").startswith("Final Tick continuo")
+    found = []
+    for label, key in CONTINUOUS_DRAWDOWN_REPORT if continuous else UBS_DRAWDOWN_REPORTS:
+        path = _report_path(source, row.get(key)) if row.get(key) else None
+        report = cached_report(path) if path is not None else None
+        amount = _report_equity_drawdown(report, currency, settings) if report else None
+        if amount is not None:
+            found.append({"label": label, "start": str(report.backtest_start or "")[:10],
+                          "end": str(report.backtest_end or "")[:10], "max_drawdown": amount})
+    return found
+
+
 def _equity_drawdown(source, row, portfolio_id, manual, currency, settings):
     """DD histórico a 0,01 lotes: el drawdown máximo de equity del reporte MT5.
 
@@ -315,18 +351,17 @@ def _historical_drawdowns(server, member, latest, positions):
     if any(row.get("variant_key") for row in rows):
         rows = [row for row in rows if row.get("variant_key") == str(latest.get("portfolio_type") or "")]
     settings = getattr(server, "live_account_scheduler_settings", {})
-    found = {}
+    found, manual = {}, bool(detail.get("manual_portfolio"))
     for row in rows:
         try:
-            measured = _equity_drawdown(
-                source, row, portfolio_id, bool(detail.get("manual_portfolio")), positions.currency, settings,
-            )
+            measured = _equity_drawdown(source, row, portfolio_id, manual, positions.currency, settings)
+            segments = _drawdown_segments(source, row, positions.currency, settings) if measured and not manual else []
         except (OSError, SyntaxError, TypeError, ValueError) as exc:
             sys.stderr.write(f"[carteras] DD de {_member_set_name(row)} en {node_id}/#{portfolio_id}: {exc}\n")
             measured = None
         if measured:
             found[composite(_member_strategy_id(row), _member_set_name(row))] = {
-                **measured, "symbol": str(row.get("symbol") or ""),
+                **measured, "symbol": str(row.get("symbol") or ""), "segments": segments,
             }
     return found
 
@@ -453,6 +488,7 @@ def _strategies(sets, lots, adjustments, exclusions, drawdowns, positions, rules
             "lot": lot, "lot_source": lot_source, "lot_is_manual": lot_source == "manual",
             "opened_at": opened_at, "symbol": symbol,
             "historical_dd_001": historical.get("max_drawdown"), "historical_dd_period": historical.get("period") or "",
+            "historical_dd_segments": historical.get("segments") or [],
             "valley_001": valley.get("max_drawdown"), "valley_through": valley.get("history_through") or "",
             "historical_risk": _risk(
                 historical, lot, positions, rule, equivalent(historical.get("symbol") or symbol),

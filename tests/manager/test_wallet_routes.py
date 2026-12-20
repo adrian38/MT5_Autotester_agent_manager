@@ -213,12 +213,14 @@ class WalletRoutesTests(unittest.TestCase):
         self.assertEqual(direct["strategies"][0], {
             "candidate_id": "manual:1", "name": "Breakout", "lot": 0.07, "lot_source": "observed",
             "lot_is_manual": False, "opened_at": "2026-11-28T15:00:00+00:00", "symbol": "EURUSD", "historical_risk": None,
-            "historical_dd_001": None, "historical_dd_period": "", "valley_001": None, "valley_through": "",
+            "historical_dd_001": None, "historical_dd_period": "", "historical_dd_segments": [],
+            "valley_001": None, "valley_through": "",
         })
         self.assertEqual(copied["strategies"][0], {
             "candidate_id": "manual:1", "name": "Breakout", "lot": 0.32, "lot_source": "observed",
             "lot_is_manual": False, "opened_at": "2026-12-01T11:00:01+00:00", "symbol": ".US30Cash", "historical_risk": None,
-            "historical_dd_001": None, "historical_dd_period": "", "valley_001": None, "valley_through": "",
+            "historical_dd_001": None, "historical_dd_period": "", "historical_dd_segments": [],
+            "valley_001": None, "valley_through": "",
         })
         for portfolio in (direct, copied):
             self.assertIsNone(portfolio["strategies"][1]["lot"])
@@ -297,6 +299,40 @@ class WalletRoutesTests(unittest.TestCase):
             self.assertIsNone(live_account_wallet_lots._equity_drawdown(
                 SimpleNamespace(), {**row, "max_equity_dd_001": 0}, 62, False, "EUR", {},
             ))
+
+    def test_ubs_historical_drawdown_lists_every_report_it_is_the_largest_of(self):
+        # Sin Final Tick continuo, el DD histórico es el mayor de tres reportes
+        # medidos por separado; enseñar sólo «Final Tick 6M» confundía.
+        def report(start, end, equity_dd):
+            return SimpleNamespace(currency="EUR", backtest_start=start, backtest_end=end,
+                                   trades=[SimpleNamespace(size=0.01)], equity_dd=equity_dd)
+        reports = {
+            "base.htm": report("2020-01-01", "2024-12-31", 6.79),
+            "robust.htm": report("2025-01-01", "2026-06-01", 27.95),
+            "tick6m.htm": report("2026-01-01", "2026-06-30", 30.10),
+            "continuo.htm": report("2020-01-01", "2026-06-01", 31.0),
+        }
+        row = {"is_report_path": "base.htm", "oos_report_path": "robust.htm",
+               "final_tick_report_path": "tick6m.htm", "full_history_report_path": "continuo.htm",
+               "floating_dd_source": "Final Tick 6M"}
+        with (
+            patch.object(live_account_wallet_lots, "_report_path", side_effect=lambda _, path: Path(path)),
+            patch.object(live_account_wallet_lots, "cached_report", side_effect=lambda path: reports[path.name]),
+            patch.object(live_account_wallet_lots, "maximal_drawdowns_from_report",
+                         side_effect=lambda found: (0, found.equity_dd)),
+        ):
+            segments = live_account_wallet_lots._drawdown_segments(SimpleNamespace(), row, "EUR", {})
+            continuous = live_account_wallet_lots._drawdown_segments(
+                SimpleNamespace(), {**row, "floating_dd_source": "Final Tick continuo 2020-hoy"}, "EUR", {},
+            )
+        self.assertEqual(segments, [
+            {"label": "Base", "start": "2020-01-01", "end": "2024-12-31", "max_drawdown": 6.79},
+            {"label": "Robustez", "start": "2025-01-01", "end": "2026-06-01", "max_drawdown": 27.95},
+            {"label": "Final Tick 6M", "start": "2026-01-01", "end": "2026-06-30", "max_drawdown": 30.1},
+        ])
+        self.assertEqual(continuous, [
+            {"label": "Final Tick continuo", "start": "2020-01-01", "end": "2026-06-01", "max_drawdown": 31.0},
+        ])
 
     def test_wallet_risk_of_daily_k_follows_the_entered_lot(self):
         positions = SimpleNamespace(balance=6_318.59)

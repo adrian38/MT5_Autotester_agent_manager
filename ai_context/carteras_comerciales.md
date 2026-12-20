@@ -96,6 +96,15 @@ anotado como deuda en `deuda_tecnica.md`.
   o US500 de ICTrading. Se pasa a 0,01 con `lote / unidades` del miembro
   (97,02 por unidad de 0,10 → 9,70 a 0,01). Coincide con el «DD riesgo máx.» de
   Generación dividido entre su lote, porque ahí manda el flotante.
+  **No es una pasada de 2020 a hoy**: sin «Final Tick continuo» son tres
+  reportes medidos por separado —Base 01-01-2020→31-12-2024, Robustez
+  01-01-2025→01-06-2026 y Final Tick 6M 01-01-2026→30-06-2026 (pasa del corte
+  del valle)— y se queda el mayor. Con Final Tick continuo manda sólo esa
+  pasada. La pantalla lo decía con el nombre del ganador («Final Tick 6M») y
+  el usuario lo leyó como «sólo el 6M» (2026-12-20); desde entonces la celda
+  dice «mayor de 3 reportes» y su texto al pasar el ratón lista los tres con
+  fechas y DD (`historical_dd_segments`, de `_drawdown_segments`). En la
+  cartera Profalgo los 16 miembros UBS cuadran al céntimo con el guardado.
 - Portafolio manual: el drawdown máximo de equity del reporte del `.set`,
   dividido por su lote fijo (si el reporte mezcla lotes, no se calcula).
 

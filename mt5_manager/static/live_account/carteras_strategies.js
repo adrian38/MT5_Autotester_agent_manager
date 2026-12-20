@@ -71,7 +71,23 @@ window.WalletStrategies = (() => {
 
     let equivalenceNotes = 0;
 
-    function showRisk(cell, risk, account) {
+    const isoDay = value => value ? value.split('-').reverse().join('/') : '¿?';
+
+    // El DD histórico de un miembro UBS no es una pasada de 2020 a hoy: es el
+    // mayor de varios reportes medidos por separado. Nombrar sólo el ganador
+    // («Final Tick 6M») hacía creer que el resto no contaba.
+    function drawdownOrigin(segments, period) {
+      if (segments.length > 1) {
+        const winner = segments.reduce((worst, row) => row.max_drawdown > worst.max_drawdown ? row : worst);
+        return `mayor DD de equidad de los ${segments.length} reportes: ${winner.label}`;
+      }
+      if (segments.length === 1) {
+        return `DD máx. de equidad de ${segments[0].label} ${isoDay(segments[0].start)}–${isoDay(segments[0].end)}`;
+      }
+      return 'DD máx. de equity del reporte, ' + period;
+    }
+
+    function showRisk(cell, risk, account, segments = []) {
       if (!risk) {
         cell.textContent = '—';
         cell.title = 'Requiere saldo y DD a 0,01 lotes de la estrategia';
@@ -81,7 +97,7 @@ window.WalletStrategies = (() => {
       const lot = new Intl.NumberFormat('es-ES', {maximumFractionDigits: 4, useGrouping: false});
       const source = risk.drawdown_source === 'autolot'
         ? 'Excel de autolote'
-        : 'DD máx. de equity del reporte, ' + risk.report_period;
+        : drawdownOrigin(segments, risk.report_period);
       cell.textContent = risk.percent == null ? '—' : percentFormat.format(risk.percent / 100);
       cell.title = [
         risk.percent == null ? 'Requiere lote' : 'DD × (lote / 0,01) / saldo',
@@ -122,8 +138,24 @@ window.WalletStrategies = (() => {
         return;
       }
       const money = new Intl.NumberFormat('es-ES', {style: 'currency', currency: account.currency});
+      const segments = strategy.historical_dd_segments || [];
       cell.textContent = money.format(strategy.historical_dd_001);
-      cell.title = `DD máximo de equity del reporte (${strategy.historical_dd_period}), a 0,01 lotes`;
+      if (segments.length < 2) {
+        cell.title = segments.length
+          ? `DD máximo de equidad de ${segments[0].label} (${isoDay(segments[0].start)} – ${isoDay(segments[0].end)}), a 0,01 lotes`
+          : `DD máximo de equity del reporte (${strategy.historical_dd_period}), a 0,01 lotes`;
+        return;
+      }
+      const worst = Math.max(...segments.map(row => row.max_drawdown));
+      const label = document.createElement('small');
+      label.textContent = `mayor de ${segments.length} reportes`;
+      cell.append(label);
+      cell.title = [
+        `Mayor DD de equidad de los ${segments.length} reportes, a 0,01 lotes:`,
+        ...segments.map(row => `· ${row.label} (${isoDay(row.start)} – ${isoDay(row.end)}): ${money.format(row.max_drawdown)}` +
+          (row.max_drawdown === worst ? ' ← el mayor' : '')),
+        'Cada reporte se mide por separado: no es una pasada continua.',
+      ].join('\n');
     }
 
     function showValley(cell, strategy, account) {
@@ -159,7 +191,7 @@ window.WalletStrategies = (() => {
         label.textContent = 'Fórmula al ' + percentFormat.format(risk.target_percent / 100);
         lot.title = 'Saldo × riesgo × 0,01 / DD a 0,01 lotes del Excel de autolote';
         lot.append(label);
-        showRisk(row.insertCell(), risk, account);
+        showRisk(row.insertCell(), risk, account, strategy.historical_dd_segments || []);
         showHistoricalDrawdown(row.insertCell(), strategy, account);
         showValley(row.insertCell(), strategy, account);
         row.insertCell().textContent = strategy.symbol || '—';
@@ -179,7 +211,7 @@ window.WalletStrategies = (() => {
       button.setAttribute('aria-label', 'Editar lote de ' + strategy.name);
       button.addEventListener('click', edit);
       lot.append(button);
-      showRisk(row.insertCell(), strategy.historical_risk, account);
+      showRisk(row.insertCell(), strategy.historical_risk, account, strategy.historical_dd_segments || []);
       showHistoricalDrawdown(row.insertCell(), strategy, account);
       showValley(row.insertCell(), strategy, account);
       row.insertCell().textContent = strategy.symbol || '—';
