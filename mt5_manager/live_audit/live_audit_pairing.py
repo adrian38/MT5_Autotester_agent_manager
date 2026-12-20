@@ -17,6 +17,7 @@ from typing import Any
 
 from .live_audit_core import _effective_price_tolerance, _expected_real_volume
 from .live_audit_manual_pairs import real_pair_id, tester_pair_key
+from .live_audit_mt4_trades import mt4_pairing_allowed
 
 
 def _stops_evidence(
@@ -66,6 +67,9 @@ def _may_pair(
     que el dato más fiable que hay dice que no es suyo. Sin dueño declarado,
     nada cambia.
 
+    Una estrategia que opera en una cuenta MT4 sólo admite reales de esa
+    cuenta, y las demás sólo de la cuenta del uso (`live_audit_mt4_trades`).
+
     Una fila que el usuario declaró **sin real** no admite ninguna pareja: es
     la única forma de deshacer un emparejado de más, que salía con desviaciones
     inventadas y metía en la curva Real un PnL ajeno. Se descarta aquí y no
@@ -76,6 +80,7 @@ def _may_pair(
         actual["symbol"].casefold() != expected["symbol"].casefold()
         or actual["side"] != expected["side"]
         or tester_pair_key(expected) in (request.get("_unpaired_rows") or ())
+        or not mt4_pairing_allowed(expected, actual, request)
     ):
         return False
     owner = (request.get("_comment_owners") or {}).get(real_pair_id(actual))

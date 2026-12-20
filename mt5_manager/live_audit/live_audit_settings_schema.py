@@ -10,6 +10,9 @@ from .live_audit_comment_links import empty_comment_links, normalize_comment_lin
 from .live_audit_non_counting import normalize_non_counting_comments
 from .live_audit_degradation_reviews import normalize_reviewed_degradation_strategies
 from .live_audit_lot_schedule import empty_lot_schedule, normalize_lot_schedule
+from .live_audit_settings_mt4 import (
+    MT4_PROFILE_DEFAULTS, RETIRED_PROFILE_KEYS, normalize_mt4_source,
+)
 from .live_audit_manual_pairs import (
     empty_manual_pairs, normalize_manual_pairs, normalize_pair_sources,
 )
@@ -67,9 +70,9 @@ DEFAULT_LIVE_AUDIT_PROFILE: dict[str, Any] = {
     "live_trading": False,
     "source_login": "",
     "source_server": "",
-    # De qué terminal sale el historial real. MT4 sólo lo ofrece la pantalla a
-    # las carteras manuales; el tester sigue siendo MT5 siempre.
-    "source_terminal": "mt5",
+    # Estrategias de una cartera manual cuyas reales salen de una cuenta MT4;
+    # el resto sigue en la cuenta real del uso (`live_audit_settings_mt4`).
+    **MT4_PROFILE_DEFAULTS,
     "tester_login": "",
     "tester_server": "",
     "active_job_policy": "pause_resume",
@@ -122,7 +125,6 @@ _FLOAT_LIMITS = {
     "drawdown_deviation_warning_pct": (0.0, 10_000.0),
 }
 _BOOL_FIELDS = ("live_trading", "use_multiterminal")
-SOURCE_TERMINALS = ("mt5", "mt4")
 _LEGACY_SCHEDULE_KEYS = {
     "sync_interval_minutes",
     "daily_audit_time",
@@ -470,11 +472,6 @@ def _normalize_enum_fields(value: dict[str, Any], normalized: dict[str, Any]) ->
         normalized["portfolio_type"] = normalized["portfolio_type"].lower()
         if normalized["portfolio_type"] not in {"aggressive", "balanced", "conservative"}:
             raise ValueError("portfolio_type debe ser aggressive, balanced o conservative")
-    if "source_terminal" in value:
-        terminal = _text(value["source_terminal"], "source_terminal", 8).lower() or "mt5"
-        if terminal not in SOURCE_TERMINALS:
-            raise ValueError("source_terminal debe ser mt5 o mt4")
-        normalized["source_terminal"] = terminal
     if "execution_delay_mode" in value:
         delay_mode = _text(value["execution_delay_mode"], "execution_delay_mode", 32).lower()
         if delay_mode not in {"none", "measured", "fixed"}:
@@ -517,13 +514,17 @@ def normalize_live_audit_settings(value: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ValueError("La configuración del portafolio debe ser un objeto JSON")
     legacy_period_contract = "period_mode" not in value
-    value = {key: item for key, item in value.items() if key not in _LEGACY_SCHEDULE_KEYS}
+    value = {
+        key: item for key, item in value.items()
+        if key not in _LEGACY_SCHEDULE_KEYS and key not in RETIRED_PROFILE_KEYS
+    }
     unknown = set(value) - set(DEFAULT_LIVE_AUDIT_PROFILE)
     if unknown:
         raise ValueError(f"Campos desconocidos: {', '.join(sorted(unknown))}")
     normalized = _normalize_scalar_fields(value)
     _apply_legacy_tolerances(normalized, legacy_period_contract)
     _normalize_enum_fields(value, normalized)
+    normalize_mt4_source(value, normalized)
     _validate_period(normalized)
     _validate_fixed_policy_and_logins(value, normalized)
     return normalized

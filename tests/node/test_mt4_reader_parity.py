@@ -1,9 +1,9 @@
 """El lector del Statement de MT4 es el mismo fichero en el manager y en el agente.
 
-El agente lo usa para publicar las reales de un uso con `source_terminal=mt4`
-y el manager para releerlas al reanalizar (`recover_real_trades`). Si las dos
-copias leen distinto, el veredicto que se ve no es el de las reales que se
-publicaron. Es lo que pasó con `mt5_account_history.py`, que ya tiene su propia
+El agente lo usa para publicar las reales de las estrategias que un uso marca
+en una cuenta MT4 (`mt4_strategies`), y el del manager es la referencia de esa
+lectura. Si las dos copias leen distinto, el veredicto que se ve no es el de
+las reales que se publicaron. Es lo que pasó con `mt5_account_history.py`, que ya tiene su propia
 paridad en `test_node_runtime_fork_parity_live`.
 
 Hoy sólo RoboForex audita desde MT4: los demás forks pueden no tener el lector,

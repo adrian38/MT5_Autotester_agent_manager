@@ -26,6 +26,7 @@ from .live_audit_settings_accounts import (
 # pasó de 600 líneas; son mixin y no funciones porque comparten el candado, el
 # mapa en memoria y el fichero.
 from .live_audit_settings_fields import LiveAuditProfileFieldsMixin
+from .live_audit_settings_mt4 import credentials_complete, require_mt4_account
 from .live_audit_settings_cleanup import LiveAuditPortfolioCleanupMixin
 from .live_audit_settings_schema import (
     DEFAULT_LIVE_AUDIT_PROFILE,
@@ -44,7 +45,9 @@ from .live_audit_settings_schema import (
     normalize_terminal_restore_account,
     normalize_view_lot_overrides,
 )
-_PROFILE_SECRET_KEYS = {"source_password", "tester_password"}
+_REQUIRED_SECRET_KEYS = {"source_password", "tester_password"}
+# La de la cuenta MT4 sólo hace falta si alguna estrategia del uso sale de ella.
+_PROFILE_SECRET_KEYS = _REQUIRED_SECRET_KEYS | {"mt4_password"}
 _RESTORE_SECRET_KEYS = {"restore_password"}
 _ACCOUNT_REFERENCE_KEYS = {
     "source": "source_saved_account_id",
@@ -321,6 +324,7 @@ class LiveAuditSettingsStore(
         return {
             "source_password_saved": bool(credentials.get("source_password")),
             "tester_password_saved": bool(credentials.get("tester_password")),
+            "mt4_password_saved": bool(credentials.get("mt4_password")),
         }
 
     def state(self, node_id: str) -> dict[str, Any]:
@@ -338,7 +342,7 @@ class LiveAuditSettingsStore(
             configured_ids = [
                 audit_id for audit_id in selected
                 if audit_id in profiles
-                and all(credential_state[audit_id].values())
+                and credentials_complete(profiles[audit_id], credential_state[audit_id])
                 and all(profiles[audit_id].get(key) for key in (
                     "portfolio_id", "portfolio_type", "source_login", "source_server", "tester_login", "tester_server"
                 ))
@@ -470,10 +474,13 @@ class LiveAuditSettingsStore(
         _require_complete_profile(audit_id, normalized)
         encrypted = dict(state.node_credentials.get(audit_id) or {})
         encrypted.update(reused)
-        if not _PROFILE_SECRET_KEYS.issubset(set(encrypted) | set(secret_changes)):
+        if not _REQUIRED_SECRET_KEYS.issubset(set(encrypted) | set(secret_changes)):
             raise ValueError(
                 f"Guarda las dos contraseñas del portafolio #{portfolio_id} ({audit_id})"
             )
+        require_mt4_account(
+            audit_id, normalized, "mt4_password" in encrypted or "mt4_password" in secret_changes,
+        )
         if secret_changes:
             state.cipher = state.cipher or self._cipher(create=True)
             for key, value in secret_changes.items():

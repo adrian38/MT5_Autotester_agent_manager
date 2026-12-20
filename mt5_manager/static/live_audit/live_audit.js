@@ -212,6 +212,7 @@ function strategyLotsMarkup(profile) {
     return '<p class="live-audit-lots-empty">Este portafolio no contiene estrategias para el modo seleccionado.</p>';
   }
   const configured = profile.real_strategy_lots || {};
+  const manual = LiveAuditMt4.isManual(portfolioRow(profile.portfolio_id), detail);
   const rows = members.map(member => {
     const strategy = strategyKey(member);
     const portfolioLot = Number(member.lot);
@@ -225,11 +226,11 @@ function strategyLotsMarkup(profile) {
     const identity = member.set_name || strategy;
     const pending = declared ? '' : '<small>Sin declarar: hereda el lote del portafolio.</small>';
     if (member.excluded_since) {
-      return `<tr class="member-excluded"><td><strong>${escapeHtml(member.symbol || '?')}</strong><small>${escapeHtml(member.timeframe || '')}</small></td><td><span>${escapeHtml(identity)}</span><small>${escapeHtml(LiveAuditReproduction.exclusionLabel(member))}</small></td><td>${escapeHtml(portfolioLot)}</td><td>${escapeHtml(realLot)}</td></tr>`;
+      return `<tr class="member-excluded"><td><strong>${escapeHtml(member.symbol || '?')}</strong><small>${escapeHtml(member.timeframe || '')}</small></td><td><span>${escapeHtml(identity)}</span><small>${escapeHtml(LiveAuditReproduction.exclusionLabel(member))}</small></td><td>${escapeHtml(portfolioLot)}</td><td>${escapeHtml(realLot)}</td>${manual ? '<td></td>' : ''}</tr>`;
     }
-    return `<tr><td><strong>${escapeHtml(member.symbol || '?')}</strong><small>${escapeHtml(member.timeframe || '')}</small></td><td><span>${escapeHtml(identity)}</span><small>${escapeHtml(strategy)}</small></td><td>${escapeHtml(portfolioLot)}</td><td><input data-strategy-lot="${escapeHtml(strategy)}" type="number" min="0.00000001" max="1000000" step="any" value="${escapeHtml(realLot)}" required aria-label="Lote real de ${escapeHtml(identity)}">${pending}</td></tr>`;
+    return `<tr><td><strong>${escapeHtml(member.symbol || '?')}</strong><small>${escapeHtml(member.timeframe || '')}</small></td><td><span>${escapeHtml(identity)}</span><small>${escapeHtml(strategy)}</small></td><td>${escapeHtml(portfolioLot)}</td><td><input data-strategy-lot="${escapeHtml(strategy)}" type="number" min="0.00000001" max="1000000" step="any" value="${escapeHtml(realLot)}" required aria-label="Lote real de ${escapeHtml(identity)}">${pending}</td>${LiveAuditMt4.strategyCell(manual, profile, strategy, identity)}</tr>`;
   }).join('');
-  return `<div class="live-audit-lots-table"><table><thead><tr><th>Símbolo</th><th>Estrategia</th><th>Lote del portafolio</th><th>Lote en cuenta real</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div class="live-audit-lots-table"><table><thead><tr><th>Símbolo</th><th>Estrategia</th><th>Lote del portafolio</th><th>Lote en cuenta real</th>${LiveAuditMt4.strategyHeader(manual)}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 async function ensurePortfolioDetail(portfolioId) {
@@ -363,23 +364,6 @@ function passwordSource(reference) {
   return reference ? ` data-password-source="${escapeHtml(passwordUrl(reference))}"` : '';
 }
 
-// Sólo una cartera manual puede leer su cuenta real de una MT4: es la única que
-// se audita contra un EA que corre fuera de las MT5 del agente. El tester no
-// cambia, sigue en MT5; lo que cambia es de dónde sale el historial real.
-function isManualPortfolio(portfolioId) {
-  return Boolean(portfolioRow(portfolioId)?.manual_portfolio);
-}
-
-function sourceTerminal(profile) {
-  return isManualPortfolio(profile.portfolio_id) && profile.source_terminal === 'mt4' ? 'mt4' : 'mt5';
-}
-
-function sourceTerminalMarkup(profile) {
-  if (!isManualPortfolio(profile.portfolio_id)) return '';
-  const current = sourceTerminal(profile);
-  return `<label>Terminal de la cuenta real<select data-field="source_terminal">${option('mt5', 'MetaTrader 5', current)}${option('mt4', 'MetaTrader 4 · terminal MT4 del agente', current)}</select><small>Sólo carteras manuales. Con MT4 el agente lee el historial nativo de su terminal MT4; el tester sigue en MT5.</small></label>`;
-}
-
 function profileMarkup(auditId) {
   const profile = {...defaults, ...(profiles[String(auditId)] || {})};
   const id = Number(profile.portfolio_id || 0);
@@ -415,7 +399,6 @@ function profileMarkup(auditId) {
     <div class="live-audit-account-grid">
       <fieldset class="live-audit-account">
         <legend>Cuenta real · extraer información</legend>
-        ${sourceTerminalMarkup(profile)}
         <label>Cuenta para este uso<select data-saved-account-role="source">${savedAccountOptions(sourceReference, sourceSaved)}</select></label>
         <label>Login real<input data-field="source_login" inputmode="numeric" pattern="[0-9]*" maxlength="32" autocomplete="off" value="${escapeHtml(profile.source_login)}" data-original-value="${escapeHtml(profile.source_login)}" required></label>
         <label>Servidor real<input data-field="source_server" maxlength="160" autocomplete="off" value="${escapeHtml(profile.source_server)}" data-original-value="${escapeHtml(profile.source_server)}" required></label>
@@ -430,6 +413,7 @@ function profileMarkup(auditId) {
         <label>Contraseña de pruebas<input data-field="tester_password" type="password" maxlength="512" autocomplete="new-password" placeholder="${testerReady ? 'Guardada · pulsa el ojo para verla' : 'Introduce la contraseña'}"${testerReady ? '' : ' required'}${passwordSource(testerSecret)}></label>
         <small data-account-state-role="tester" class="${testerReady ? 'saved' : ''}">${testerReference ? 'Se reutilizará la contraseña cifrada de la cuenta elegida' : testerSaved ? 'Contraseña guardada en este uso' : 'Todavía no guardada'}</small>
       </fieldset>
+      ${LiveAuditMt4.accountMarkup(LiveAuditMt4.isManual(portfolioRow(id), portfolioDetails[String(id)]), auditId, profile, credentials, passwordSource)}
     </div>
     <p class="live-audit-security"><strong>Catálogo seguro por nodo.</strong> La lista solo muestra login y servidor, y al reutilizar una cuenta el manager copia internamente su secreto cifrado. La contraseña sólo vuelve al navegador cuando la pides con el ojo de su campo.</p>
     <div class="live-audit-subtitle"><strong>Calidad de datos tick a tick</strong><span>El set que no acredite este porcentaje se marca en el resultado; los demás se comparan igual.</span></div>
@@ -477,6 +461,8 @@ function renderProfiles() {
     const draft = passwordDrafts[String(id)] || {};
     card.querySelector('[data-field="source_password"]').value = draft.source_password || '';
     card.querySelector('[data-field="tester_password"]').value = draft.tester_password || '';
+    const mt4Password = card.querySelector('[data-field="mt4_password"]');
+    if (mt4Password) mt4Password.value = draft.mt4_password || '';
   });
   updateProfileControls();
 }
@@ -507,7 +493,6 @@ function readCard(card) {
     source_saved_account_id: card.querySelector('[data-saved-account-role="source"]').value,
     source_login: field('source_login').value.trim(),
     source_server: field('source_server').value.trim(),
-    source_terminal: isManualPortfolio(portfolioForAudit(card.dataset.profileId)) && field('source_terminal')?.value === 'mt4' ? 'mt4' : 'mt5',
     tester_saved_account_id: card.querySelector('[data-saved-account-role="tester"]').value,
     tester_login: field('tester_login').value.trim(),
     tester_server: field('tester_server').value.trim(),
@@ -526,6 +511,7 @@ function readCard(card) {
     volume_tolerance_pct: number('volume_tolerance_pct'),
     pnl_deviation_warning_pct: number('pnl_deviation_warning_pct'),
     drawdown_deviation_warning_pct: number('drawdown_deviation_warning_pct'),
+    ...LiveAuditMt4.read(card),
   };
 }
 
@@ -543,6 +529,7 @@ function captureDrafts() {
     passwordDrafts[id] = {
       source_password: typedPassword(card, 'source'),
       tester_password: typedPassword(card, 'tester'),
+      mt4_password: card.querySelector('[data-field="mt4_password"]') ? typedPassword(card, 'mt4') : '',
     };
   });
 }
@@ -563,6 +550,7 @@ function updateProfileControls() {
       card.querySelector(`[data-field="${role}_login"]`).readOnly = reused;
       card.querySelector(`[data-field="${role}_server"]`).readOnly = reused;
     });
+    LiveAuditMt4.updateControls(card, Boolean(credentialState[String(card.dataset.profileId)]?.mt4_password_saved));
   });
 }
 
@@ -616,6 +604,7 @@ function payload() {
       ...profiles[String(id)],
       source_password: passwordDrafts[String(id)]?.source_password || '',
       tester_password: passwordDrafts[String(id)]?.tester_password || '',
+      mt4_password: passwordDrafts[String(id)]?.mt4_password || '',
     }])),
   };
 }
@@ -813,7 +802,7 @@ form.addEventListener('change', async event => {
   if (event.target.dataset.savedAccountRole) {
     applySavedAccount(event.target.closest('[data-profile-id]'), event.target.dataset.savedAccountRole);
   }
-  if (['execution_delay_mode', 'use_calendar_period'].includes(event.target.dataset.field)) updateProfileControls();
+  if (['execution_delay_mode', 'use_calendar_period'].includes(event.target.dataset.field) || event.target.dataset.strategyMt4) updateProfileControls();
   if (event.target.dataset.field === 'portfolio_type') {
     captureDrafts();
     try {

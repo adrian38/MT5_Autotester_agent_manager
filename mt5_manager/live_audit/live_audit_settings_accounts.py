@@ -16,7 +16,9 @@ from .live_audit_settings_schema import DEFAULT_TERMINAL_RESTORE_ACCOUNT
 
 _RESTORE_CREDENTIAL_ID = "__terminal_restore__"
 _RESTORE_ACCOUNT_REFERENCE = "restore:terminal"
-_PROFILE_ROLES = ("source", "tester")
+# `mt4` sólo para ver su contraseña: no entra en el catálogo de cuentas, que
+# ofrece cuentas MT5 para el rol real o el de pruebas.
+_PROFILE_ROLES = ("source", "tester", "mt4")
 
 
 def _secret_location(reference: str) -> tuple[str, str]:

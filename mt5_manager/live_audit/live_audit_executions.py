@@ -24,9 +24,10 @@ from collections import OrderedDict
 from datetime import datetime
 from typing import Any, Callable
 
-from portfolio_manager import mt4_account_history, mt5_account_history
+from portfolio_manager import mt5_account_history
 
 from . import live_audit_analysis, live_audit_autolot, live_audit_manual_inherit
+from .live_audit_mt4_trades import merge_mt4_trades
 from ..manager import manager_http
 from ..common import safe_int
 from .live_audit_archive import NON_ARCHIVABLE_STATUSES
@@ -170,16 +171,8 @@ def _native_history(node: dict[str, Any], payload: dict[str, Any]) -> Any:
     if key in _NATIVE_CACHE:
         _NATIVE_CACHE.move_to_end(key)
         return _NATIVE_CACHE[key]
-    content = load()
-    # Una cartera manual puede leer su cuenta real de una MT4 (`source_terminal`),
-    # y el Statement de MT4 no es el informe de MT5: cada uno con su lector.
-    reader = (
-        mt4_account_history.read_native_mt4_history_bytes
-        if mt4_account_history.is_mt4_statement(content)
-        else mt5_account_history.read_native_account_history_bytes
-    )
-    native = reader(
-        content, _moment(payload.get("period_start")), _moment(payload.get("period_end")),
+    native = mt5_account_history.read_native_account_history_bytes(
+        load(), _moment(payload.get("period_start")), _moment(payload.get("period_end")),
     )
     _NATIVE_CACHE[key] = native
     while len(_NATIVE_CACHE) > 32:
@@ -231,6 +224,8 @@ def analysed_node_state(
     # La capacidad ya no depende del broker.
     profile["_comment_links_supported"] = comment_links_supported(node or {})
     recover_real_trades(node or {}, value)
+    # Después de releer el informe MT5, que reescribe `real_trades` entero.
+    merge_mt4_trades(_node_payload(value))
     if (profile.get("autolot") or {}).get("enabled"):
         try:
             profile["_autolot_balance_history"] = balance_history(node or {}, value)

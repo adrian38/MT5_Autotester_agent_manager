@@ -1,13 +1,12 @@
-"""La cuenta real de una cartera manual leída desde una MT4 (`source_terminal`).
+"""Las estrategias de una cartera manual cuyas reales salen de una cuenta MT4.
 
-El gecko de `axi_select_1`, cartera manual de RoboForex, opera en una MT4. El
-agente exporta el Statement nativo de esa terminal y el manager tiene que
-entenderlo en los tres sitios donde vuelve a leer el informe de la cuenta real:
-el reanálisis de las reales, el saldo del autolote y el perfil del uso.
+El Gecko (`GA_01.set`) del uso #177 de RoboForex opera en una MT4 con su propio
+login; las otras siete estrategias, en la cuenta MT5 del uso. El agente lee la
+MT4 de su Statement nativo y publica esas reales aparte (`mt4_source`); el
+manager las junta y no deja que una real cruce de cuenta al emparejar.
 """
 from __future__ import annotations
 
-import hashlib
 import tempfile
 import unittest
 import unittest.mock
@@ -15,8 +14,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
-from mt5_manager.live_audit import live_audit_autolot, live_audit_executions
-from mt5_manager.live_audit.live_audit_settings_schema import normalize_live_audit_settings
+from mt5_manager.live_audit.live_audit_mt4_trades import merge_mt4_trades
+from mt5_manager.live_audit.live_audit_pairing import _may_pair
+from mt5_manager.live_audit.live_audit_settings import LiveAuditSettingsStore
+from mt5_manager.live_audit.live_audit_settings_schema import (
+    DEFAULT_LIVE_AUDIT_PROFILE, normalize_live_audit_settings,
+)
 from mt5_manager.manager import manager_http, manager_live_audit_routes
 from portfolio_manager.mt4_account_history import (
     is_mt4_statement, read_native_mt4_history, read_native_mt4_history_bytes,
@@ -104,50 +107,120 @@ class Mt4StatementReaderTests(unittest.TestCase):
                              read_native_mt4_history_bytes(CONTENT, *PERIOD))
 
 
+def _use(**changes: object) -> dict[str, object]:
+    return {
+        **DEFAULT_LIVE_AUDIT_PROFILE, "portfolio_id": 177, "portfolio_type": "balanced",
+        "source_login": "67187867", "source_server": "RoboForex-ECN",
+        "tester_login": "1", "tester_server": "RoboForex-Demo",
+        "source_password": "real", "tester_password": "test", **changes,
+    }
+
+
 class ProfileTests(unittest.TestCase):
-    def test_the_real_account_terminal_defaults_to_mt5(self) -> None:
-        self.assertEqual(normalize_live_audit_settings({})["source_terminal"], "mt5")
+    def test_no_strategy_reads_from_mt4_by_default(self) -> None:
+        profile = normalize_live_audit_settings({})
         self.assertEqual(
-            normalize_live_audit_settings({"source_terminal": "MT4"})["source_terminal"], "mt4",
+            (profile["mt4_strategies"], profile["mt4_login"], profile["mt4_server"]), ([], "", ""),
         )
 
-    def test_an_unknown_terminal_is_rejected(self) -> None:
-        with self.assertRaisesRegex(ValueError, "source_terminal"):
-            normalize_live_audit_settings({"source_terminal": "ctrader"})
-
-
-class RereadTests(unittest.TestCase):
-    def setUp(self) -> None:
-        live_audit_executions._NATIVE_CACHE.clear()
-
-    def test_saved_mt4_trades_are_reread_from_their_statement(self) -> None:
-        state = {"last_payload": {
-            "audit_id": "20261220_100000_000001", "audit_key": "audit-301-gecko",
-            "period_start": PERIOD[0].isoformat(), "period_end": PERIOD[1].isoformat(),
-            "real_trades": [{"symbol": "XAUUSD", "position_id": 1001, "comment": "viejo"}],
-            "real_history_detail": {
-                "real_trades_source": "native_terminal_report", "source_terminal": "mt4",
-            },
-            "real_account_report": {
-                "filename": "real_account_mt4_report.html", "native_terminal_report": True,
-                "sha256": hashlib.sha256(CONTENT).hexdigest(),
-            },
-        }}
-        with unittest.mock.patch.object(
-            manager_http, "node_artifact_request", return_value=(200, CONTENT, "text/html"),
-        ):
-            recovered = live_audit_executions.recover_real_trades(NODE, state)
-        payload = state["last_payload"]
-        self.assertEqual(recovered, 1)
-        self.assertEqual(payload["real_trades"][0]["comment"], "gecko_xau")
-        self.assertEqual(
-            [row["position_id"] for row in payload["open_positions_at_period_end"]], [1004, 1005],
+    def test_marked_strategies_are_kept_once_each(self) -> None:
+        profile = normalize_live_audit_settings(
+            {"mt4_strategies": ["manual:13", " manual:13 ", ""], "mt4_login": " 5001 "},
         )
+        self.assertEqual((profile["mt4_strategies"], profile["mt4_login"]), (["manual:13"], "5001"))
 
-    def test_the_autolot_reads_the_balance_of_an_mt4_statement(self) -> None:
-        history = live_audit_autolot.balance_history_from_html(CONTENT)
-        self.assertEqual(history[-1]["balance"], 5034.33)
-        self.assertAlmostEqual(history[0]["balance"], 5034.33 - 39.80 + 23.60)
+    def test_a_login_with_letters_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "mt4_login"):
+            normalize_live_audit_settings({"mt4_login": "gecko"})
+
+    def test_the_retired_whole_use_terminal_is_dropped(self) -> None:
+        self.assertNotIn("source_terminal", normalize_live_audit_settings({"source_terminal": "mt4"}))
+
+
+class StoreTests(unittest.TestCase):
+    def test_a_marked_strategy_needs_the_whole_mt4_account(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            store = LiveAuditSettingsStore(Path(folder) / "live_audit_settings.json")
+            changes = {"selected_audit_ids": ["u"], "profiles": {"u": _use(
+                mt4_strategies=["manual:13"], mt4_login="5001", mt4_server="RoboForex-Pro",
+            )}}
+            with self.assertRaisesRegex(ValueError, "contraseña de la cuenta MT4"):
+                store.update("roboforex", changes)
+            changes["profiles"]["u"]["mt4_password"] = "gecko-secret"
+            state = store.update("roboforex", changes)
+            self.assertEqual(state["configured_audit_ids"], ["u"])
+            self.assertTrue(state["credential_state"]["u"]["mt4_password_saved"])
+            self.assertEqual(store.credentials("roboforex", "u")["mt4_password"], "gecko-secret")
+            self.assertNotIn("gecko-secret", (Path(folder) / "live_audit_credentials.json").read_text())
+
+    def test_a_use_without_mt4_strategies_needs_no_third_password(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            store = LiveAuditSettingsStore(Path(folder) / "live_audit_settings.json")
+            state = store.update("roboforex", {"selected_audit_ids": ["u"], "profiles": {"u": _use()}})
+            self.assertEqual(state["configured_audit_ids"], ["u"])
+            self.assertNotIn("mt4_password", store.credentials("roboforex", "u"))
+
+
+def _payload() -> dict[str, object]:
+    return {
+        "request": {"audit_key": "audit-177"},
+        "real_trades": [{"symbol": "XAUUSD", "position_id": 7, "side": "buy"}],
+        "open_positions_at_period_end": [],
+        "symbol_points": {"XAUUSD": 0.01},
+        "real_history_detail": {},
+        "mt4_source": {
+            "login": "5001", "server": "RoboForex-Pro", "strategies": ["manual:13"],
+            "real_trades": [{"symbol": "USDJPY", "position_id": 1004, "side": "sell"}],
+            "open_positions_at_period_end": [{"symbol": "USDJPY", "position_id": 1005}],
+            "symbol_points": {"USDJPY": 0.001, "XAUUSD": 99.0},
+        },
+    }
+
+
+class MergeTests(unittest.TestCase):
+    def test_mt4_reals_join_the_use_reals_marked_with_their_account(self) -> None:
+        payload = _payload()
+        self.assertEqual(merge_mt4_trades(payload), 1)
+        self.assertEqual(
+            [(trade["position_id"], trade.get("account_source")) for trade in payload["real_trades"]],
+            [(7, None), (1004, "mt4")],
+        )
+        self.assertEqual(payload["open_positions_at_period_end"][0]["account_source"], "mt4")
+        self.assertEqual(payload["request"]["mt4_strategies"], ["manual:13"])
+        self.assertEqual(payload["symbol_points"], {"XAUUSD": 0.01, "USDJPY": 0.001})
+        self.assertEqual(payload["real_history_detail"]["mt4_source"]["closed_positions"], 1)
+
+    def test_merging_twice_does_not_duplicate(self) -> None:
+        payload = _payload()
+        merge_mt4_trades(payload)
+        merge_mt4_trades(payload)
+        self.assertEqual(len(payload["real_trades"]), 2)
+        self.assertEqual(len(payload["open_positions_at_period_end"]), 1)
+
+    def test_a_payload_without_mt4_is_left_alone(self) -> None:
+        payload = _payload()
+        del payload["mt4_source"]
+        self.assertEqual(merge_mt4_trades(payload), 0)
+        self.assertNotIn("mt4_strategies", payload["request"])
+
+
+class PairingTests(unittest.TestCase):
+    REQUEST = {"mt4_strategies": ["manual:13"]}
+    GECKO = {"strategy": "manual:13", "symbol": "USDJPY", "side": "sell"}
+    OTHER = {"strategy": "manual:14", "symbol": "USDJPY", "side": "sell"}
+    FROM_MT4 = {"symbol": "USDJPY", "side": "sell", "account_source": "mt4", "position_id": 1}
+    FROM_USE = {"symbol": "USDJPY", "side": "sell", "position_id": 2}
+
+    def test_an_mt4_strategy_only_takes_mt4_reals(self) -> None:
+        self.assertTrue(_may_pair(self.GECKO, self.FROM_MT4, self.REQUEST))
+        self.assertFalse(_may_pair(self.GECKO, self.FROM_USE, self.REQUEST))
+
+    def test_the_rest_never_takes_an_mt4_real(self) -> None:
+        self.assertTrue(_may_pair(self.OTHER, self.FROM_USE, self.REQUEST))
+        self.assertFalse(_may_pair(self.OTHER, self.FROM_MT4, self.REQUEST))
+
+    def test_without_mt4_strategies_nothing_changes(self) -> None:
+        self.assertTrue(_may_pair(self.GECKO, self.FROM_USE, {}))
 
 
 class LaunchTests(unittest.TestCase):
@@ -155,7 +228,7 @@ class LaunchTests(unittest.TestCase):
         settings = unittest.mock.Mock()
         settings.state.return_value = {
             "configured_audit_ids": ["7"],
-            "profiles": {"7": {"portfolio_id": 301, "source_terminal": "mt4"}},
+            "profiles": {"7": {"portfolio_id": 177, "mt4_strategies": ["manual:13"]}},
         }
         handler = SimpleNamespace(server=SimpleNamespace(live_audit_settings=settings))
         status = {"capabilities": {"live_audit_restore_account": True}}

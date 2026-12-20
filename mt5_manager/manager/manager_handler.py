@@ -104,6 +104,8 @@ STATIC_FILES = {
     "icon-192.png", "icon-512.png", "icon-180.png",
     "universe.html", "universe.js",
     "live_audit.html", "live_audit.js", "live_audit_autolot.js", "live_audit.css",
+    # Las estrategias de una cartera manual que operan en una cuenta MT4.
+    "live_audit_mt4.js",
     "live_audit_result.html", "live_audit_result.js", "live_audit_result.css",
     "excel_workbook.js",
     "live_audit_analysis.html", "live_audit_analysis.js", "live_audit_analysis.css",
