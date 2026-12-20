@@ -37,20 +37,20 @@ def exclusion_rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def current_exclusions(
+def current_excluded_members(
     members: list[dict[str, Any]], portfolio_type: str,
-) -> list[str]:
-    """Las estrategias de esa variante que están excluidas ahora mismo.
-
-    Mismo cruce que `LiveAuditReproduction.portfolioExclusions`, que es el que
-    pinta el rojo en Análisis: sólo la variante del uso cuando hay varias.
-    """
+) -> list[dict[str, Any]]:
+    """Los miembros excluidos de la variante del uso, como en Análisis."""
     variants = any(member.get("variant_key") for member in members)
-    return sorted({
-        _member_strategy_id(member) for member in members
+    return [
+        member for member in members
         if member.get("excluded_since")
         and (not variants or member.get("variant_key") == portfolio_type)
-    })
+    ]
+
+
+def current_exclusions(members: list[dict[str, Any]], portfolio_type: str) -> list[str]:
+    return sorted({_member_strategy_id(member) for member in current_excluded_members(members, portfolio_type)})
 
 
 def member_in_period(member: dict[str, Any], start: datetime) -> bool:

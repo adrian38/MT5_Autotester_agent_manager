@@ -4,11 +4,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from math import isfinite
+import sqlite3
+import sys
 from typing import Any
 
 from ..common import load_json, safe_int, save_json
 from ..live_audit.live_audit_archive import LiveAuditArchive
 from ..live_audit.live_audit_comment_links import comment_key
+from ..live_audit.live_audit_core import _member_set_name, _member_strategy_id
+from ..live_audit.live_audit_exclusions import current_excluded_members, exclusion_rows
+from ..portfolio.portfolio_service import PortfolioSource
+from ..portfolio.portfolio_shared import with_origin_labels
 from . import live_account_wallets
 from .live_account_archive import identity
 from .live_account_wallet_audits import Ticket, ticket_of
@@ -131,10 +137,49 @@ def _latest_lots(operations, start_on):
     return found
 
 
-def _strategies(latest, lots, adjustments):
+def _read_current_exclusions(source, portfolio_id, portfolio_type):
+    members = current_excluded_members(source.excluded_members(portfolio_id), portfolio_type)
+    for member in members:
+        if _member_strategy_id(member).startswith("manual:") and not member.get("source_portfolio_id"):
+            member["source_portfolio_id"] = portfolio_id
+    return {
+        _member_strategy_id(member): {
+            "set_name": _member_set_name(member), "excluded_since": member["excluded_since"],
+            "source_portfolio": member.get("source_portfolio") or "",
+        }
+        for member in with_origin_labels(source, members)
+    }
+
+
+def _portfolio_exclusions(server, member, latest):
+    node_id, portfolio_id = member["node_id"], member["portfolio_id"]
+    node = next((node for node in server.nodes if node["id"] == node_id), {})
+    if node.get("portfolio_project_dir"):
+        try:
+            audit_id = latest.get("audit_key")
+            profile = (server.live_audit_settings.state(node_id).get("profiles") or {}).get(audit_id, {})
+            portfolio_type = str(latest.get("portfolio_type") or profile.get("portfolio_type") or "")
+            return _read_current_exclusions(PortfolioSource(node), portfolio_id, portfolio_type)
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            sys.stderr.write(f"[carteras] exclusiones de {node_id}/#{portfolio_id}: {exc}\n")
+    if not latest:
+        return {}
+    raw = server.live_audit_archive.raw_payload(node_id, latest["audit_key"], latest["execution_id"]) or {}
+    return {row["strategy"]: row for row in exclusion_rows(raw)}
+
+
+def _strategy_sets(latest, exclusions):
+    sets = [(candidate, name) for candidate, _, name in (
+        str(composite).partition("|") for composite in latest.get("strategies") or []
+    )]
+    represented = {candidate for candidate, _ in sets}
+    sets.extend((candidate, row["set_name"]) for candidate, row in exclusions.items() if candidate not in represented)
+    return sets
+
+
+def _strategies(latest, lots, adjustments, exclusions):
     rows = []
-    for composite in latest.get("strategies") or []:
-        candidate, _, set_name = str(composite).partition("|")
+    for candidate, set_name in _strategy_sets(latest, exclusions):
         name = set_name or candidate
         _, observed, opened_at, symbol = lots.get(candidate, (None, None, "", ""))
         manual = adjustments.get(candidate)
@@ -143,10 +188,13 @@ def _strategies(latest, lots, adjustments):
             "lot": manual if manual is not None else observed, "lot_is_manual": manual is not None,
             "opened_at": opened_at, "symbol": symbol,
         })
+        if exclusion := exclusions.get(candidate):
+            rows[-1]["exclusion"] = exclusion
     return sorted(rows, key=lambda row: row["name"].casefold())
 
 
-def portfolio_lots(archive, member, positions, adjustments):
+def portfolio_lots(server, member, positions, adjustments):
+    archive = server.live_audit_archive
     key = live_account_wallets._portfolio_key(member)
     executions = _executions(archive, member)
     latest = executions[-1] if executions else {}
@@ -161,7 +209,8 @@ def portfolio_lots(archive, member, positions, adjustments):
     return {
         "key": key, "node_id": member["node_id"], "portfolio_id": member["portfolio_id"],
         "name": member.get("name") or "", "audit_id": str(latest.get("audit_key") or ""),
-        "audited_at": _moment(latest), "strategies": _strategies(latest, lots, adjustments.get(key, {})),
+        "audited_at": _moment(latest),
+        "strategies": _strategies(latest, lots, adjustments.get(key, {}), _portfolio_exclusions(server, member, latest)),
     }
 
 
@@ -177,7 +226,7 @@ def wallet_strategy_lots(server: Any, wallet: dict[str, Any]) -> dict[str, Any]:
         "calculated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "account": wallet["account"], "login": wallet["login"], "server": wallet["server"],
         "portfolios": [
-            {**portfolio_lots(server.live_audit_archive, member, positions, adjustments),
+            {**portfolio_lots(server, member, positions, adjustments),
              "login": wallet["login"], "server": wallet["server"]}
             for member in wallet["portfolios"]
         ],
@@ -192,8 +241,8 @@ def save_strategy_lot(server: Any, wallet: dict[str, Any], body: dict[str, Any])
     member = next((row for row in wallet["portfolios"] if live_account_wallets._portfolio_key(row) == key), None)
     executions = _executions(server.live_audit_archive, member) if member else []
     latest = executions[-1] if executions else {}
-    strategies = latest.get("strategies") or []
-    if not candidate or not any(str(row).partition("|")[0] == candidate for row in strategies):
+    registered = any(name == candidate for name, _ in _strategy_sets(latest, {}))
+    if not candidate or not (registered or member and candidate in _portfolio_exclusions(server, member, latest)):
         raise KeyError("La estrategia ya no está disponible en este portafolio")
     value = body.get("lot")
     lot = _positive_volume(value)

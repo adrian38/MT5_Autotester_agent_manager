@@ -2,7 +2,24 @@ window.WalletStrategies = (() => {
   const byId = id => document.getElementById(id);
   const path = '/api/carteras/estrategias';
   const lotFormat = new Intl.NumberFormat('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 8, useGrouping: false});
-  const timeFormat = new Intl.DateTimeFormat('es-ES', {dateStyle: 'short', timeStyle: 'short'});
+  const dateFormat = new Intl.DateTimeFormat('es-ES', {dateStyle: 'short'});
+  const timeFormat = new Intl.DateTimeFormat('es-ES', {timeStyle: 'short'});
+
+  function showOpening(cell, value) {
+    const opened = new Date(value);
+    if (Number.isNaN(opened.getTime())) {
+      cell.textContent = '—';
+      return;
+    }
+    const time = document.createElement('time');
+    time.dateTime = opened.toISOString();
+    for (const format of [dateFormat, timeFormat]) {
+      const part = document.createElement('span');
+      part.textContent = format.format(opened);
+      time.append(part);
+    }
+    cell.append(time);
+  }
 
   function mount(request, reload) {
     const status = byId('wallet-strategies-status');
@@ -55,6 +72,13 @@ window.WalletStrategies = (() => {
       const name = document.createElement('th');
       name.scope = 'row';
       name.textContent = strategy.name;
+      if (strategy.exclusion) {
+        row.classList.add('member-excluded');
+        const label = document.createElement('small');
+        label.className = 'member-excluded-chip';
+        label.textContent = LiveAuditReproduction.exclusionLabel(strategy.exclusion);
+        name.append(label);
+      }
       row.append(name);
       const lot = row.insertCell();
       lot.textContent = strategy.lot == null ? 'Sin lectura' : lotFormat.format(strategy.lot);
@@ -70,9 +94,8 @@ window.WalletStrategies = (() => {
       button.setAttribute('aria-label', 'Editar lote de ' + strategy.name);
       button.addEventListener('click', edit);
       lot.append(button);
-      const opened = new Date(strategy.opened_at);
       row.insertCell().textContent = strategy.symbol || '—';
-      row.insertCell().textContent = Number.isNaN(opened.getTime()) ? '—' : timeFormat.format(opened);
+      showOpening(row.insertCell(), strategy.opened_at);
       return row;
     }
 

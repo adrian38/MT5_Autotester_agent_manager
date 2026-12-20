@@ -70,6 +70,12 @@ Editar guarda una corrección en `live_accounts/wallet_strategy_lots.json` por
 cartera, cuenta, portafolio y candidato. Solo afecta a Estrategias, muestra
 la marca «Manual» y admite volver a la lectura automática. Mejorar queda vacía.
 
+Estrategias usa el resaltado rojo de Análisis para las exclusiones vigentes de
+la variante del portafolio. Muestra su fecha y, si figura en la memoria, su
+portafolio de origen. Si la memoria está inaccesible, queda la fecha archivada
+en la materia prima de la ejecución. El resaltado conserva el último lote
+observado, incluso si es anterior al corte.
+
 ## Atribución anterior por cuenta comercial
 
 Carteras reúne por login y servidor los portafolios asociados a una cuenta

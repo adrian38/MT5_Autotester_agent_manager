@@ -16,14 +16,20 @@
     .wallet-toolbar label { max-width: 26rem; }
     .wallet-tabs { margin-bottom: 18px; }
     #wallet-strategy-portfolios { display: grid; gap: 18px; }
-    .wallet-strategy-portfolio { min-width: 0; }
+    .wallet-strategy-portfolio { min-width: 0; margin: 0; }
     .wallet-strategy-portfolio .panel-title { overflow-wrap: anywhere; }
     .wallet-strategy-portfolio .universe-table-wrap { max-height: none; }
+    .wallet-strategy-portfolio .universe-table { table-layout: fixed; }
+    .wallet-strategy-portfolio .universe-table :is(th, td) {
+      text-align: center; vertical-align: middle; overflow-wrap: anywhere;
+    }
+    .wallet-strategy-portfolio col.wallet-strategy-value { width: 9rem; }
+    .wallet-strategy-portfolio col.wallet-strategy-opened { width: 11rem; }
+    .wallet-strategy-portfolio time span { white-space: nowrap; }
+    .wallet-strategy-portfolio time span + span::before { content: ", "; }
     .wallet-strategy-portfolio th[scope="row"] { position: static; text-transform: none; letter-spacing: normal;
-      font-size: inherit; overflow-wrap: anywhere; }
-    .wallet-strategy-portfolio :is(th, td):nth-child(3),
-    .wallet-strategy-portfolio td:nth-child(2) { white-space: nowrap; }
-    .wallet-strategy-edit { display: block; margin-top: 5px; padding: 3px 7px; font-size: 12px; }
+      font-size: inherit; }
+    .wallet-strategy-edit { display: block; margin: 5px auto 0; padding: 3px 7px; font-size: 12px; }
     #wallet-lot-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
     #wallet-lot-dialog .dialog-actions { flex-wrap: wrap; }
     #wallet-lot-strategy { overflow-wrap: anywhere; margin-bottom: 12px; }
@@ -47,7 +53,13 @@
     @media (max-width: 700px) {
       .wallet-header .header-actions { flex-wrap: wrap; justify-content: flex-start; }
       .wallet-metrics { grid-template-columns: 1fr; }
-      .wallet-strategy-portfolio .universe-table :is(th, td) { padding-inline: 6px; }
+      .wallet-strategy-portfolio .universe-table { font-size: 13px; }
+      .wallet-strategy-portfolio .universe-table :is(th, td) { padding-inline: 4px; }
+      .wallet-strategy-portfolio .universe-table thead th { font-size: 10px; letter-spacing: .04em; }
+      .wallet-strategy-portfolio col.wallet-strategy-value { width: 21%; }
+      .wallet-strategy-portfolio col.wallet-strategy-opened { width: 25%; }
+      .wallet-strategy-portfolio time span { display: block; }
+      .wallet-strategy-portfolio time span + span::before { content: none; }
     }
     .wallet-configuration .wallet-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
     .wallet-configuration .wallet-portfolios, .wallet-picker label { min-width: 0; }
@@ -153,6 +165,7 @@
         <div class="panel-title"><div><h2></h2><p class="subtitle"></p></div></div>
         <div class="universe-table-wrap">
           <table class="universe-table">
+            <colgroup><col><col span="2" class="wallet-strategy-value"><col class="wallet-strategy-opened"></colgroup>
             <thead><tr><th scope="col">Estrategia</th><th scope="col">Último lote</th><th scope="col">Símbolo</th><th scope="col">Apertura</th></tr></thead>
             <tbody></tbody>
           </table>
@@ -211,6 +224,7 @@
   <script src="/main_nav.js"></script>
   <script src="/live_audit_schedule.js"></script>
   <script src="/portfolio_curve_view.js"></script>
+  <script src="/live_audit_reproduction.js"></script>
   <script src="/carteras_strategies.js"></script>
   <script src="/carteras_page.js"></script>
 </body>

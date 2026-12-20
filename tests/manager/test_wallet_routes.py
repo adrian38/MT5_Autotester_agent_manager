@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from mt5_manager.common import load_json, save_json
-from mt5_manager.live_account import live_account_wallets
+from mt5_manager.live_account import live_account_wallet_lots, live_account_wallets
 from mt5_manager.live_account.live_account_operations import report_operations
 from mt5_manager.manager.manager_account_routes import WALLET_DEFINITIONS_FILE
 from mt5_manager.manager.manager import ManagerServer
@@ -236,6 +236,41 @@ class WalletRoutesTests(unittest.TestCase):
         latest = self.request(path + "?wallet=" + wallet["id"])["portfolios"][1]["strategies"][0]
         self.assertEqual(latest["lot"], 0.32)
         self.assertFalse(latest["lot_is_manual"])
+
+    def test_strategies_mark_live_exclusions_and_keep_the_observed_lot(self):
+        wallet = self.wallet_lot_fixture()
+        archive = self.manager.live_audit_archive
+        copied = next(row for row in archive.index("ic") if row["portfolio_id"] == 280)
+        archive.keep_raw("ic", copied["audit_key"], copied["execution_id"], {
+            "selected_members": [{"candidate_id": "manual:1", "set_name": "Breakout.set",
+                                  "excluded_since": "2026-12-03"}],
+        }, None)
+        path = "/api/carteras/estrategias?wallet=" + wallet["id"]
+        row = self.request(path)["portfolios"][1]["strategies"][0]
+        self.assertEqual(row["exclusion"]["excluded_since"], "2026-12-03")
+        for node in self.manager.nodes:
+            if node["id"] == "ic":
+                node["portfolio_project_dir"] = "mock"
+        self.manager.live_audit_settings.state("ic")["profiles"]["copy"]["portfolio_type"] = "base"
+        with patch.object(live_account_wallet_lots, "PortfolioSource") as source, patch.object(
+            live_account_wallet_lots, "with_origin_labels", side_effect=lambda _, rows: rows,
+        ):
+            members = source.return_value.excluded_members
+            members.return_value = [
+                {"candidate_id": "manual:1", "excluded_since": "2026-12-04",
+                 "source_portfolio_id": 280, "source_portfolio": "#280 · IC Prop", "variant_key": "base"},
+                {"candidate_id": "manual:4", "set_name": "Removed.set", "excluded_since": "2026-12-05",
+                 "source_portfolio_id": 280, "variant_key": "base"},
+                {"candidate_id": "manual:2", "excluded_since": "2026-12-04", "variant_key": "other"},
+            ]
+            strategies = {row["name"]: row for row in self.request(path)["portfolios"][1]["strategies"]}
+            self.assertEqual(strategies["Breakout"]["lot"], 0.32)
+            self.assertEqual(strategies["Breakout"]["exclusion"]["source_portfolio"], "#280 · IC Prop")
+            self.assertEqual(strategies["Breakout"]["exclusion"]["excluded_since"], "2026-12-04")
+            self.assertIn("exclusion", strategies["Removed"])
+            self.assertNotIn("exclusion", strategies["Idle"])
+            members.return_value = []
+            self.assertNotIn("exclusion", self.request(path)["portfolios"][1]["strategies"][0])
 
     def test_wallet_summary_recalculates_after_the_configuration_changes(self):
         body = self.copied_wallet()
