@@ -86,6 +86,11 @@ Los reportes manuales de Profalgo_Robo tienen ventana hasta el 22-05-2026.
 La robustez de Port_Prop_ICT llega al 01-06-2026. La celda indica la fecha
 real de cobertura y muestra un guion cuando falta algún dato del cálculo.
 
+«Lote al 3 %» usa el mismo DD histórico y saldo de la cartera. Calcula
+`saldo × 0,03 × 0,01 / DD histórico a 0,01 lotes`, incluso si la estrategia
+aún no tiene un lote observado. Muestra el lote teórico, sin ajustarlo al paso
+del bróker. Un DD nulo o un informe faltante deja el lote sin calcular.
+
 Estrategias usa el resaltado rojo de Análisis para las exclusiones vigentes de
 la variante del portafolio. Muestra su fecha y, si figura en la memoria, su
 portafolio de origen. Si la memoria está inaccesible, queda la fecha archivada
