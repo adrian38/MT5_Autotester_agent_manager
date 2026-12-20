@@ -24,6 +24,7 @@ from .live_account_wallet_copy_lots import matched_copies, operation_signature, 
 ADJUSTMENTS_FILE = "wallet_strategy_lots.json"
 HISTORICAL_RISK_CUTOFF = date(2026, 6, 1)
 HISTORICAL_RISK_LOT = 0.01
+TARGET_RISK_PERCENT = 3
 
 
 @dataclass(frozen=True)
@@ -226,14 +227,24 @@ def _historical_drawdowns(server, member, latest, positions):
         return {}
 
 
-def _risk(drawdown, lot, positions):
+def _risk(drawdown, positions):
+    """Riesgo de UBS «Max Risk per Strategy» (OneChartSetup al 3 %).
+
+    El 3 % es el dato de entrada: con él sale el lote teórico de la estrategia,
+    `saldo × 3 % × 0,01 / HistoricalMaxDD`, y el riesgo se mide sobre ese lote,
+    `HistoricalMaxDD × (lote teórico / 0,01) / saldo`, que devuelve el 3 %.
+    """
     maximum = drawdown.get("max_drawdown")
-    if maximum is None or lot is None or positions.balance is None:
+    if maximum is None or maximum <= 0 or positions.balance is None:
         return None
-    percent = (lot / HISTORICAL_RISK_LOT) * (maximum / positions.balance) * 100
+    theoretical_lot = positions.balance * (TARGET_RISK_PERCENT / 100) * HISTORICAL_RISK_LOT / maximum
+    percent = maximum * (theoretical_lot / HISTORICAL_RISK_LOT) / positions.balance * 100
+    if not (isfinite(theoretical_lot) and isfinite(percent)):
+        return None
     return {
-        "percent": percent, "max_drawdown_at_001": maximum, "history_through": drawdown["history_through"],
-    } if isfinite(percent) else None
+        "percent": percent, "target_percent": TARGET_RISK_PERCENT, "theoretical_lot": theoretical_lot,
+        "max_drawdown_at_001": maximum, "history_through": drawdown["history_through"],
+    }
 
 
 def _strategies(latest, lots, adjustments, exclusions, drawdowns, positions):
@@ -247,7 +258,7 @@ def _strategies(latest, lots, adjustments, exclusions, drawdowns, positions):
             "candidate_id": candidate, "name": name[:-4] if name.casefold().endswith(".set") else name,
             "lot": lot, "lot_is_manual": manual is not None,
             "opened_at": opened_at, "symbol": symbol,
-            "historical_risk": _risk(drawdowns.get(composite(candidate, set_name), {}), lot, positions),
+            "historical_risk": _risk(drawdowns.get(composite(candidate, set_name), {}), positions),
         })
         if exclusion := exclusions.get(candidate):
             rows[-1]["exclusion"] = exclusion

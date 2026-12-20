@@ -81,7 +81,19 @@ Desde el 2026-12-20, «Riesgo DD máx.» mide la peor caída acumulada de
 los cierres históricos de cada estrategia con corte inclusivo el 01-06-2026.
 Usa los reportes del portafolio de origen (histórico manual o base y robustez
 de UBS), normaliza el resultado a 0,01 lotes y a la moneda de la cartera,
-y aplica el lote mostrado y el último saldo del sondeo de esa cartera.
+y aplica el último saldo del sondeo de esa cartera.
+
+El riesgo objetivo es el 3 % y es un dato fijado por el usuario: los portafolios
+corren en UBS con OneChartSetup y «Max Risk per Strategy» al 3 %. El manual
+de UBS (9.8) dice que ese riesgo se aplica por estrategia y se mide con
+`HistoricalMaxDD` a 0,01 lotes, pero no da la fórmula ni el redondeo. La celda
+usa la relación de ese parámetro, con el 3 % como entrada:
+`lote teórico = saldo × 3 % × 0,01 / DD` y
+`riesgo = DD × (lote teórico / 0,01) / saldo`, que devuelve el 3 %.
+El lote mostrado (observado o manual) **no** entra: el 2026-12-20 se probó a
+medir sobre él y daba, por ejemplo, 1,74 % en dailyK (0,01 lotes ejecutados
+frente a 0,0172 teóricos), y el usuario lo rechazó. El tooltip enseña el lote
+teórico, el DD y el saldo; un DD nulo o un reporte faltante deja un guion.
 Los reportes manuales de Profalgo_Robo tienen ventana hasta el 22-05-2026.
 La robustez de Port_Prop_ICT llega al 01-06-2026. La celda indica la fecha
 real de cobertura y muestra un guion cuando falta algún dato del cálculo.

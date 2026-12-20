@@ -226,7 +226,7 @@ class WalletRoutesTests(unittest.TestCase):
         with failure.exception as response:
             self.assertEqual(response.code, 404)
 
-    def test_wallet_risk_uses_the_copied_lot_and_only_closes_through_the_cutoff(self):
+    def test_wallet_risk_applies_the_three_percent_target_and_only_closes_through_the_cutoff(self):
         wallet = self.wallet_lot_fixture(balance=1_000)
         next(node for node in self.manager.nodes if node["id"] == "ic")["portfolio_project_dir"] = "mock"
         report = SimpleNamespace(
@@ -249,14 +249,26 @@ class WalletRoutesTests(unittest.TestCase):
             }}
             url = path + "?wallet=" + wallet["id"]
             rows = self.request(url)["portfolios"][1]["strategies"]
-            self.assertEqual(rows[0]["historical_risk"], {
-                "percent": 40.0, "max_drawdown_at_001": 12.5, "history_through": "2026-06-01",
+            risk = rows[0]["historical_risk"]
+            self.assertEqual(rows[0]["lot"], 0.32)
+            self.assertAlmostEqual(risk.pop("percent"), 3)
+            self.assertAlmostEqual(risk.pop("theoretical_lot"), 1_000 * 0.03 * 0.01 / 12.5)
+            self.assertEqual(risk, {
+                "target_percent": 3, "max_drawdown_at_001": 12.5, "history_through": "2026-06-01",
             })
             self.assertIsNone(rows[1]["historical_risk"])
             self.request(path, {"wallet": wallet["id"], "account": ACCOUNT, "portfolio": "ic/full_history/280",
                                 "candidate_id": "manual:1", "lot": 0.1})
             risk = self.request(url)["portfolios"][1]["strategies"][0]["historical_risk"]
-            self.assertAlmostEqual(risk["percent"], 12.5)
+            self.assertAlmostEqual(risk["percent"], 3)
+            self.assertAlmostEqual(risk["theoretical_lot"], 0.024)
+
+    def test_wallet_risk_matches_the_ubs_onechart_example(self):
+        positions = SimpleNamespace(balance=6_318.59)
+        risk = live_account_wallet_lots._risk({"max_drawdown": 110.05, "history_through": "2026-06-01"}, positions)
+        self.assertAlmostEqual(risk["theoretical_lot"], 0.0172247, places=7)
+        self.assertAlmostEqual(risk["percent"], 3)
+        self.assertIsNone(live_account_wallet_lots._risk({"max_drawdown": 0, "history_through": ""}, positions))
 
     def test_wallet_strategy_lot_can_be_corrected_and_restored(self):
         wallet = self.wallet_lot_fixture()
