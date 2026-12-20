@@ -2,17 +2,18 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from math import isfinite
 import sqlite3
 import sys
 from typing import Any
 
 from ..common import load_json, safe_int, save_json
-from ..live_audit.live_audit_archive import LiveAuditArchive
+from ..live_audit.live_audit_archive import LiveAuditArchive, composite
 from ..live_audit.live_audit_comment_links import comment_key
 from ..live_audit.live_audit_core import _member_set_name, _member_strategy_id
 from ..live_audit.live_audit_exclusions import current_excluded_members, exclusion_rows
+from ..live_audit.live_audit_valleys import portfolio_valleys
 from ..portfolio.portfolio_service import PortfolioSource
 from ..portfolio.portfolio_shared import with_origin_labels
 from . import live_account_wallets
@@ -21,6 +22,8 @@ from .live_account_wallet_audits import Ticket, ticket_of
 from .live_account_wallet_copy_lots import matched_copies, operation_signature, operation_time
 
 ADJUSTMENTS_FILE = "wallet_strategy_lots.json"
+HISTORICAL_RISK_CUTOFF = date(2026, 6, 1)
+HISTORICAL_RISK_LOT = 0.01
 
 
 @dataclass(frozen=True)
@@ -29,6 +32,8 @@ class AccountPositions:
     observed: dict[Ticket, dict[str, Any]]
     comment_owners: dict[str, str]
     remainder: str
+    balance: float | None
+    currency: str
 
 
 def _moment(entry: dict[str, Any]) -> str:
@@ -117,7 +122,10 @@ def _account_positions(server: Any, wallet: dict[str, Any]) -> AccountPositions:
         (live_account_wallets._portfolio_key(member)
          for member in wallet["portfolios"] if member.get("receives_remainder")), "",
     )
-    return AccountPositions(identity(wallet["login"], wallet["server"]), observed, owners, remainder)
+    return AccountPositions(
+        identity(wallet["login"], wallet["server"]), observed, owners, remainder,
+        _positive_volume(record.get("balance")), str(record.get("currency") or ""),
+    )
 
 
 def _wallet_operations(source, source_account, positions, key, member):
@@ -198,16 +206,48 @@ def _strategy_sets(latest, exclusions):
     return sets
 
 
-def _strategies(latest, lots, adjustments, exclusions):
+def _historical_drawdowns(server, member, latest, positions):
+    if positions.balance is None or not positions.currency:
+        return {}
+    node_id = member["node_id"]
+    node = next((node for node in server.nodes if node["id"] == node_id), {})
+    if not node.get("portfolio_project_dir"):
+        return {}
+    try:
+        return portfolio_valleys(
+            PortfolioSource(node),
+            {"portfolio_id": member["portfolio_id"], "portfolio_type": latest.get("portfolio_type"),
+             "account": {"currency": positions.currency}},
+            getattr(server, "live_account_scheduler_settings", {}),
+            through=HISTORICAL_RISK_CUTOFF, reference_lot=HISTORICAL_RISK_LOT, include_excluded=True,
+        )
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        sys.stderr.write(f"[carteras] histórico de {node_id}/#{member['portfolio_id']}: {exc}\n")
+        return {}
+
+
+def _risk(drawdown, lot, positions):
+    maximum = drawdown.get("max_drawdown")
+    if maximum is None or lot is None or positions.balance is None:
+        return None
+    percent = (lot / HISTORICAL_RISK_LOT) * (maximum / positions.balance) * 100
+    return {
+        "percent": percent, "max_drawdown_at_001": maximum, "history_through": drawdown["history_through"],
+    } if isfinite(percent) else None
+
+
+def _strategies(latest, lots, adjustments, exclusions, drawdowns, positions):
     rows = []
     for candidate, set_name in _strategy_sets(latest, exclusions):
         name = set_name or candidate
         _, observed, opened_at, symbol = lots.get(candidate, (None, None, "", ""))
         manual = adjustments.get(candidate)
+        lot = manual if manual is not None else observed
         rows.append({
             "candidate_id": candidate, "name": name[:-4] if name.casefold().endswith(".set") else name,
-            "lot": manual if manual is not None else observed, "lot_is_manual": manual is not None,
+            "lot": lot, "lot_is_manual": manual is not None,
             "opened_at": opened_at, "symbol": symbol,
+            "historical_risk": _risk(drawdowns.get(composite(candidate, set_name), {}), lot, positions),
         })
         if exclusion := exclusions.get(candidate):
             rows[-1]["exclusion"] = exclusion
@@ -231,7 +271,10 @@ def portfolio_lots(server, member, positions, adjustments):
         "key": key, "node_id": member["node_id"], "portfolio_id": member["portfolio_id"],
         "name": member.get("name") or "", "audit_id": str(latest.get("audit_key") or ""),
         "audited_at": _moment(latest),
-        "strategies": _strategies(latest, lots, adjustments.get(key, {}), _portfolio_exclusions(server, member, latest)),
+        "strategies": _strategies(
+            latest, lots, adjustments.get(key, {}), _portfolio_exclusions(server, member, latest),
+            _historical_drawdowns(server, member, latest, positions), positions,
+        ),
     }
 
 
@@ -246,6 +289,7 @@ def wallet_strategy_lots(server: Any, wallet: dict[str, Any]) -> dict[str, Any]:
     return {
         "calculated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "account": wallet["account"], "login": wallet["login"], "server": wallet["server"],
+        "balance": positions.balance, "currency": positions.currency,
         "portfolios": [
             {**portfolio_lots(server, member, positions, adjustments),
              "login": wallet["login"], "server": wallet["server"]}

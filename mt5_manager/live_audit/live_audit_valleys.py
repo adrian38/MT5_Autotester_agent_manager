@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import sqlite3
+from datetime import date
 from itertools import accumulate
 from pathlib import Path
 from statistics import median
@@ -10,7 +11,7 @@ from typing import Any
 
 from ..common import safe_float, safe_int
 from ..live_account.live_account_schedule import convert
-from ..portfolio.portfolio_curve_math import deepest_valleys
+from ..portfolio.portfolio_curve_math import deepest_valleys, drawdown
 from ..portfolio.portfolio_history_detail import HISTORY_STAGES, _report_path
 from ..portfolio.portfolio_manual_reports import report_for_set
 from ..portfolio.portfolio_report_cache import cached_report
@@ -128,26 +129,40 @@ def _currency_factor(source: str, target: str, settings: dict[str, Any]) -> floa
 
 def _measure(
     paths: list[Path], lot: float, currency: str, settings: dict[str, Any], *,
-    include_series: bool = False,
+    include_series: bool = False, through: date | None = None,
 ) -> dict:
     row: dict[str, Any] = {"lot": lot or None, "depths": None}
     if not lot or not paths:
         return row
     trades = []
+    report_ends = []
     for path in paths:
         report = cached_report(path)
+        if through is not None:
+            if not report.currency:
+                return row
+            if report.backtest_end:
+                report_ends.append(report.backtest_end)
         factor = _currency_factor(report.currency, currency, settings)
         if factor is None:
             return {**row, "missing_rate": report.currency}
         for trade in report.trades:
             if trade.close_time is None or not math.isfinite(trade.size) or trade.size <= 0:
                 continue
+            if through is not None and trade.close_time.date() > through:
+                continue
             profit = trade.profit_loss / trade.size * lot * factor
             if math.isfinite(profit):
                 trades.append((trade.close_time, profit))
     if trades:
         trades.sort(key=lambda trade: trade[0])
-        row["depths"] = [valley["depth"] for valley in deepest_valleys(trades, [], limit=3)]
+        if through is not None:
+            row["max_drawdown"] = drawdown(trades)
+            row["history_through"] = min(
+                through.isoformat(), max(report_ends, default=trades[-1][0].date().isoformat()),
+            )
+        else:
+            row["depths"] = [valley["depth"] for valley in deepest_valleys(trades, [], limit=3)]
         if include_series:
             row["series"] = [profit for _, profit in trades]
     return row
@@ -155,6 +170,7 @@ def _measure(
 
 def portfolio_valleys(
     source, result: dict[str, Any], settings: dict[str, Any], *, include_series: bool = False,
+    through: date | None = None, reference_lot: float | None = None, include_excluded: bool = False,
 ) -> dict:
     """Umbrales por candidato y .set de la variante auditada."""
     portfolio_id = safe_int(result.get("portfolio_id"), 0, minimum=0)
@@ -168,7 +184,8 @@ def portfolio_valleys(
     members = detail.get("members") or []
     if any(member.get("variant_key") for member in members):
         members = [member for member in members if member.get("variant_key") == variant]
-    members = [member for member in members if not member.get("excluded")]
+    if not include_excluded:
+        members = [member for member in members if not member.get("excluded")]
     manual = bool(detail.get("manual_portfolio"))
     currency = str((result.get("account") or {}).get("currency") or "EUR").upper()
     candidates = [
@@ -180,12 +197,12 @@ def portfolio_valleys(
     rows = {}
     for member in members:
         key = composite(_member_strategy_id(member), _member_set_name(member))
-        lot = safe_float(member.get("lot"))
+        lot = reference_lot if reference_lot is not None else safe_float(member.get("lot"))
         if not math.isfinite(lot) or lot <= 0:
             lot = 0.0
         try:
             paths = _reports(source, member, portfolio_id, manual, histories)
-            rows[key] = _measure(paths, lot, currency, settings, include_series=include_series)
+            rows[key] = _measure(paths, lot, currency, settings, include_series=include_series, through=through)
         except (OSError, SyntaxError, TypeError, ValueError):
             rows[key] = {"lot": lot or None, "depths": None}
     return rows

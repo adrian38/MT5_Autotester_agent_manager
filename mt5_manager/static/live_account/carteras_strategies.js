@@ -2,6 +2,7 @@ window.WalletStrategies = (() => {
   const byId = id => document.getElementById(id);
   const path = '/api/carteras/estrategias';
   const lotFormat = new Intl.NumberFormat('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 8, useGrouping: false});
+  const percentFormat = new Intl.NumberFormat('es-ES', {style: 'percent', maximumFractionDigits: 2});
   const dateFormat = new Intl.DateTimeFormat('es-ES', {dateStyle: 'short'});
   const timeFormat = new Intl.DateTimeFormat('es-ES', {timeStyle: 'short'});
 
@@ -67,7 +68,19 @@ window.WalletStrategies = (() => {
       }
     }
 
-    function strategyRow(strategy, edit) {
+    function showRisk(cell, risk, account) {
+      if (!risk) {
+        cell.textContent = '—';
+        cell.title = 'Requiere lote, saldo e histórico de la estrategia';
+        return;
+      }
+      const end = risk.history_through.split('-').reverse().join('/');
+      const money = new Intl.NumberFormat('es-ES', {style: 'currency', currency: account.currency});
+      cell.textContent = percentFormat.format(risk.percent / 100);
+      cell.title = `Histórico hasta el ${end} · DD a 0,01 lotes ${money.format(risk.max_drawdown_at_001)} · Saldo ${money.format(account.balance)}`;
+    }
+
+    function strategyRow(strategy, account, edit) {
       const row = document.createElement('tr');
       const name = document.createElement('th');
       name.scope = 'row';
@@ -94,6 +107,7 @@ window.WalletStrategies = (() => {
       button.setAttribute('aria-label', 'Editar lote de ' + strategy.name);
       button.addEventListener('click', edit);
       lot.append(button);
+      showRisk(row.insertCell(), strategy.historical_risk, account);
       row.insertCell().textContent = strategy.symbol || '—';
       showOpening(row.insertCell(), strategy.opened_at);
       return row;
@@ -113,7 +127,7 @@ window.WalletStrategies = (() => {
         card.querySelector('.universe-table-wrap').hidden = true;
       } else {
         table.tBodies[0].append(...portfolio.strategies.map(strategy =>
-          strategyRow(strategy, () => openEditor(wallet, account.account, portfolio, strategy))));
+          strategyRow(strategy, account, () => openEditor(wallet, account.account, portfolio, strategy))));
       }
       return card;
     }

@@ -5,12 +5,15 @@ import unittest
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from mt5_manager.common import load_json, save_json
 from mt5_manager.live_account import live_account_wallet_lots, live_account_wallets
 from mt5_manager.live_account.live_account_operations import report_operations
+from mt5_manager.live_audit import live_audit_valleys
 from mt5_manager.manager.manager_account_routes import WALLET_DEFINITIONS_FILE
 from mt5_manager.manager.manager import ManagerServer
 from tests.portfolio.test_mt5_account_history import DEALS, _closed_row, _report
@@ -57,10 +60,10 @@ class WalletRoutesTests(unittest.TestCase):
                 return json.load(response)
             return response.read().decode()
 
-    def archive(self, operations, *, node="commercial", start="", end=""):
+    def archive(self, operations, *, node="commercial", start="", end="", balance=None):
         self.manager.live_accounts.merge(
             node, SOURCE_KEY, login="100", server="Commercial-Live", currency="EUR",
-            movements=[], period_start=start, period_end=end, operations=operations,
+            movements=[], period_start=start, period_end=end, operations=operations, balance=balance,
         )
 
     def detail(self, **filters):
@@ -148,7 +151,7 @@ class WalletRoutesTests(unittest.TestCase):
         self.assertIsNone(result["net"])
         self.assertEqual([row["net"] for row in result["portfolios"]], [None, None])
 
-    def wallet_lot_fixture(self):
+    def wallet_lot_fixture(self, *, balance=None):
         body = self.copied_wallet()
         body["portfolios"][1]["copy_comment"] = "p280"
         wallet = self.request("/api/carteras/definiciones", body)
@@ -197,7 +200,7 @@ class WalletRoutesTests(unittest.TestCase):
         late_copy = {**copy, "position_id": 25, "open_time": "2026-12-01T12:30:03+00:00",
                      "close_time": "2026-12-01T13:00:00+00:00", "volume": 0.99}
         self.archive({"open": [ambiguous, {**ambiguous, "position_id": 22, "volume": 0.95}, open_copy],
-                      "closed": [{**direct_trade, "volume": 0.07}, copy, unrelated, late_copy]})
+                      "closed": [{**direct_trade, "volume": 0.07}, copy, unrelated, late_copy]}, balance=balance)
         return wallet
 
     def test_wallet_strategy_lots_come_from_the_selected_account(self):
@@ -209,11 +212,11 @@ class WalletRoutesTests(unittest.TestCase):
         self.assertEqual((direct["name"], copied["name"]), ("Directo", "IC Prop"))
         self.assertEqual(direct["strategies"][0], {
             "candidate_id": "manual:1", "name": "Breakout", "lot": 0.07, "lot_is_manual": False,
-            "opened_at": "2026-11-28T15:00:00+00:00", "symbol": "EURUSD",
+            "opened_at": "2026-11-28T15:00:00+00:00", "symbol": "EURUSD", "historical_risk": None,
         })
         self.assertEqual(copied["strategies"][0], {
             "candidate_id": "manual:1", "name": "Breakout", "lot": 0.32, "lot_is_manual": False,
-            "opened_at": "2026-12-01T11:00:01+00:00", "symbol": ".US30Cash",
+            "opened_at": "2026-12-01T11:00:01+00:00", "symbol": ".US30Cash", "historical_risk": None,
         })
         for portfolio in (direct, copied):
             self.assertIsNone(portfolio["strategies"][1]["lot"])
@@ -222,6 +225,38 @@ class WalletRoutesTests(unittest.TestCase):
             self.request(path + "missing")
         with failure.exception as response:
             self.assertEqual(response.code, 404)
+
+    def test_wallet_risk_uses_the_copied_lot_and_only_closes_through_the_cutoff(self):
+        wallet = self.wallet_lot_fixture(balance=1_000)
+        next(node for node in self.manager.nodes if node["id"] == "ic")["portfolio_project_dir"] = "mock"
+        report = SimpleNamespace(
+            currency="EUR", backtest_end="2026-06-02",
+            trades=[
+                SimpleNamespace(close_time=datetime(2026, 5, 28), size=0.02, profit_loss=100),
+                SimpleNamespace(close_time=datetime(2026, 6, 1, 23), size=0.02, profit_loss=-25),
+                SimpleNamespace(close_time=datetime(2026, 6, 2), size=0.02, profit_loss=-200),
+            ],
+        )
+        path = "/api/carteras/estrategias"
+        with (
+            patch.object(live_account_wallet_lots, "PortfolioSource") as source,
+            patch.object(live_audit_valleys, "_reports", return_value=[Path("historical.htm")]),
+            patch.object(live_audit_valleys, "cached_report", return_value=report),
+        ):
+            source.return_value.excluded_members.return_value = []
+            source.return_value.saved_portfolio_detail.return_value = {"portfolio": {
+                "manual_portfolio": True, "members": [{"candidate_id": "manual:1", "set_name": "Breakout.set"}],
+            }}
+            url = path + "?wallet=" + wallet["id"]
+            rows = self.request(url)["portfolios"][1]["strategies"]
+            self.assertEqual(rows[0]["historical_risk"], {
+                "percent": 40.0, "max_drawdown_at_001": 12.5, "history_through": "2026-06-01",
+            })
+            self.assertIsNone(rows[1]["historical_risk"])
+            self.request(path, {"wallet": wallet["id"], "account": ACCOUNT, "portfolio": "ic/full_history/280",
+                                "candidate_id": "manual:1", "lot": 0.1})
+            risk = self.request(url)["portfolios"][1]["strategies"][0]["historical_risk"]
+            self.assertAlmostEqual(risk["percent"], 12.5)
 
     def test_wallet_strategy_lot_can_be_corrected_and_restored(self):
         wallet = self.wallet_lot_fixture()
