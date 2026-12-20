@@ -23,11 +23,12 @@ from . import live_account_wallet_lots as wallet_lots
 from . import live_account_wallet_proposals as saved
 from .live_account_wallets import _portfolio_key
 from .live_account_wallet_optimizer import Limits, OptimizationCancelled, Strategy, describe, money_text
-from .live_account_wallet_optimizer_lp import ENGINES
+from .live_account_wallet_optimizer_bnb import ENGINES
 
 LOG_LIMIT = 2000
 DEFAULTS: dict[str, Any] = {
     "engine": next(iter(ENGINES)), "locked": [], "max_valley_pct": 15.0, "max_multiple": 3.0, "allow_zero": False,
+    "max_combinations": 2000,
 }
 
 
@@ -46,8 +47,11 @@ def normalize(raw: dict[str, Any], wallet: dict[str, Any]) -> dict[str, Any]:
     engine = str(raw.get("engine") or DEFAULTS["engine"])
     if engine not in ENGINES:
         raise ValueError(f"Motor desconocido: {engine}")
+    combinations = safe_float(raw.get("max_combinations", DEFAULTS["max_combinations"]), float("nan"))
+    if not isfinite(combinations) or not 10 <= combinations <= 100000:
+        raise ValueError("El tope de ramas del motor v3 va entre 10 y 100.000.")
     return {"engine": engine, "locked": locked, "max_valley_pct": pct, "max_multiple": multiple,
-            "allow_zero": bool(raw.get("allow_zero"))}
+            "allow_zero": bool(raw.get("allow_zero")), "max_combinations": int(combinations)}
 
 
 def candidates(lots: dict[str, Any], measured: dict[str, Any], locked: list[str]):
@@ -220,7 +224,8 @@ class WalletOptimizer:
         try:
             self._prepare(job)
             settings = job.settings
-            limits = Limits(job.context["limit"], settings["max_multiple"], settings["allow_zero"])
+            limits = Limits(job.context["limit"], settings["max_multiple"], settings["allow_zero"],
+                            settings["max_combinations"])
             engine = ENGINES[settings["engine"]]
             job.write(f"Motor: {engine['label']}")
             search = engine["search"](job.context["strategies"], limits, notify=job.improved, log=job.write,

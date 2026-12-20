@@ -244,12 +244,15 @@ class LinearSearch:
                 curve = list(map(add, curve, map(mul, column, repeat(offset))))
         return curve
 
-    def _cut(self, simplex: Simplex, peak: int, trough: int) -> None:
-        """La pareja máximo → fondo como restricción, normalizada para el símplex."""
+    def _cut_row(self, peak: int, trough: int) -> tuple[list[float], float]:
+        """La pareja máximo → fondo como restricción `fila · x ≤ cota`, normalizada para el símplex."""
         coefficients = [column[peak] - column[trough] for column in self.columns]
         bound = self.limits.max_drawdown - (self.base[peak] - self.base[trough])
         scale = max(map(abs, coefficients), default=0.0) or 1.0
-        simplex.add([value / scale for value in coefficients], bound / scale)
+        return [value / scale for value in coefficients], bound / scale
+
+    def _cut(self, simplex: Simplex, peak: int, trough: int) -> None:
+        simplex.add(*self._cut_row(peak, trough))
         self.cuts += 1
 
     def _on_grid(self, lots: list[float]) -> list[float]:
@@ -457,6 +460,7 @@ class LinearSearch:
             grid.log(f"Óptimo con lotes continuos: net {money_text(grid.bound)} tras {self.cuts} cortes; "
                      "ningún reparto en pasos de 0,01 lo supera")
             self._finish(simplex, offsets)
+            self._explore(simplex)
         except Infeasible as exc:
             grid.log(str(exc))
             grid.bound = None
@@ -466,12 +470,8 @@ class LinearSearch:
         final = self._final("Terminado")
         share = final.net / final.bound if final.bound and final.bound > 0 else None
         grid.log(f"Final en pasos de 0,01: net {money_text(final.net)} · valle {money_text(final.drawdown)} · "
-                 f"{self.trials} redondeos pulidos" + (f" · {money_text(share * 100)} % del óptimo continuo" if share else ""))
+                 f"{self.trials} redondeos pulidos" + (f" · {money_text(share * 100)} % de la cota" if share else ""))
         return final
 
-
-#: Los motores que elige la pantalla; el primero es el de por defecto.
-ENGINES = {
-    "v2": {"label": "v2 · Programación lineal (óptimo)", "search": LinearSearch},
-    "v1": {"label": "v1 · Búsqueda local por pasos", "search": Search},
-}
+    def _explore(self, simplex: Simplex) -> None:
+        """Después del redondeo la v2 termina; la v3 recorre aquí las combinaciones."""

@@ -48,9 +48,20 @@ window.WalletOptimize = (() => {
     const lot = value => (value == null ? '—' : Number(value).toFixed(2).replace('.', ','));
     const signed = (value, format) => (value > 0 ? '+' : value < 0 ? '−' : '') + format(Math.abs(value));
 
+    // El tope de ramas sólo lo usa la v3.
+    // Oculto también va desactivado, para que su validación no bloquee el formulario de la v1 o la v2.
+    function showCombinations() {
+      const off = form.elements.engine.value !== 'v3';
+      byId('wallet-optimize-combinations').hidden = off;
+      form.elements.max_combinations.disabled = off;
+    }
+    form.elements.engine.addEventListener('change', showCombinations);
+
     function renderForm(state) {
       form.elements.engine.replaceChildren(...state.engines.map(row => new Option(row.label, row.key)));
       form.elements.engine.value = state.settings.engine;
+      form.elements.max_combinations.value = state.settings.max_combinations ?? 2000;
+      showCombinations();
       form.elements.max_valley_pct.value = state.settings.max_valley_pct;
       form.elements.max_multiple.value = state.settings.max_multiple;
       form.elements.allow_zero.checked = Boolean(state.settings.allow_zero);
@@ -110,7 +121,7 @@ window.WalletOptimize = (() => {
         ? 'Mejor reparto: net ' + money(best.net, currency) + ' (' + signed(best.net - job.baseline.net, value => money(value, currency))
           + ') · valle ' + money(best.drawdown, currency) + (balance ? ' (' + percent.format(best.drawdown / balance) + ')' : '')
           + ' · tope ' + money(job.limit, currency)
-          + (best.bound ? ' · óptimo continuo ' + money(best.bound, currency) + ' (llega al '
+          + (best.bound ? ' · el mejor posible no pasa de ' + money(best.bound, currency) + ' (llega al '
             + percent.format(best.net / best.bound) + ')' : '')
         : '';
       const log = byId('wallet-optimize-log');
@@ -248,7 +259,7 @@ window.WalletOptimize = (() => {
       try {
         await post('iniciar', {
           engine: elements.engine.value, max_valley_pct: Number(elements.max_valley_pct.value), max_multiple: Number(elements.max_multiple.value),
-          allow_zero: elements.allow_zero.checked,
+          allow_zero: elements.allow_zero.checked, max_combinations: Number(elements.max_combinations.value),
           locked: [...form.querySelectorAll('input[name="locked"]:checked')].map(box => box.value),
         });
         showingSaved = '';

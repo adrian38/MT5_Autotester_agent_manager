@@ -182,18 +182,19 @@ class JobTests(unittest.TestCase):
                                       "max_multiple": 2}, WALLET)
         self.assertEqual(value["locked"], ["ic/full_history/2"])
 
-    def test_both_engines_finish_and_v2_reports_its_bound(self):
+    def test_every_engine_finishes_and_v2_v3_report_their_bound(self):
         engine = job_module.WalletOptimizer(self.server)
         nets = {}
-        for key in ("v1", "v2"):
-            engine.start(WALLET, {"engine": key, "max_valley_pct": 20, "max_multiple": 3})
+        for key in ("v1", "v2", "v3"):
+            engine.start(WALLET, {"engine": key, "max_valley_pct": 20, "max_multiple": 3, "max_combinations": 50})
             job = self.wait(engine)["job"]
             self.assertEqual(job["status"], "completed", job["error"])
             self.assertTrue(any(line.endswith("Motor: " + job_module.ENGINES[key]["label"]) for line in job["log"]))
             nets[key] = job["best"]["net"]
         self.assertIsNotNone(job["best"]["bound"])
         self.assertGreaterEqual(nets["v2"], nets["v1"] - 0.01)
-        self.assertEqual([row["key"] for row in engine.state(WALLET)["engines"]], ["v2", "v1"])
+        self.assertGreaterEqual(nets["v3"], nets["v2"] - 0.01)
+        self.assertEqual([row["key"] for row in engine.state(WALLET)["engines"]], ["v3", "v2", "v1"])
 
     def test_runs_saves_and_reopens_the_improved_wallet(self):
         engine = job_module.WalletOptimizer(self.server)
@@ -353,8 +354,64 @@ class LinearEngineTests(unittest.TestCase):
     def test_job_runs_each_engine_and_rejects_an_unknown_one(self):
         with self.assertRaises(ValueError):
             job_module.normalize({"engine": "v9", "max_valley_pct": 10, "max_multiple": 3}, WALLET)
-        self.assertEqual(job_module.normalize({"max_valley_pct": 10, "max_multiple": 3}, WALLET)["engine"], "v2")
+        value = job_module.normalize({"max_valley_pct": 10, "max_multiple": 3}, WALLET)
+        self.assertEqual((value["engine"], value["max_combinations"]), ("v3", 2000))
+        with self.assertRaises(ValueError):
+            job_module.normalize({"max_valley_pct": 10, "max_multiple": 3, "max_combinations": 5}, WALLET)
 
 
 def official_net(items, lots):
     return sum(lot * sum(profit for _, profit in item.trades) for item, lot in zip(items, lots))
+
+
+class CombinationEngineTests(unittest.TestCase):
+    def setUp(self):
+        from mt5_manager.live_account.live_account_wallet_optimizer_bnb import CombinationSearch
+
+        self.engine = CombinationSearch
+
+    def brute_force(self, items, limit, multiple):
+        from itertools import product
+
+        grids = [
+            [round(LOT_STEP * units, 2) for units in range(1, round(item.lot * multiple / LOT_STEP) + 1)]
+            if not item.locked else [item.lot]
+            for item in items
+        ]
+        return max((official_net(items, lots) for lots in product(*grids) if official(items, lots) <= limit), default=None)
+
+    def test_proves_the_brute_force_optimum_on_small_grids(self):
+        for locked, factor in (((), 0.8), (("d",), 1.2), (("b",), 0.9), (("a",), 0.6)):
+            items = strategies(locked=locked)
+            limit = Search(items, Limits(10_000.0)).drawdown * factor
+            lines = []
+            result = self.engine(items, Limits(limit, max_multiple=3.0, max_combinations=5000), log=lines.append).run()
+            best = self.brute_force(items, limit, 3.0)
+            if best is None:
+                self.assertFalse(result.feasible)
+                continue
+            self.assertLessEqual(result.drawdown, limit + 1e-6)
+            self.assertAlmostEqual(result.net, best, delta=0.011)
+            self.assertAlmostEqual(result.bound, result.net, delta=0.011)
+            self.assertTrue(any("Óptimo demostrado" in line or "Óptimo con lotes" in line for line in lines))
+
+    def test_a_tight_cap_stops_early_and_reports_the_gap(self):
+        items = strategies()
+        limit = Search(items, Limits(10_000.0)).drawdown * 0.8
+        lines = []
+        result = self.engine(items, Limits(limit, max_combinations=10), log=lines.append).run()
+        self.assertTrue(result.feasible)
+        self.assertGreaterEqual(result.bound + 1e-6, result.net)
+        closing = [line for line in lines if line.startswith(("Tope alcanzado", "Combinaciones:")) and "ramas" in line]
+        self.assertTrue(closing)
+
+    def test_never_worse_than_v2_and_cancels(self):
+        from mt5_manager.live_account.live_account_wallet_optimizer_lp import LinearSearch
+
+        items = strategies()
+        limit = Search(items, Limits(10_000.0)).drawdown
+        v2 = LinearSearch(items, Limits(limit)).run()
+        v3 = self.engine(items, Limits(limit, max_combinations=200)).run()
+        self.assertGreaterEqual(v3.net, v2.net - 1e-6)
+        with self.assertRaises(OptimizationCancelled):
+            self.engine(items, Limits(limit), cancelled=lambda: True).run()

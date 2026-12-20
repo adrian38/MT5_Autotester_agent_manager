@@ -70,7 +70,7 @@
       .wallet-history-valleys .universe-table :is(th, td):last-child { width: 9rem; }
     }
     .wallet-optimize { margin: 18px 0 0; }
-    .wallet-optimize .portfolio-form-grid { grid-template-columns: minmax(0, 20rem) repeat(2, minmax(0, 16rem)); }
+    .wallet-optimize .portfolio-form-grid { grid-template-columns: minmax(0, 22rem) repeat(3, minmax(0, 13rem)); }
     .wallet-optimize-checks { margin-top: 14px; }
     .wallet-optimize .calculation-monitor .progress-track { margin: 12px 0; }
     .wallet-optimize-best { margin: 0 0 10px; color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -226,11 +226,13 @@
       <section id="wallet-optimize" class="panel-card portfolio-builder wallet-optimize" hidden>
         <div class="panel-title"><div><p class="eyebrow">MOTOR DE LOTES</p><h2>Mejorar la distribución de lotes</h2>
           <p class="subtitle">Busca el reparto de lotes que da más net histórico sin que el valle máximo pase del tope, con los mismos
-            cierres a 0,01 y el mismo corte que arriba. Los lotes van en pasos de 0,01 y los portafolios fijos no se tocan. El motor v2
-            calcula además el óptimo con lotes continuos, que ningún reparto en pasos de 0,01 puede superar, y dice a qué parte llega.</p></div></div>
+            cierres a 0,01 y el mismo corte que arriba. Los lotes van en pasos de 0,01 y los portafolios fijos no se tocan. Los motores v2
+            y v3 dan además una cota que ningún reparto en pasos de 0,01 puede superar, y dicen a qué parte llegan; la v3 recorre las
+            combinaciones hasta el tope de ramas y, si las agota, demuestra que su reparto es el mejor.</p></div></div>
         <form id="wallet-optimize-form">
           <div class="portfolio-form-grid">
-            <label title="v2 resuelve el óptimo exacto con lotes continuos y lo lleva a pasos de 0,01; v1 es la búsqueda por pasos de la primera versión">Motor<select name="engine"></select></label>
+            <label title="v3 recorre las combinaciones en pasos de 0,01 descartando las que no pueden ganar; v2 resuelve el óptimo con lotes continuos y lo redondea; v1 es la búsqueda por pasos de la primera versión">Motor<select name="engine"></select></label>
+            <label id="wallet-optimize-combinations" title="Ramas que abre el motor v3. Cada rama es un grupo de combinaciones que se descarta entero si no puede ganar; si se acaban antes del tope, el resultado es el óptimo demostrado">Tope de ramas (v3)<input name="max_combinations" type="number" step="10" min="10" max="100000" required></label>
             <label>Valle máximo (% del balance)<input name="max_valley_pct" type="number" step="0.1" min="0.1" max="100" required></label>
             <label title="Ninguna estrategia pasa de este múltiplo de su lote actual">Lote máximo por estrategia (× actual)<input name="max_multiple" type="number" step="0.5" min="1" max="20" required></label>
           </div>

@@ -65,6 +65,8 @@ class Limits:
     max_drawdown: float
     max_multiple: float = 3.0
     allow_zero: bool = False
+    #: Ramas que puede abrir el motor v3; los otros dos no lo usan.
+    max_combinations: int = 2000
 
 
 @dataclass

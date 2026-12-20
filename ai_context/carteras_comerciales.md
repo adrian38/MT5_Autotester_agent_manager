@@ -233,9 +233,12 @@ balance, net profit y net medio mensual.
   con otro reparto. Las operaciones consecutivas del mismo signo se funden:
   con lotes ≥ 0 el tramo es monótono y el valle no cambia (hay prueba que lo
   compara con `drawdown` sobre lotes al azar).
-- **Dos motores, a elegir en la pantalla** (`settings.engine`, guardado con
+- **Tres motores, a elegir en la pantalla** (`settings.engine`, guardado con
   cada propuesta; las de antes del selector son de la v1). El usuario dijo el
-  mismo día que la v1 probaba pocas variantes y era «a palos», y pidió la v2.
+  mismo día que la v1 probaba pocas variantes y era «a palos», y pidió la v2;
+  después, que la v2 no mejoraba y que hiciera combinaciones con tope: la v3.
+  El registro `ENGINES` vive en `live_account_wallet_optimizer_bnb.py`, el
+  último de la pila (v1 → v2 → v3); el primero es el de por defecto.
 - **v1, búsqueda local** (`live_account_wallet_optimizer.py`): pasos de
   0,16 → 0,01, aceptando el movimiento con más net por euro de valle añadido,
   y cuando nada cabe pasa un paso de una estrategia a otra. Si el reparto de
@@ -278,6 +281,34 @@ balance, net profit y net medio mensual.
   10 % y Profalgo_Robo fijo no hay reparto: lo fijo ya pasa del tope. Las
   variantes exhaustivas de la v1 (pasos de 1, cruces de las 37) no pasaban
   de un 0,3 % más: el techo era el método, no el número de variantes.
+- **«La v2 no mejora» (2026-12-20) no era el motor.** Las dos guardadas del
+  usuario, repintadas con el código desplegado: v1 114.842,92 € y v2
+  124.053,85 €, mismo valle. Con Profalgo_Robo fijo, sus 22 estrategias solas
+  ya tienen 887,50 € de valle de los 947,79 € del tope: a las 15 movibles les
+  quedan 60 €. El techo lo ponen los ajustes (sin fijo y con 5×, la cota
+  continua sube a 157.123 €).
+- **v3, combinaciones por ramificación y poda**
+  (`live_account_wallet_optimizer_bnb.py`, `CombinationSearch`). Hace la v2 y,
+  sobre su mejor redondeo, recorre las combinaciones en pasos de 0,01: una
+  rama es un intervalo por lote, su programa lineal acota lo que puede dar y
+  se descarta entera si no supera al mejor; si no, se parte por el lote más
+  lejos de su paso. Primero la que más promete. Si se acaban las ramas, el
+  reparto está **demostrado** óptimo; si llega al tope de ramas
+  (`max_combinations`, 10–100.000, 2.000 por defecto; y 15 min como mucho),
+  dice entre qué dos cifras está el mejor posible. Los planos de corte de
+  cada rama se suben a la raíz, y cada rama se reconstruye desde ella con sus
+  intervalos: guardar la tabla de cada abierta costaba cientos de megas.
+  Las ramas que mejoran se pulen con pasos de 0,01 de la v1.
+- **Medido con la v3:** en el caso del usuario (fijo, 15 %) abrió 2.456 ramas
+  en 4 min y no dejó ninguna: **124.053,73 € es el óptimo exacto** en pasos
+  de 0,01, el mismo reparto que ya daba la v2. La diferencia con la cota
+  continua (124.378 €) es sólo de lotes indivisibles. Con Profalgo_Robo
+  libre (15 %, 3.000 ramas, 8 min) sí gana: 140.534,10 → 141.024,30 €
+  (+490,20) y deja el mejor posible acotado en 141.819,59 €, por debajo de
+  la cota continua de 142.093 €. Va a unos 0,1–0,2 s por rama con 7.097
+  tramos y 15 estrategias movibles. En la cartera sintética
+  de las pruebas sí encuentra más (+87,88 € sobre el redondeo, demostrado en
+  332 ramas). Prueba contra fuerza bruta en `CombinationEngineTests`.
 - **Trabajo de fondo** (`live_account_wallet_optimize_job.py`): una mejora a la
   vez por cartera, hilo con log, fase y fracción para la barra, igual que
   «Experimenta». Rutas en `manager/manager_wallet_optimize_routes.py`
