@@ -135,6 +135,10 @@ STATIC_FILES = {
     # Importar es el reflejo de exportar y hereda su transporte: la lectura del
     # ZIP y el resumen del resultado no pueden divergir entre pantallas.
     "portfolio_transfer.js",
+    # El DD historico a 0,01 de cada miembro, que pintan las dos pantallas UBS
+    # en la tabla de detalle. Sin servirlo, `historicalDdCell` no existe y el
+    # detalle de un portafolio guardado se queda en blanco.
+    "portfolio_historical_dd.js",
 }
 
 NODE_ACTION_TARGETS = {
