@@ -116,6 +116,26 @@ lote es el dato. El DD es el `dd_001` del Excel de autolote de la auditoría (el
 reportes. El paso de 0,01 del bróker **no** entra: es una entidad aparte de la
 fórmula (lo dejó claro el usuario el 2026-12-20).
 
+**Lo que sí entra es el contrato, cuando el DD es de otro bróker.** La plata
+(XAGUSD) de ICTrading lleva cinco veces el contrato de la de RoboForex: 0,01
+lotes de ICTrading equivalen a 0,05 de RoboForex (lo dijo el usuario el
+2026-12-20). En la cartera Profalgo (cuenta RoboForex-ECN) las estrategias de
+plata de Port_Prop_ICT llegan con el lote de RoboForex y el DD histórico de los
+reportes de ICTrading, así que el riesgo divide el lote entre 5 antes de
+multiplicar: `XAGUSD_H4_GOLD_Goldtrade_Pro_e4ebe827_g002_s024_v010` a 0,05 con
+DD 30,10 € daba 2,38 % y es 0,48 % (0,01 de ICTrading). El lote al objetivo se
+devuelve en lotes de la cuenta (× 5). La celda lleva un botón «i» con la
+explicación (`lot_equivalence.note`).
+
+La tabla es `LOT_EQUIVALENCES` de `live_account/live_account_wallet_lots.py`:
+`(bróker del DD, bróker de la cuenta, símbolo) → lotes de la cuenta por lote
+del DD`. El bróker del DD es el `portfolio_broker` del nodo del portafolio; el
+de la cuenta, el `portfolio_broker` de un nodo cuyo nombre aparece en el
+servidor de la cuenta (`RoboForex-ECN` → `ROBOFOREX`). Sólo se aplica al DD de
+los reportes: el `dd_001` del Excel de autolote ya está en lotes de la cuenta
+donde opera el bot. Otro símbolo o bróker con contratos distintos es una línea
+más en esa tabla, y sólo con la equivalencia que confirme el usuario.
+
 De dónde sale el lote lo decide cada portafolio y la pantalla lo dice con su
 motivo (`lot_basis`):
 

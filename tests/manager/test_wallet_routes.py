@@ -308,6 +308,31 @@ class WalletRoutesTests(unittest.TestCase):
         self.assertAlmostEqual(entered["percent"], 3)
         self.assertIsNone(live_account_wallet_lots._risk({"max_drawdown": 0}, 0.01, positions, {}))
 
+    def test_ictrading_silver_risk_converts_the_roboforex_lot(self):
+        # 0,01 de plata de ICTrading son 0,05 de RoboForex: el lote de la fila
+        # es de RoboForex y el DD histórico de ICTrading (usuario, 2026-12-20).
+        server = SimpleNamespace(nodes=[
+            {"id": "ic", "portfolio_broker": "ICTRADING"}, {"id": "robo", "portfolio_broker": "ROBOFOREX"},
+        ])
+        broker = live_account_wallet_lots._account_broker(server, "RoboForex-ECN")
+        self.assertEqual(broker, "ROBOFOREX")
+        positions = SimpleNamespace(balance=6_323.0, broker=broker)
+        silver = live_account_wallet_lots._lot_equivalence(server, {"node_id": "ic"}, positions, "XAGUSD")
+        self.assertEqual(silver["factor"], 5.0)
+        for node, symbol in (("ic", "XAUUSD"), ("robo", "XAGUSD")):
+            self.assertIsNone(live_account_wallet_lots._lot_equivalence(server, {"node_id": node}, positions, symbol))
+        drawdown = {"max_drawdown": 30.10, "period": "2025-2026"}
+        risk = live_account_wallet_lots._risk(drawdown, 0.05, positions, {}, silver)
+        plain = live_account_wallet_lots._risk(drawdown, 0.05, positions, {})
+        self.assertAlmostEqual(plain["percent"], 2.380199, places=5)
+        self.assertAlmostEqual(risk["percent"], plain["percent"] / 5)
+        self.assertAlmostEqual(risk["target_lot"], plain["target_lot"] * 5)
+        self.assertAlmostEqual(risk["lot_equivalence"]["measured_lot"], 0.01)
+        self.assertIn("0,01 lotes de ICTrading equivalen a 0,05 de RoboForex", risk["lot_equivalence"]["note"])
+        self.assertIn("(0,05 de RoboForex = 0,01 de ICTrading)", risk["lot_equivalence"]["note"])
+        excel = live_account_wallet_lots._risk(drawdown, 0.05, positions, {"dd_001": 30.10}, silver)
+        self.assertNotIn("lot_equivalence", excel)
+
     def test_wallet_strategy_lot_can_be_corrected_and_restored(self):
         wallet = self.wallet_lot_fixture()
         path = "/api/carteras/estrategias"

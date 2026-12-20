@@ -69,6 +69,8 @@ window.WalletStrategies = (() => {
       }
     }
 
+    let equivalenceNotes = 0;
+
     function showRisk(cell, risk, account) {
       if (!risk) {
         cell.textContent = '—';
@@ -87,6 +89,30 @@ window.WalletStrategies = (() => {
         `Saldo ${money.format(account.balance)}`,
         risk.target_lot == null ? '' : `Lote al ${percentFormat.format(risk.target_percent / 100)}: ${lot.format(risk.target_lot)}`,
       ].filter(Boolean).join(' · ');
+      if (risk.lot_equivalence) showEquivalence(cell, risk.lot_equivalence);
+    }
+
+    // El DD se midió en otro bróker con otro contrato (la plata de ICTrading
+    // en RoboForex): el «i» explica por qué el riesgo divide el lote.
+    function showEquivalence(cell, equivalence) {
+      const button = document.createElement('button');
+      const note = document.createElement('small');
+      note.className = 'wallet-risk-note';
+      note.id = 'wallet-risk-note-' + (++equivalenceNotes);
+      note.textContent = equivalence.note;
+      note.hidden = true;
+      button.type = 'button';
+      button.className = 'secondary wallet-risk-info';
+      button.textContent = 'i';
+      button.title = equivalence.note;
+      button.setAttribute('aria-label', 'Equivalencia de lotes: ' + equivalence.note);
+      button.setAttribute('aria-controls', note.id);
+      button.setAttribute('aria-expanded', 'false');
+      button.addEventListener('click', () => {
+        note.hidden = !note.hidden;
+        button.setAttribute('aria-expanded', String(!note.hidden));
+      });
+      cell.append(button, note);
     }
 
     function showHistoricalDrawdown(cell, strategy, account) {

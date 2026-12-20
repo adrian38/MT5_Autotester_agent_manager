@@ -31,6 +31,12 @@ ADJUSTMENTS_FILE = "wallet_strategy_lots.json"
 HISTORICAL_RISK_LOT = 0.01
 VALLEY_CUTOFF = date(2026, 6, 1)
 TARGET_RISK_PERCENT = 3
+#: Lotes del bróker de la cuenta que equivalen a un lote del bróker donde se
+#: midió el DD, por símbolo. La plata de ICTrading lleva cinco veces el
+#: contrato de la de RoboForex: 0,01 de ICTrading son 0,05 de RoboForex (lo
+#: dijo el usuario el 2026-12-20). Sin entrada, los lotes valen lo mismo.
+LOT_EQUIVALENCES = {("ICTRADING", "ROBOFOREX", "XAGUSD"): 5.0}
+BROKER_NAMES = {"ICTRADING": "ICTrading", "ROBOFOREX": "RoboForex"}
 
 
 @dataclass(frozen=True)
@@ -41,6 +47,7 @@ class AccountPositions:
     remainder: str
     balance: float | None
     currency: str
+    broker: str = ""
 
 
 def _moment(entry: dict[str, Any]) -> str:
@@ -132,7 +139,30 @@ def _account_positions(server: Any, wallet: dict[str, Any]) -> AccountPositions:
     return AccountPositions(
         identity(wallet["login"], wallet["server"]), observed, owners, remainder,
         _positive_volume(record.get("balance")), str(record.get("currency") or ""),
+        _account_broker(server, wallet["server"]),
     )
+
+
+def _broker_key(value: Any) -> str:
+    return "".join(char for char in str(value or "").upper() if char.isalnum())
+
+
+def _account_broker(server: Any, account_server: Any) -> str:
+    """El bróker de la cuenta: el `portfolio_broker` de un nodo que nombra su servidor."""
+    host = _broker_key(account_server)
+    brokers = (_broker_key(node.get("portfolio_broker")) for node in getattr(server, "nodes", []))
+    return next((broker for broker in brokers if broker and broker in host), "")
+
+
+def _lot_equivalence(server, member, positions, symbol):
+    """Cuántos lotes de la cuenta son un lote del bróker donde se midió el DD."""
+    node = next((node for node in server.nodes if node["id"] == member["node_id"]), {})
+    source, wanted = _broker_key(node.get("portfolio_broker")), _broker_key(symbol)
+    for (origin, account, base), factor in LOT_EQUIVALENCES.items():
+        if origin == source and account == positions.broker and wanted.startswith(base):
+            return {"factor": factor, "symbol": base, "source_broker": BROKER_NAMES.get(origin, origin),
+                    "account_broker": BROKER_NAMES.get(account, account)}
+    return None
 
 
 def _wallet_operations(source, source_account, positions, key, member):
@@ -295,7 +325,9 @@ def _historical_drawdowns(server, member, latest, positions):
             sys.stderr.write(f"[carteras] DD de {_member_set_name(row)} en {node_id}/#{portfolio_id}: {exc}\n")
             measured = None
         if measured:
-            found[composite(_member_strategy_id(row), _member_set_name(row))] = measured
+            found[composite(_member_strategy_id(row), _member_set_name(row))] = {
+                **measured, "symbol": str(row.get("symbol") or ""),
+            }
     return found
 
 
@@ -360,29 +392,54 @@ def _finite(value):
     return value if value is not None and isfinite(value) else None
 
 
-def _risk(drawdown, lot, positions, rule):
+def _decimal(value):
+    """Lote con coma decimal y sin ceros sobrantes: 0,05 · 0,01 · 0,1."""
+    return f"{value:.4f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def _equivalence_note(equivalence, lot):
+    source, account = equivalence["source_broker"], equivalence["account_broker"]
+    factor = equivalence["factor"]
+    note = (
+        f"{equivalence['symbol']} de {source} en una cuenta de {account}: 0,01 lotes de {source} equivalen a "
+        f"{_decimal(HISTORICAL_RISK_LOT * factor)} de {account}. El lote de la fila es de {account} y el DD "
+        f"histórico se midió en {source}, así que el riesgo usa lote / {_decimal(factor)}"
+    )
+    return note + (f" ({_decimal(lot)} de {account} = {_decimal(lot / factor)} de {source})." if lot else ".")
+
+
+def _risk(drawdown, lot, positions, rule, equivalence=None):
     """Riesgo DD máx. = DD a 0,01 × (lote / 0,01) / saldo, con el lote de la pantalla.
 
     El lote es el dato: el observado o el que mete el usuario. El paso del
     bróker no entra. El DD es el `dd_001` del Excel de autolote y, si la
     estrategia no figura en él, el DD máximo de equity de sus reportes.
+
+    Si esos reportes son de otro bróker con otro contrato (`LOT_EQUIVALENCES`),
+    el lote de la cuenta se pasa al del bróker del DD antes de multiplicar.
     """
     excel = rule.get("dd_001")
     maximum = excel if excel else drawdown.get("max_drawdown")
     if maximum is None or maximum <= 0 or positions.balance is None:
         return None
+    factor = equivalence["factor"] if equivalence and not excel else 1.0
     target = rule.get("risk_pct") or TARGET_RISK_PERCENT
-    percent = maximum * (lot / HISTORICAL_RISK_LOT) / positions.balance * 100 if lot is not None else None
-    return {
+    measured_lot = lot / factor if lot is not None else None
+    percent = maximum * (measured_lot / HISTORICAL_RISK_LOT) / positions.balance * 100 if lot is not None else None
+    risk = {
         "percent": _finite(percent), "max_drawdown_at_001": maximum,
         "drawdown_source": "autolot" if excel else "reports",
         "target_percent": target,
-        "target_lot": _finite(positions.balance * (target / 100) * HISTORICAL_RISK_LOT / maximum),
+        "target_lot": _finite(positions.balance * (target / 100) * HISTORICAL_RISK_LOT / maximum * factor),
         "report_period": "" if excel else drawdown.get("period") or "",
     }
+    if factor != 1.0:
+        risk["lot_equivalence"] = {**equivalence, "measured_lot": _finite(measured_lot),
+                                   "note": _equivalence_note(equivalence, lot)}
+    return risk
 
 
-def _strategies(sets, lots, adjustments, exclusions, drawdowns, positions, rules, basis):
+def _strategies(sets, lots, adjustments, exclusions, drawdowns, positions, rules, basis, equivalent):
     rows = []
     for candidate, set_name in sets:
         name = set_name or candidate
@@ -397,7 +454,9 @@ def _strategies(sets, lots, adjustments, exclusions, drawdowns, positions, rules
             "opened_at": opened_at, "symbol": symbol,
             "historical_dd_001": historical.get("max_drawdown"), "historical_dd_period": historical.get("period") or "",
             "valley_001": valley.get("max_drawdown"), "valley_through": valley.get("history_through") or "",
-            "historical_risk": _risk(historical, lot, positions, rule),
+            "historical_risk": _risk(
+                historical, lot, positions, rule, equivalent(historical.get("symbol") or symbol),
+            ),
         })
         if exclusion := exclusions.get(candidate):
             rows[-1]["exclusion"] = exclusion
@@ -430,6 +489,7 @@ def portfolio_lots(server, member, positions, adjustments):
             (_historical_drawdowns(server, member, latest, positions),
              _historical_valleys(server, member, latest, positions)), positions,
             _autolot_rules(profile, member, sets), basis,
+            lambda symbol: _lot_equivalence(server, member, positions, symbol),
         ),
     }
 
