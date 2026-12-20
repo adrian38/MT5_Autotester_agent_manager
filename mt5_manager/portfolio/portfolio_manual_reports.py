@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from portfolio_manager.mt5_report import StrategyReport
+from portfolio_manager.ubs_portfolio.reports import maximal_drawdowns_from_report
 
 from . import portfolio_curve_math as curve_math
 from .portfolio_report_cache import cached_report
@@ -71,6 +72,22 @@ def _maximum_drawdown(report: StrategyReport) -> float:
     return maximum
 
 
+def _historical_dd_001(report: StrategyReport) -> float | None:
+    """DD histórico a 0,01 lotes: el drawdown máximo de equity del reporte.
+
+    No es `_maximum_drawdown`, que es el valle de los cierres y no ve el
+    flotante. Se divide por el lote fijo del reporte; si mezcla lotes, no hay.
+    """
+    sizes = {round(float(size), 8) for trade in report.trades if (size := getattr(trade, "size", None)) and size > 0}
+    if len(sizes) != 1:
+        return None
+    try:
+        equity = maximal_drawdowns_from_report(report)[1]
+    except ValueError:
+        return None
+    return round(equity * 0.01 / sizes.pop(), 2)
+
+
 def _quality(report: StrategyReport) -> str:
     for key, value in report.metrics.items():
         if "historial" in key.lower() or "history quality" in key.lower():
@@ -105,6 +122,7 @@ def _report_summary(report: StrategyReport, member: dict[str, Any]) -> dict[str,
         "initial_deposit": float(report.initial_deposit or 0),
         "net_profit": sum(profits),
         "max_drawdown": _maximum_drawdown(report),
+        "historical_dd_001": _historical_dd_001(report),
         "trades": len(profits),
         "win_rate": wins * 100.0 / len(profits) if profits else 0.0,
         "profit_factor": gross_profit / gross_loss if gross_loss else 0.0,

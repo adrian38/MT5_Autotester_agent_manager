@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from math import isfinite
 import sqlite3
 import sys
@@ -16,7 +16,7 @@ from ..live_audit.live_audit_autolot import rules_by_strategy
 from ..live_audit.live_audit_comment_links import comment_key
 from ..live_audit.live_audit_core import _member_set_name, _member_strategy_id
 from ..live_audit.live_audit_exclusions import current_excluded_members, exclusion_rows
-from ..live_audit.live_audit_valleys import _currency_factor
+from ..live_audit.live_audit_valleys import _currency_factor, portfolio_valleys
 from ..portfolio.portfolio_history_detail import _report_path
 from ..portfolio.portfolio_manual_reports import report_for_set
 from ..portfolio.portfolio_report_cache import cached_report
@@ -29,6 +29,7 @@ from .live_account_wallet_copy_lots import matched_copies, operation_signature, 
 
 ADJUSTMENTS_FILE = "wallet_strategy_lots.json"
 HISTORICAL_RISK_LOT = 0.01
+VALLEY_CUTOFF = date(2026, 6, 1)
 TARGET_RISK_PERCENT = 3
 
 
@@ -212,6 +213,31 @@ def _strategy_sets(latest, exclusions):
     return sets
 
 
+def _historical_valleys(server, member, latest, positions):
+    """Valle más grande a 0,01: la peor caída de la suma de cierres hasta el corte.
+
+    No es el DD histórico (no ve el flotante). Se enseña al lado, no se usa
+    para el riesgo.
+    """
+    if not positions.currency:
+        return {}
+    node_id = member["node_id"]
+    node = next((node for node in server.nodes if node["id"] == node_id), {})
+    if not node.get("portfolio_project_dir"):
+        return {}
+    try:
+        return portfolio_valleys(
+            PortfolioSource(node),
+            {"portfolio_id": member["portfolio_id"], "portfolio_type": latest.get("portfolio_type"),
+             "account": {"currency": positions.currency}},
+            getattr(server, "live_account_scheduler_settings", {}),
+            through=VALLEY_CUTOFF, reference_lot=HISTORICAL_RISK_LOT, include_excluded=True,
+        )
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        sys.stderr.write(f"[carteras] valles de {node_id}/#{member['portfolio_id']}: {exc}\n")
+        return {}
+
+
 def _equity_drawdown(source, row, portfolio_id, manual, currency, settings):
     """DD histórico a 0,01 lotes: el drawdown máximo de equity del reporte MT5.
 
@@ -363,11 +389,15 @@ def _strategies(sets, lots, adjustments, exclusions, drawdowns, positions, rules
         _, _, opened_at, symbol = lots.get(candidate, (None, None, "", ""))
         rule = rules.get(candidate, {})
         lot, lot_source = _row_lot(candidate, lots, adjustments, positions, basis, rule)
+        historical = drawdowns[0].get(composite(candidate, set_name), {})
+        valley = drawdowns[1].get(composite(candidate, set_name), {})
         rows.append({
             "candidate_id": candidate, "name": name[:-4] if name.casefold().endswith(".set") else name,
             "lot": lot, "lot_source": lot_source, "lot_is_manual": lot_source == "manual",
             "opened_at": opened_at, "symbol": symbol,
-            "historical_risk": _risk(drawdowns.get(composite(candidate, set_name), {}), lot, positions, rule),
+            "historical_dd_001": historical.get("max_drawdown"), "historical_dd_period": historical.get("period") or "",
+            "valley_001": valley.get("max_drawdown"), "valley_through": valley.get("history_through") or "",
+            "historical_risk": _risk(historical, lot, positions, rule),
         })
         if exclusion := exclusions.get(candidate):
             rows[-1]["exclusion"] = exclusion
@@ -397,7 +427,8 @@ def portfolio_lots(server, member, positions, adjustments):
         "audited_at": _moment(latest), "lot_basis": basis,
         "strategies": _strategies(
             sets, lots, adjustments.get(key, {}), exclusions,
-            _historical_drawdowns(server, member, latest, positions), positions,
+            (_historical_drawdowns(server, member, latest, positions),
+             _historical_valleys(server, member, latest, positions)), positions,
             _autolot_rules(profile, member, sets), basis,
         ),
     }

@@ -89,6 +89,29 @@ window.WalletStrategies = (() => {
       ].filter(Boolean).join(' · ');
     }
 
+    function showHistoricalDrawdown(cell, strategy, account) {
+      if (strategy.historical_dd_001 == null) {
+        cell.textContent = '—';
+        cell.title = 'Sin DD máximo de equity en el reporte';
+        return;
+      }
+      const money = new Intl.NumberFormat('es-ES', {style: 'currency', currency: account.currency});
+      cell.textContent = money.format(strategy.historical_dd_001);
+      cell.title = `DD máximo de equity del reporte (${strategy.historical_dd_period}), a 0,01 lotes`;
+    }
+
+    function showValley(cell, strategy, account) {
+      if (strategy.valley_001 == null) {
+        cell.textContent = '—';
+        cell.title = 'Sin cierres históricos de la estrategia';
+        return;
+      }
+      const money = new Intl.NumberFormat('es-ES', {style: 'currency', currency: account.currency});
+      const end = strategy.valley_through.split('-').reverse().join('/');
+      cell.textContent = money.format(strategy.valley_001);
+      cell.title = `Peor caída de la suma de cierres hasta el ${end}, a 0,01 lotes`;
+    }
+
     function strategyRow(strategy, account, edit) {
       const row = document.createElement('tr');
       const name = document.createElement('th');
@@ -111,6 +134,8 @@ window.WalletStrategies = (() => {
         lot.title = 'Saldo × riesgo × 0,01 / DD a 0,01 lotes del Excel de autolote';
         lot.append(label);
         showRisk(row.insertCell(), risk, account);
+        showHistoricalDrawdown(row.insertCell(), strategy, account);
+        showValley(row.insertCell(), strategy, account);
         row.insertCell().textContent = strategy.symbol || '—';
         showOpening(row.insertCell(), strategy.opened_at);
         return row;
@@ -129,6 +154,8 @@ window.WalletStrategies = (() => {
       button.addEventListener('click', edit);
       lot.append(button);
       showRisk(row.insertCell(), strategy.historical_risk, account);
+      showHistoricalDrawdown(row.insertCell(), strategy, account);
+      showValley(row.insertCell(), strategy, account);
       row.insertCell().textContent = strategy.symbol || '—';
       showOpening(row.insertCell(), strategy.opened_at);
       return row;

@@ -14,6 +14,7 @@ from unittest.mock import patch
 from mt5_manager.manager import manager_portfolio_routes
 from mt5_manager.manager.manager_portfolio_routes import parse_timeframe_document
 from mt5_manager.portfolio.portfolio_saved import _saved_portfolio_row
+from mt5_manager.portfolio import portfolio_manual_reports
 from mt5_manager.portfolio.portfolio_manual_reports import manual_history_summary, report_for_set
 from mt5_manager.portfolio.portfolio_coordinator_saved import PortfolioCoordinatorSavedMixin
 from tests.portfolio.exclusion_memory_fixture import broker_project
@@ -573,6 +574,24 @@ class ManualPortfolioRouteTests(unittest.TestCase):
             )
         self.assertEqual(handler.sent, (200, {"added": 1}))
         self.assertEqual(handler.discarded, [("axi", 7)])
+
+
+class ManualHistoricalDrawdownTests(unittest.TestCase):
+    """DD histórico no es valle: es el DD máximo de equity del reporte, a 0,01."""
+
+    def test_equity_drawdown_is_divided_by_the_fixed_report_lot(self):
+        report = SimpleNamespace(trades=[SimpleNamespace(size=0.05), SimpleNamespace(size=0.05)])
+        with patch.object(portfolio_manual_reports, "maximal_drawdowns_from_report", return_value=(40.0, 68.15)):
+            self.assertEqual(portfolio_manual_reports._historical_dd_001(report), 13.63)
+            mixed = SimpleNamespace(trades=[SimpleNamespace(size=0.05), SimpleNamespace(size=0.1)])
+            self.assertIsNone(portfolio_manual_reports._historical_dd_001(mixed))
+
+    def test_the_table_keeps_the_valley_and_adds_the_historical_drawdown(self):
+        html = static_source("manual_portfolios.html")
+        self.assertIn(">Valle más grande</th>", html)
+        self.assertIn(">DD histórico 0,01</th>", html)
+        self.assertNotIn(">DD máx.</th>", html)
+        self.assertIn("report.historical_dd_001", static_source("manual_portfolios.js"))
 
 
 if __name__ == "__main__":

@@ -94,6 +94,17 @@ usuario lo corrigió: con el valle el US30_VOL_M15_c de Port_Prop_ICT salía con
 - Portafolio manual: el drawdown máximo de equity del reporte del `.set`,
   dividido por su lote fijo (si el reporte mezcla lotes, no se calcula).
 
+El valle **no se quita, se añade al lado** (petición del usuario, 2026-12-20).
+Carteras enseña tres columnas: «Riesgo DD máx.» (con el DD histórico o el
+Excel), «DD histórico» (el de los reportes, a 0,01) y «Valle máx.» (peor caída
+de la suma de cierres hasta el 01-06-2026, a 0,01). En Profalgo, «DD histórico»
+y el DD del riesgo difieren cuando el Excel no cuadra con el reporte. Las tablas
+de miembros de Portafolio UBS y UBS mensual llevan «DD histórico 0,01»
+(`static/portfolio/portfolio_historical_dd.js`, misma cuenta por unidad), y la
+de Portafolios manuales renombra su «DD máx.», que era el valle de cierres, a
+«Valle más grande» y añade «DD histórico 0,01» (`historical_dd_001` del
+resumen del reporte).
+
 La fórmula es siempre `riesgo = DD a 0,01 × (lote / 0,01) / saldo`, y el
 lote es el dato. El DD es el `dd_001` del Excel de autolote de la auditoría (el
 `HistoricalMaxDD` que recibe UBS) y, si la estrategia no figura, el de los

@@ -5,6 +5,7 @@ import unittest
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -12,6 +13,7 @@ from unittest.mock import patch
 from mt5_manager.common import load_json, save_json
 from mt5_manager.live_account import live_account_wallet_lots, live_account_wallets
 from mt5_manager.live_account.live_account_operations import report_operations
+from mt5_manager.live_audit import live_audit_valleys
 from mt5_manager.manager.manager_account_routes import WALLET_DEFINITIONS_FILE
 from mt5_manager.manager.manager import ManagerServer
 from tests.portfolio.test_mt5_account_history import DEALS, _closed_row, _report
@@ -211,10 +213,12 @@ class WalletRoutesTests(unittest.TestCase):
         self.assertEqual(direct["strategies"][0], {
             "candidate_id": "manual:1", "name": "Breakout", "lot": 0.07, "lot_source": "observed",
             "lot_is_manual": False, "opened_at": "2026-11-28T15:00:00+00:00", "symbol": "EURUSD", "historical_risk": None,
+            "historical_dd_001": None, "historical_dd_period": "", "valley_001": None, "valley_through": "",
         })
         self.assertEqual(copied["strategies"][0], {
             "candidate_id": "manual:1", "name": "Breakout", "lot": 0.32, "lot_source": "observed",
             "lot_is_manual": False, "opened_at": "2026-12-01T11:00:01+00:00", "symbol": ".US30Cash", "historical_risk": None,
+            "historical_dd_001": None, "historical_dd_period": "", "valley_001": None, "valley_through": "",
         })
         for portfolio in (direct, copied):
             self.assertIsNone(portfolio["strategies"][1]["lot"])
@@ -230,12 +234,23 @@ class WalletRoutesTests(unittest.TestCase):
             node["portfolio_project_dir"] = "mock"
         self.profile["autolot"] = {"enabled": True, "rules": {"Breakout": {"dd_001": 50, "risk_pct": 3}}}
         report = SimpleNamespace(currency="EUR", trades=[SimpleNamespace(size=0.02), SimpleNamespace(size=0.02)])
+        closes = SimpleNamespace(
+            currency="EUR", backtest_end="2026-06-02",
+            trades=[
+                SimpleNamespace(close_time=datetime(2026, 5, 28), size=0.02, profit_loss=100),
+                SimpleNamespace(close_time=datetime(2026, 5, 30), size=0.02, profit_loss=-60),
+                SimpleNamespace(close_time=datetime(2026, 6, 1, 23), size=0.02, profit_loss=-30),
+                SimpleNamespace(close_time=datetime(2026, 6, 2), size=0.02, profit_loss=-200),
+            ],
+        )
         path = "/api/carteras/estrategias"
         with (
             patch.object(live_account_wallet_lots, "PortfolioSource") as source,
             patch.object(live_account_wallet_lots, "report_for_set", return_value=Path("historical.htm")),
             patch.object(live_account_wallet_lots, "cached_report", return_value=report),
             patch.object(live_account_wallet_lots, "maximal_drawdowns_from_report", return_value=(10, 25)),
+            patch.object(live_audit_valleys, "_reports", return_value=[Path("historical.htm")]),
+            patch.object(live_audit_valleys, "cached_report", return_value=closes),
         ):
             source.return_value.excluded_members.return_value = []
             source.return_value.saved_portfolio_detail.return_value = {"portfolio": {
@@ -256,6 +271,9 @@ class WalletRoutesTests(unittest.TestCase):
             })
             rows = copied["strategies"]
             self.assertEqual(rows[0]["lot"], 0.32)
+            self.assertEqual((rows[0]["historical_dd_001"], rows[0]["historical_dd_period"]), (12.5, "reporte manual"))
+            self.assertAlmostEqual(rows[0]["valley_001"], 45)
+            self.assertEqual(rows[0]["valley_through"], "2026-06-01")
             self.assertAlmostEqual(rows[0]["historical_risk"].pop("target_lot"), 0.024)
             self.assertEqual(rows[0]["historical_risk"], {
                 "percent": 40.0, "max_drawdown_at_001": 12.5, "drawdown_source": "reports",
