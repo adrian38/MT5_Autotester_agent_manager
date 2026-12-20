@@ -50,6 +50,15 @@ Con el sondeo del 18-12-2026: DD máximo de la cartera 896,47 EUR (del 1 al 29
 de octubre, todo de Profalgo_Robo); el valle abierto del 8 de diciembre,
 423,28 EUR, es 69,8 % de Port_Prop_ICT y 30,2 % de Profalgo_Robo.
 
+## Lotes por estrategia
+
+General conserva el resumen de la cartera. Estrategias pide
+`/api/carteras/estrategias?wallet=<id>` al entrar y al actualizar la cartera.
+Cada tabla indica la cuenta auditada del portafolio, que puede ser la cuenta
+de origen de una copia. El lote corresponde a la última apertura atribuida a
+la estrategia en las ejecuciones archivadas de esa auditoría. Una estrategia
+sin operación atribuida se muestra como «Sin lectura». Mejorar queda vacía.
+
 ## Atribución anterior por cuenta comercial
 
 Carteras reúne por login y servidor los portafolios asociados a una cuenta

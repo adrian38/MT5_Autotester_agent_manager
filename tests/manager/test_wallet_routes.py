@@ -148,6 +148,52 @@ class WalletRoutesTests(unittest.TestCase):
         self.assertIsNone(result["net"])
         self.assertEqual([row["net"] for row in result["portfolios"]], [None, None])
 
+    def test_wallet_strategy_lots_follow_each_portfolios_audited_account(self):
+        body = self.copied_wallet()
+        body["portfolios"][1]["copy_comment"] = "p280"
+        wallet = self.request("/api/carteras/definiciones", body)
+        strategy = {"strategy": "manual:1", "strategy_set": "Breakout.set"}
+        idle = {"strategy": "manual:2", "strategy_set": "Idle.set"}
+        old_open = "2026-11-28T15:00:00+00:00"
+        latest_open = "2026-12-01T11:00:00+00:00"
+        direct = {"audit_key": "audit-19", "portfolio_id": 19,
+                  "source_login": "100", "source_server": "Commercial-Live"}
+        copied = {"audit_key": "copy", "portfolio_id": 280,
+                  "source_login": "100", "source_server": "IC-Live"}
+        archive = self.manager.live_audit_archive
+        archive.remember("commercial", {
+            **direct, "execution_id": "previous", "executed_at": old_open,
+        }, {"operation_comparisons": [
+            {**strategy, "real": {"open_time": old_open, "volume": 0.06, "symbol": "EURUSD"}},
+        ]})
+        archive.remember("commercial", {
+            **direct, "execution_id": "latest", "executed_at": latest_open,
+        }, {"strategy_summary": [strategy, idle]})
+        archive.remember("ic", {
+            **copied, "execution_id": "latest", "executed_at": latest_open,
+        }, {"operation_comparisons": [
+            {**strategy, "real_position_still_open": {
+                "open_time": latest_open, "volume": 0.125, "symbol": "US30",
+            }},
+        ]})
+        path = "/api/carteras/estrategias?wallet="
+        direct_result, copied_result = self.request(path + wallet["id"])["portfolios"]
+        self.assertEqual((direct_result["name"], direct_result["server"]), ("Directo", "Commercial-Live"))
+        self.assertEqual((copied_result["name"], copied_result["server"]), ("IC Prop", "IC-Live"))
+        self.assertEqual(direct_result["strategies"], [
+            {"candidate_id": "manual:1", "name": "Breakout", "lot": 0.06,
+             "opened_at": old_open, "symbol": "EURUSD"},
+            {"candidate_id": "manual:2", "name": "Idle", "lot": None, "opened_at": "", "symbol": ""},
+        ])
+        self.assertEqual(copied_result["strategies"], [
+            {"candidate_id": "manual:1", "name": "Breakout", "lot": 0.125,
+             "opened_at": latest_open, "symbol": "US30"},
+        ])
+        with self.assertRaises(urllib.error.HTTPError) as failure:
+            self.request(path + "missing")
+        with failure.exception as response:
+            self.assertEqual(response.code, 404)
+
     def test_wallet_summary_recalculates_after_the_configuration_changes(self):
         body = self.copied_wallet()
         direct, copied = body["portfolios"]
