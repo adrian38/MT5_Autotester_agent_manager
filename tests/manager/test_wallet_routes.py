@@ -215,12 +215,14 @@ class WalletRoutesTests(unittest.TestCase):
             "lot_is_manual": False, "opened_at": "2026-11-28T15:00:00+00:00", "symbol": "EURUSD", "historical_risk": None,
             "historical_dd_001": None, "historical_dd_period": "", "historical_dd_segments": [],
             "valley_001": None, "valley_through": "",
+            "history_key": "manual:1|Breakout.set", "lot_factor": 1.0,
         })
         self.assertEqual(copied["strategies"][0], {
             "candidate_id": "manual:1", "name": "Breakout", "lot": 0.32, "lot_source": "observed",
             "lot_is_manual": False, "opened_at": "2026-12-01T11:00:01+00:00", "symbol": ".US30Cash", "historical_risk": None,
             "historical_dd_001": None, "historical_dd_period": "", "historical_dd_segments": [],
             "valley_001": None, "valley_through": "",
+            "history_key": "manual:1|Breakout.set", "lot_factor": 1.0,
         })
         for portfolio in (direct, copied):
             self.assertIsNone(portfolio["strategies"][1]["lot"])

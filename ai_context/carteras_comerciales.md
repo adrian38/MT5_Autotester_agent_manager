@@ -75,7 +75,7 @@ y DE40 de Port_Prop_ICT (0,60 el 11 de diciembre).
 
 Editar guarda una corrección en `live_accounts/wallet_strategy_lots.json` por
 cartera, cuenta, portafolio y candidato. Solo afecta a Estrategias, muestra
-la marca «Manual» y admite volver a la lectura automática. Mejorar queda vacía.
+la marca «Manual» y admite volver a la lectura automática. También cambia Mejorar.
 
 «Riesgo DD máx.» usa el **DD histórico** de cada estrategia a 0,01 lotes, en
 la moneda de la cartera, y el último saldo del sondeo. **DD histórico no es el
@@ -174,6 +174,36 @@ la variante del portafolio. Muestra su fecha y, si figura en la memoria, su
 portafolio de origen. Si la memoria está inaccesible, queda la fecha archivada
 en la materia prima de la ejecución. El resaltado conserva el último lote
 observado, incluso si es anterior al corte.
+
+## Mejorar: net histórico con los lotes de Estrategias (2026-12-20)
+
+Mejorar pide `/api/carteras/mejorar?wallet=<id>` al entrar
+(`live_account_wallet_history.py`, `static/live_account/carteras_improve.js`).
+General mide la cuenta; Mejorar mide **el backtest**: los cierres de cada
+estrategia a 0,01 (los mismos que dan «Valle máx.», mismo corte 01-06-2026,
+Base + Robustez o la pasada continua o el reporte manual) multiplicados por
+`lote / 0,01` con el lote que muestra Estrategias (fórmula, leído o manual),
+sumados por fecha de cierre en la moneda de la cuenta. Enseña el net, el valle
+máximo, la curva y los cinco peores valles con la culpa **por estrategia**
+(`measure` de `live_account_wallet_curves`, la misma cuenta que General).
+
+**La plata sigue la equivalencia de contrato.** Los reportes son del bróker del
+nodo, así que el lote de la cuenta se pasa antes al de ese bróker con
+`LOT_EQUIVALENCES` (fila `lot_factor`): XAGUSD de ICTrading en cuenta de
+RoboForex suma `lote / 5`. A diferencia del riesgo, aquí se aplica siempre,
+también si el DD sale del Excel, porque los cierres son siempre del reporte.
+
+Quedan fuera, listadas en «Fuera del cálculo»: las excluidas (la cartera ya no
+las opera), las que no tienen lote, las que no tienen reporte y las que no
+tienen cambio de divisa. Con el sondeo del 18-12-2026, Cartera_Profalgo_IC_Prop
+suma 37 estrategias del 02-01-2020 al 29-05-2026: net 94.209,65 EUR y peor
+valle 957,00 EUR (11 al 14-05-2026, 32,8 % de US30_VOL_M15_c de Port_Prop_ICT).
+Fuera sólo la plata XAGUSD de Port_Prop_ICT, que está excluida.
+
+**Sin confirmar:** sólo la plata tiene equivalencia. Port_Prop_ICT copia índices
+de ICTrading a RoboForex (US500 a 4,5 lotes aporta 8.122 € de ese net); si el
+contrato de esos índices difiere entre brókeres, el net está mal en esa
+proporción. Una línea más en `LOT_EQUIVALENCES` cuando el usuario la confirme.
 
 ## Atribución anterior por cuenta comercial
 

@@ -243,11 +243,12 @@ def _strategy_sets(latest, exclusions):
     return sets
 
 
-def _historical_valleys(server, member, latest, positions):
+def _historical_valleys(server, member, latest, positions, include_trades=False):
     """Valle más grande a 0,01: la peor caída de la suma de cierres hasta el corte.
 
     No es el DD histórico (no ve el flotante). Se enseña al lado, no se usa
-    para el riesgo.
+    para el riesgo. Con `include_trades` trae también los cierres a 0,01, que
+    son los que suma el histórico de Mejorar.
     """
     if not positions.currency:
         return {}
@@ -262,6 +263,7 @@ def _historical_valleys(server, member, latest, positions):
              "account": {"currency": positions.currency}},
             getattr(server, "live_account_scheduler_settings", {}),
             through=VALLEY_CUTOFF, reference_lot=HISTORICAL_RISK_LOT, include_excluded=True,
+            include_trades=include_trades,
         )
     except (OSError, ValueError, sqlite3.Error) as exc:
         sys.stderr.write(f"[carteras] valles de {node_id}/#{member['portfolio_id']}: {exc}\n")
@@ -481,8 +483,9 @@ def _strategies(sets, lots, adjustments, exclusions, drawdowns, positions, rules
         _, _, opened_at, symbol = lots.get(candidate, (None, None, "", ""))
         rule = rules.get(candidate, {})
         lot, lot_source = _row_lot(candidate, lots, adjustments, positions, basis, rule)
-        historical = drawdowns[0].get(composite(candidate, set_name), {})
-        valley = drawdowns[1].get(composite(candidate, set_name), {})
+        key = composite(candidate, set_name)
+        historical, valley = drawdowns[0].get(key, {}), drawdowns[1].get(key, {})
+        equivalence = equivalent(historical.get("symbol") or symbol)
         rows.append({
             "candidate_id": candidate, "name": name[:-4] if name.casefold().endswith(".set") else name,
             "lot": lot, "lot_source": lot_source, "lot_is_manual": lot_source == "manual",
@@ -490,9 +493,9 @@ def _strategies(sets, lots, adjustments, exclusions, drawdowns, positions, rules
             "historical_dd_001": historical.get("max_drawdown"), "historical_dd_period": historical.get("period") or "",
             "historical_dd_segments": historical.get("segments") or [],
             "valley_001": valley.get("max_drawdown"), "valley_through": valley.get("history_through") or "",
-            "historical_risk": _risk(
-                historical, lot, positions, rule, equivalent(historical.get("symbol") or symbol),
-            ),
+            "historical_risk": _risk(historical, lot, positions, rule, equivalence),
+            # Lo que necesita Mejorar para sumar el backtest con este lote.
+            "history_key": key, "lot_factor": equivalence["factor"] if equivalence else 1.0,
         })
         if exclusion := exclusions.get(candidate):
             rows[-1]["exclusion"] = exclusion

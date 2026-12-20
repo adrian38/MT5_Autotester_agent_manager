@@ -25,7 +25,8 @@ from ..portfolio.portfolio_scope import normalize_portfolio_scope
 from ..live_account import (
     live_account_alternate, live_account_collect_lock, live_account_dashboard,
     live_account_inventory, live_account_monthly, live_account_watch,
-    live_account_wallet_lots, live_account_wallets, live_account_wealth, live_account_wealth_watch,
+    live_account_wallet_history, live_account_wallet_lots, live_account_wallets,
+    live_account_wealth, live_account_wealth_watch,
 )
 
 ACCOUNTS_PATH = "/api/live-accounts"
@@ -33,6 +34,7 @@ WALLETS_PATH = "/api/carteras"
 WALLET_DEFINITIONS_PATH = f"{WALLETS_PATH}/definiciones"
 WALLET_SUMMARY_PATH = f"{WALLETS_PATH}/resumen"
 WALLET_STRATEGIES_PATH = f"{WALLETS_PATH}/estrategias"
+WALLET_IMPROVE_PATH = f"{WALLETS_PATH}/mejorar"
 WALLET_DEFINITIONS_FILE = "wallet_definitions.json"
 ALTERNATE_PATH = "/api/live-account-alternate"
 WEALTH_PATH = "/api/wealth"
@@ -185,6 +187,9 @@ def handle_get(handler, parsed: Any, parts: list[str]) -> bool:
         return True
     if parsed.path == WALLET_STRATEGIES_PATH:
         _read_wallet_summary(handler, parsed, live_account_wallet_lots.wallet_strategy_lots)
+        return True
+    if parsed.path == WALLET_IMPROVE_PATH:
+        _read_wallet_summary(handler, parsed, live_account_wallet_history.wallet_history)
         return True
     if parsed.path == WALLETS_PATH:
         _legacy_wallet_detail(handler, parsed)

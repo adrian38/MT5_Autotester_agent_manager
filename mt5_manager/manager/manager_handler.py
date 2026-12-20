@@ -61,6 +61,7 @@ STATIC_FILES = {
     # servido en `/live_portfolios.html`, con su enlace en la cabecera.
     "accounts.js", "accounts.css",
     "carteras.html", "carteras.js", "carteras.css", "carteras_page.js", "carteras_strategies.js",
+    "carteras_improve.js",
     # El ojo de las contraseñas, en las dos pantallas que piden una cuenta de
     # terminal: la portada (sincronizar simbolos) y la de auditoria.
     "password_reveal.js",

@@ -103,6 +103,8 @@ window.PortfolioCurveView = (() => {
   const BREAKDOWNS = {
     strategies: {head: '<th>Símbolo / TF</th><th>Set</th><th>Unid.</th><th>Operaciones</th><th>Aporte</th>', rows: valleyRows},
     portfolios: {head: '<th>Portafolio</th><th>Operaciones</th><th>Aporte hasta el fondo</th><th>Culpa</th>', rows: portfolioRows},
+    // El histórico de una cartera culpa a cada estrategia con la misma cuenta.
+    blame: {head: '<th>Estrategia</th><th>Operaciones</th><th>Aporte hasta el fondo</th><th>Culpa</th>', rows: portfolioRows},
   };
 
   function breakdown(valley, kind) {
@@ -130,7 +132,7 @@ window.PortfolioCurveView = (() => {
       + breakdown(valley, kind);
   }
 
-  // `options.breakdown`: 'strategies' (por defecto), 'portfolios' o 'none'.
+  // `options.breakdown`: 'strategies' (por defecto), 'portfolios', 'blame' o 'none'.
   function mountValleys(target, valleys, options = {}) {
     if (!target) return;
     const rows = valleys || [];

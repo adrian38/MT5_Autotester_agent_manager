@@ -48,7 +48,24 @@
     .wallet-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
     .wallet-metrics .metric { min-width: 0; }
     .wallet-metrics .metric strong { font-variant-numeric: tabular-nums; }
-    .wallet-metrics #wallet-drawdown, .wallet-metrics #wallet-current-drawdown { color: #ff9d9d; }
+    .wallet-metrics #wallet-drawdown, .wallet-metrics #wallet-current-drawdown,
+    .wallet-metrics #wallet-improve-drawdown { color: #ff9d9d; }
+    .wallet-improve { display: grid; gap: 18px; }
+    .wallet-improve-omitted { margin: 0; padding: 12px 18px; }
+    .wallet-improve-omitted summary { cursor: pointer; color: var(--muted); }
+    .wallet-improve-omitted ul { margin: 10px 0 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
+    /* Los nombres de estrategia son largos: se parten y las cifras no. */
+    #wallet-improve-valleys .universe-table { table-layout: fixed; }
+    #wallet-improve-valleys .universe-table :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
+    #wallet-improve-valleys .universe-table :is(th, td):not(:first-child) { width: 9rem; text-align: right; }
+    #wallet-improve-valleys .universe-table td:not(:first-child) { white-space: nowrap; }
+    #wallet-improve-valleys .universe-table :is(th, td):last-child { width: 12rem; }
+    @media (max-width: 700px) {
+      #wallet-improve-valleys .universe-table { font-size: 12px; min-width: 520px; }
+      #wallet-improve-valleys .universe-table :is(th, td) { padding-inline: 4px; }
+      #wallet-improve-valleys .universe-table :is(th, td):not(:first-child) { width: 6.5rem; }
+      #wallet-improve-valleys .universe-table :is(th, td):last-child { width: 9rem; }
+    }
     .wallet-page .universe-table td { font-variant-numeric: tabular-nums; }
     .wallet-page .better { color: var(--accent2); font-weight: 700; }
     .wallet-page .worse { color: #ff9d9d; font-weight: 700; }
@@ -169,7 +186,44 @@
       <p id="wallet-strategies-status" class="subtitle" role="status"></p>
       <div id="wallet-strategy-portfolios"></div>
     </div>
-    <div id="wallet-improve" role="tabpanel" aria-labelledby="wallet-improve-tab" tabindex="0" hidden></div>
+    <div id="wallet-improve" role="tabpanel" aria-labelledby="wallet-improve-tab" tabindex="0" hidden>
+      <p id="wallet-improve-status" class="subtitle" role="status"></p>
+      <div id="wallet-improve-content" class="wallet-improve" hidden>
+        <div class="summary wallet-metrics">
+          <section class="metric" aria-label="Net histórico de la cartera">
+            <span>Net histórico</span>
+            <strong id="wallet-improve-net"></strong>
+            <p id="wallet-improve-period" class="subtitle"></p>
+          </section>
+          <section class="metric" aria-label="Drawdown máximo histórico">
+            <span>Valle máximo histórico</span>
+            <strong id="wallet-improve-drawdown"></strong>
+            <p id="wallet-improve-drawdown-note" class="subtitle"></p>
+          </section>
+          <section class="metric" aria-label="Estrategias en el cálculo">
+            <span>Estrategias sumadas</span>
+            <strong id="wallet-improve-count"></strong>
+            <p id="wallet-improve-count-note" class="subtitle"></p>
+          </section>
+        </div>
+        <details id="wallet-improve-omitted-box" class="panel-card wallet-improve-omitted" hidden>
+          <summary>Fuera del cálculo (<span id="wallet-improve-omitted-count"></span>)</summary>
+          <ul id="wallet-improve-omitted"></ul>
+        </details>
+        <section class="panel-card audit-analysis-section">
+          <div class="panel-title"><div><p class="eyebrow">NET HISTÓRICO</p><h2>Backtest de la cartera con los lotes de Estrategias</h2>
+            <p class="subtitle">Cierres del backtest de cada estrategia a 0,01 multiplicados por su lote de Estrategias, sumados por fecha
+              de cierre en la moneda de la cuenta. Mismo corte que «Valle máx.»; cambiar un lote en Estrategias cambia esta curva.</p></div></div>
+          <div id="wallet-improve-curve" class="audit-analysis-chart" aria-label="Net histórico de la cartera"></div>
+        </section>
+        <section class="panel-card audit-analysis-section">
+          <div class="panel-title"><div><p class="eyebrow">VALLES</p><h2>Los cinco peores valles del histórico</h2>
+            <p class="subtitle">Culpa: lo que aportó cada estrategia desde el máximo hasta el fondo, como parte de la caída. Suman 100 %;
+              una parte negativa es una estrategia que ganó mientras la cartera caía.</p></div></div>
+          <div id="wallet-improve-valleys" class="portfolio-history-valleys"></div>
+        </section>
+      </div>
+    </div>
     <template id="wallet-strategy-portfolio">
       <section class="panel-card wallet-strategy-portfolio">
         <div class="panel-title"><div><h2></h2><p class="subtitle"></p></div></div>
@@ -236,6 +290,7 @@
   <script src="/portfolio_curve_view.js"></script>
   <script src="/live_audit_reproduction.js"></script>
   <script src="/carteras_strategies.js"></script>
+  <script src="/carteras_improve.js"></script>
   <script src="/carteras_page.js"></script>
 </body>
 </html>

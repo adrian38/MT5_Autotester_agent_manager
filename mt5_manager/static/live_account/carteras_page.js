@@ -31,6 +31,7 @@
   let curveKey = 'wallet';
   const brokers = new Map();
   const strategies = WalletStrategies.mount(request, loadWalletTab);
+  const improve = WalletImprove.mount(request);
 
   async function request(url, options = {}) {
     const response = await fetch(url, {cache: 'no-store', ...options});
@@ -297,6 +298,7 @@
     quiet = quiet === true;
     if (activeTab.id === 'wallet-general-tab') return loadSummary(current, quiet);
     if (activeTab.id === 'wallet-strategies-tab') return strategies.load(select.value, () => current === walletRequest, quiet);
+    if (activeTab.id === 'wallet-improve-tab') return improve.load(select.value, () => current === walletRequest, quiet);
   }
 
   function selectTab(selected) {

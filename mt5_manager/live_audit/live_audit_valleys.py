@@ -129,7 +129,7 @@ def _currency_factor(source: str, target: str, settings: dict[str, Any]) -> floa
 
 def _measure(
     paths: list[Path], lot: float, currency: str, settings: dict[str, Any], *,
-    include_series: bool = False, through: date | None = None,
+    include_series: bool = False, through: date | None = None, include_trades: bool = False,
 ) -> dict:
     row: dict[str, Any] = {"lot": lot or None, "depths": None}
     if not lot or not paths:
@@ -165,14 +165,21 @@ def _measure(
             row["depths"] = [valley["depth"] for valley in deepest_valleys(trades, [], limit=3)]
         if include_series:
             row["series"] = [profit for _, profit in trades]
+        if include_trades:
+            row["trades"] = trades
     return row
 
 
 def portfolio_valleys(
     source, result: dict[str, Any], settings: dict[str, Any], *, include_series: bool = False,
     through: date | None = None, reference_lot: float | None = None, include_excluded: bool = False,
+    include_trades: bool = False,
 ) -> dict:
-    """Umbrales por candidato y .set de la variante auditada."""
+    """Umbrales por candidato y .set de la variante auditada.
+
+    `include_trades` añade `(cierre, beneficio)` de cada operación al lote de
+    referencia: con él Carteras suma el histórico de la cartera.
+    """
     portfolio_id = safe_int(result.get("portfolio_id"), 0, minimum=0)
     if not portfolio_id:
         return {}
@@ -202,7 +209,10 @@ def portfolio_valleys(
             lot = 0.0
         try:
             paths = _reports(source, member, portfolio_id, manual, histories)
-            rows[key] = _measure(paths, lot, currency, settings, include_series=include_series, through=through)
+            rows[key] = _measure(
+                paths, lot, currency, settings, include_series=include_series, through=through,
+                include_trades=include_trades,
+            )
         except (OSError, SyntaxError, TypeError, ValueError):
             rows[key] = {"lot": lot or None, "depths": None}
     return rows
