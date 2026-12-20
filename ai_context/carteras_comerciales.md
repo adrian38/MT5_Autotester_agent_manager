@@ -77,18 +77,14 @@ Editar guarda una corrección en `live_accounts/wallet_strategy_lots.json` por
 cartera, cuenta, portafolio y candidato. Solo afecta a Estrategias, muestra
 la marca «Manual» y admite volver a la lectura automática. Mejorar queda vacía.
 
-Desde el 2026-12-20, «Riesgo DD máx.» muestra el porcentaje configurado
-por estrategia para esa cuenta cuando figura en la regla activa del perfil
-auditado. Por ejemplo, dailyK muestra 3 % con su último lote de 0,01. Una
-regla de la cuenta de origen no se aplica a una copia en otra cuenta.
-
-El DD de la celda se reconstruye de los cierres de los reportes del
-portafolio de origen (histórico manual o base y robustez de UBS), con corte
-inclusivo el 01-06-2026 y normalizado a 0,01 lotes y a la moneda de la cartera.
-Sin porcentaje configurado, la celda mide el riesgo al lote mostrado y al
-último saldo del sondeo, con un guion si falta alguno de los datos. El
-detalle indica cómo obtuvo el porcentaje y la cobertura real de los
-reportes, hasta el 22-05-2026 en Profalgo_Robo y el 01-06-2026 en Port_Prop_ICT.
+Desde el 2026-12-20, «Riesgo DD máx.» mide la peor caída acumulada de
+los cierres históricos de cada estrategia con corte inclusivo el 01-06-2026.
+Usa los reportes del portafolio de origen (histórico manual o base y robustez
+de UBS), normaliza el resultado a 0,01 lotes y a la moneda de la cartera,
+y aplica el lote mostrado y el último saldo del sondeo de esa cartera.
+Los reportes manuales de Profalgo_Robo tienen ventana hasta el 22-05-2026.
+La robustez de Port_Prop_ICT llega al 01-06-2026. La celda indica la fecha
+real de cobertura y muestra un guion cuando falta algún dato del cálculo.
 
 Estrategias usa el resaltado rojo de Análisis para las exclusiones vigentes de
 la variante del portafolio. Muestra su fecha y, si figura en la memoria, su
