@@ -85,6 +85,11 @@ incluye. Hasta el 2026-12-20 la columna usaba el valle (corte 01-06-2026) y el
 usuario lo corrigió: con el valle el US30_VOL_M15_c de Port_Prop_ICT salía con
 5,23 € y su DD histórico es 9,70 €.
 
+**Sin cerrar (2026-12-20):** el usuario mide el DD histórico con la reducción
+máxima del **balance** (7,35 € para ese US30, de una pasada continua en
+CapitalPoint), no con la de la equidad. Balance o equidad y qué reporte está
+anotado como deuda en `deuda_tecnica.md`.
+
 - Portafolio UBS: el `max_equity_dd_001` guardado, que ya es el peor tramo
   (Base 2020-2024, Robustez 2025-2026 o Final Tick). Es **por unidad**, y la
   unidad es el lote mínimo del símbolo: 0,01 en EURUSD, pero 0,10 en US30, DE40
