@@ -74,6 +74,22 @@ Lo que obliga a un lector propio, medido sobre informes MT4 reales:
 - Pendientes canceladas y apuntes de caja comparten sección con otro ancho de
   fila; sólo cuentan `buy`/`sell`.
 
+## Un periodo vacío en la MT4 (2026-12-20)
+
+La primera auditoría real del uso #177 falló con «MT4 no abrió Guardar como
+para el reporte HTML». El diálogo no tenía nada de raro: **con la tabla vacía,
+MT4 ignora «Guardar como informe»**, sin diálogo y sin error. El uso tenía un
+periodo fijo del 5 al 25 de octubre, en el que la cuenta MT4 no tenía nada
+(1 fila, la del resumen); con la semana del 13 al 19 de diciembre (5 filas) el
+informe salió en 7 s. Medido a mano sobre la MT4 61355124 (build 1492).
+
+`mt4_native_history_report._require_operations` cuenta las filas
+(`LVM_GETITEMCOUNT`) tras poner el periodo, espera hasta 5 s por si aún se
+rellena y, si sólo queda la línea de resumen, lanza `EmptyMt4History`
+(subclase de `NativeMt4HistoryReportError`, así que el sondeo de cuentas sigue
+viéndolo como un fallo de exportación). La auditoría lo convierte en cero
+reales de la MT4 con `native_report.empty_period`, no en una avería.
+
 ## Lo que hay que saber del agente
 
 - La terminal es el primer `[MT4Terminal.N]` activo del broker, la misma del

@@ -216,5 +216,36 @@ class Mt4LastDayTests(unittest.TestCase):
         self.assertNotIn(end, tried)
 
 
+class Mt4EmptyPeriodTests(unittest.TestCase):
+    """Con la tabla vacía MT4 ignora «Guardar como informe»: se dice antes."""
+
+    def _exporter(self, rows: list[int]) -> object:
+        exporter = object.__new__(mt4_native_history_report._WindowsMt4ReportExporter)
+        exporter.user32 = SimpleNamespace(SendMessageW=mock.Mock(side_effect=rows))
+        return exporter
+
+    def test_only_the_summary_line_is_an_empty_period(self) -> None:
+        exporter = self._exporter([1] * 100)
+        with mock.patch.object(mt4_native_history_report, "EMPTY_HISTORY_WAIT_SECONDS", 0.0):
+            with self.assertRaises(mt4_native_history_report.EmptyMt4History):
+                exporter._require_operations(5, date(2026, 10, 5), date(2026, 10, 25))
+        self.assertEqual(
+            exporter.user32.SendMessageW.call_args.args,
+            (5, mt4_native_history_report.LVM_GETITEMCOUNT, 0, 0),
+        )
+
+    def test_a_table_still_filling_gets_its_moment(self) -> None:
+        exporter = self._exporter([1, 1, 5])
+        with mock.patch.object(mt4_native_history_report.time, "sleep"):
+            exporter._require_operations(5, date(2026, 12, 13), date(2026, 12, 19))
+        self.assertEqual(exporter.user32.SendMessageW.call_count, 3)
+
+    def test_an_empty_period_is_still_a_report_error(self) -> None:
+        self.assertTrue(issubclass(
+            mt4_native_history_report.EmptyMt4History,
+            mt4_native_history_report.NativeMt4HistoryReportError,
+        ))
+
+
 if __name__ == "__main__":
     unittest.main()

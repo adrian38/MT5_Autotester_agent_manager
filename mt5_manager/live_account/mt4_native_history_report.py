@@ -22,6 +22,8 @@ WM_LBUTTONDOWN = 0x0201
 WM_LBUTTONUP = 0x0202
 MK_RBUTTON = 0x0002
 HISTORY_PAGE_ID = 33208
+LVM_GETITEMCOUNT = 0x1004
+EMPTY_HISTORY_WAIT_SECONDS = 5.0
 LAST_DAY_MARGINS = (2, 1)
 """Cuántos días más allá del último pedido se pone el «To» de MT4, por orden.
 
@@ -42,6 +44,18 @@ Si el selector se negara a una fecha futura, se prueba con uno.
 
 class NativeMt4HistoryReportError(RuntimeError):
     pass
+
+
+class EmptyMt4History(NativeMt4HistoryReportError):
+    """El periodo no tiene ninguna operación y MT4 no guarda informe de él.
+
+    Con la tabla vacía, «Guardar como informe» no hace nada: no abre el
+    diálogo ni da error. Medido el 2026-12-20 en la MT4 61355124 de RoboForex
+    (build 1492): del 5 al 25 de octubre la lista tenía sólo la línea de
+    resumen y la orden se ignoraba; del 13 al 19 de diciembre tenía cinco y el
+    informe salía en siete segundos. Sin esto, un periodo vacío se veía como
+    un fallo de la terminal: «MT4 no abrió Guardar como».
+    """
 
 
 def validate_native_mt4_history_report(path: Path, login: str) -> dict[str, object]:
@@ -319,6 +333,24 @@ class _WindowsMt4ReportExporter(mt5_report._WindowsTerminalReportExporter):
             f"MT4 no aceptó un «To» posterior al {end.isoformat()}: {refused}"
         )
 
+    def _history_rows(self, control: int) -> int:
+        return int(self.user32.SendMessageW(control, LVM_GETITEMCOUNT, 0, 0))
+
+    def _require_operations(self, control: int, start: date, end: date) -> None:
+        """La lista siempre lleva la línea de resumen: con una sola fila está vacía.
+
+        Se espera un poco antes de decidirlo, por si la tabla todavía se está
+        rellenando tras cambiar el periodo.
+        """
+        deadline = time.monotonic() + EMPTY_HISTORY_WAIT_SECONDS
+        while self._history_rows(control) <= 1:
+            if time.monotonic() >= deadline:
+                raise EmptyMt4History(
+                    f"La cuenta MT4 no tiene operaciones entre el {start.isoformat()} "
+                    f"y el {end.isoformat()}"
+                )
+            time.sleep(0.25)
+
     def _screen_left(self, hwnd: int) -> int:
         rect = wintypes.RECT()
         self.user32.GetWindowRect(hwnd, ctypes.byref(rect))
@@ -370,6 +402,7 @@ class _WindowsMt4ReportExporter(mt5_report._WindowsTerminalReportExporter):
             control = self._history_control(main, tab)
             self._set_custom_period(main, pid, control, start, end)
             time.sleep(1.0)
+            self._require_operations(control, start, end)
             self._save_report(main, pid, control, destination)
             metadata = validate_native_mt4_history_report(destination, self.login)
             metadata.update({
