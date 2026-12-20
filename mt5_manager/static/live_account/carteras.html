@@ -23,6 +23,11 @@
       font-size: inherit; overflow-wrap: anywhere; }
     .wallet-strategy-portfolio :is(th, td):nth-child(3),
     .wallet-strategy-portfolio td:nth-child(2) { white-space: nowrap; }
+    .wallet-strategy-edit { display: block; margin-top: 5px; padding: 3px 7px; font-size: 12px; }
+    #wallet-lot-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+    #wallet-lot-dialog .dialog-actions { flex-wrap: wrap; }
+    #wallet-lot-strategy { overflow-wrap: anywhere; margin-bottom: 12px; }
+    #wallet-lot-error { color: var(--danger); }
     #wallet-summary { display: grid; gap: 18px; }
     .wallet-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
     .wallet-metrics .metric { min-width: 0; }
@@ -186,11 +191,27 @@
       <p id="wallet-error" role="alert"></p>
     </form>
   </dialog>
+  <dialog id="wallet-lot-dialog" aria-labelledby="wallet-lot-title">
+    <div class="dialog-head"><h2 id="wallet-lot-title">Editar lote</h2></div>
+    <p id="wallet-lot-strategy" class="subtitle"></p>
+    <form id="wallet-lot-form">
+      <fieldset id="wallet-lot-fields">
+        <label>Lote<input id="wallet-lot" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" required></label>
+        <div class="dialog-actions">
+          <button type="button" class="secondary" id="wallet-lot-cancel">Cancelar</button>
+          <button type="submit" class="secondary" id="wallet-lot-reset" formnovalidate>Usar lectura automática</button>
+          <button type="submit">Guardar lote</button>
+        </div>
+      </fieldset>
+      <p id="wallet-lot-error" role="alert"></p>
+    </form>
+  </dialog>
   <script src="/web_push.js"></script>
   <script src="/manager_restart.js"></script>
   <script src="/main_nav.js"></script>
   <script src="/live_audit_schedule.js"></script>
   <script src="/portfolio_curve_view.js"></script>
+  <script src="/carteras_strategies.js"></script>
   <script src="/carteras_page.js"></script>
 </body>
 </html>

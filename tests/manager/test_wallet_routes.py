@@ -148,51 +148,94 @@ class WalletRoutesTests(unittest.TestCase):
         self.assertIsNone(result["net"])
         self.assertEqual([row["net"] for row in result["portfolios"]], [None, None])
 
-    def test_wallet_strategy_lots_follow_each_portfolios_audited_account(self):
+    def wallet_lot_fixture(self):
         body = self.copied_wallet()
         body["portfolios"][1]["copy_comment"] = "p280"
         wallet = self.request("/api/carteras/definiciones", body)
         strategy = {"strategy": "manual:1", "strategy_set": "Breakout.set"}
         idle = {"strategy": "manual:2", "strategy_set": "Idle.set"}
+        open_strategy = {"strategy": "manual:3", "strategy_set": "StillOpen.set"}
         old_open = "2026-11-28T15:00:00+00:00"
         latest_open = "2026-12-01T11:00:00+00:00"
+        copied_open = "2026-12-01T11:00:01+00:00"
+        closed_at = "2026-12-01T11:30:00+00:00"
+        ambiguous_open = "2026-12-01T12:00:00+00:00"
         direct = {"audit_key": "audit-19", "portfolio_id": 19,
                   "source_login": "100", "source_server": "Commercial-Live"}
         copied = {"audit_key": "copy", "portfolio_id": 280,
                   "source_login": "100", "source_server": "IC-Live"}
         archive = self.manager.live_audit_archive
+        direct_trade = {"position_id": 1, "open_time": old_open, "close_time": closed_at,
+                        "volume": 0.06, "symbol": "EURUSD", "side": "buy", "profit": 1, "comment": "direct"}
+        origin_trade = {"position_id": 2, "open_time": latest_open, "close_time": closed_at,
+                        "volume": 0.125, "symbol": "US30", "side": "buy"}
+        ambiguous_trade = {"position_id": 3, "open_time": ambiguous_open,
+                           "volume": 0.125, "symbol": "US30", "side": "buy"}
+        open_trade = {**ambiguous_trade, "position_id": 4, "symbol": "EURUSD", "side": "sell"}
         archive.remember("commercial", {
             **direct, "execution_id": "previous", "executed_at": old_open,
-        }, {"operation_comparisons": [
-            {**strategy, "real": {"open_time": old_open, "volume": 0.06, "symbol": "EURUSD"}},
-        ]})
+        }, {"operation_comparisons": [{**strategy, "real": direct_trade}]})
         archive.remember("commercial", {
             **direct, "execution_id": "latest", "executed_at": latest_open,
         }, {"strategy_summary": [strategy, idle]})
         archive.remember("ic", {
             **copied, "execution_id": "latest", "executed_at": latest_open,
         }, {"operation_comparisons": [
-            {**strategy, "real_position_still_open": {
-                "open_time": latest_open, "volume": 0.125, "symbol": "US30",
-            }},
-        ]})
+            {**strategy, "real": origin_trade},
+            {**strategy, "real_position_still_open": ambiguous_trade},
+            {**open_strategy, "real_position_still_open": open_trade},
+        ], "strategy_summary": [idle]})
+        copy = {**origin_trade, "position_id": 20, "open_time": copied_open,
+                "volume": 0.32, "symbol": ".US30Cash", "comment": " P280 ", "profit": 1}
+        ambiguous = {**ambiguous_trade, "position_id": 21, "volume": 0.91, "comment": "p280"}
+        open_copy = {**open_trade, "position_id": 23, "volume": 0.41, "comment": "p280"}
+        unrelated = {**copy, "position_id": 24, "volume": 0.72, "comment": "otro"}
+        self.archive({"open": [ambiguous, {**ambiguous, "position_id": 22, "volume": 0.95}, open_copy],
+                      "closed": [{**direct_trade, "volume": 0.07}, copy, unrelated]})
+        return wallet
+
+    def test_wallet_strategy_lots_come_from_the_selected_account(self):
+        wallet = self.wallet_lot_fixture()
         path = "/api/carteras/estrategias?wallet="
-        direct_result, copied_result = self.request(path + wallet["id"])["portfolios"]
-        self.assertEqual((direct_result["name"], direct_result["server"]), ("Directo", "Commercial-Live"))
-        self.assertEqual((copied_result["name"], copied_result["server"]), ("IC Prop", "IC-Live"))
-        self.assertEqual(direct_result["strategies"], [
-            {"candidate_id": "manual:1", "name": "Breakout", "lot": 0.06,
-             "opened_at": old_open, "symbol": "EURUSD"},
-            {"candidate_id": "manual:2", "name": "Idle", "lot": None, "opened_at": "", "symbol": ""},
-        ])
-        self.assertEqual(copied_result["strategies"], [
-            {"candidate_id": "manual:1", "name": "Breakout", "lot": 0.125,
-             "opened_at": latest_open, "symbol": "US30"},
-        ])
+        result = self.request(path + wallet["id"])
+        direct, copied = result["portfolios"]
+        self.assertEqual((result["login"], result["server"]), ("100", "Commercial-Live"))
+        self.assertEqual((direct["name"], copied["name"]), ("Directo", "IC Prop"))
+        self.assertEqual(direct["strategies"][0], {
+            "candidate_id": "manual:1", "name": "Breakout", "lot": 0.07, "lot_is_manual": False,
+            "opened_at": "2026-11-28T15:00:00+00:00", "symbol": "EURUSD",
+        })
+        self.assertEqual(copied["strategies"][0], {
+            "candidate_id": "manual:1", "name": "Breakout", "lot": 0.32, "lot_is_manual": False,
+            "opened_at": "2026-12-01T11:00:01+00:00", "symbol": ".US30Cash",
+        })
+        for portfolio in (direct, copied):
+            self.assertIsNone(portfolio["strategies"][1]["lot"])
+        self.assertEqual(copied["strategies"][2]["lot"], 0.41)
         with self.assertRaises(urllib.error.HTTPError) as failure:
             self.request(path + "missing")
         with failure.exception as response:
             self.assertEqual(response.code, 404)
+
+    def test_wallet_strategy_lot_can_be_corrected_and_restored(self):
+        wallet = self.wallet_lot_fixture()
+        path = "/api/carteras/estrategias"
+        body = {"wallet": wallet["id"], "account": ACCOUNT, "portfolio": "ic/full_history/280",
+                "candidate_id": "manual:1", "lot": 0.55}
+        self.assertEqual(self.request(path, body), {"saved": True})
+        result = self.request(path + "?wallet=" + wallet["id"])["portfolios"]
+        self.assertEqual([row["strategies"][0]["lot"] for row in result], [0.07, 0.55])
+        self.assertTrue(result[1]["strategies"][0]["lot_is_manual"])
+        for changes, code in (({"lot": -1}, 400), ({"account": "other"}, 400),
+                              ({"candidate_id": "missing"}, 404)):
+            with self.assertRaises(urllib.error.HTTPError) as failure:
+                self.request(path, {**body, **changes})
+            with failure.exception as response:
+                self.assertEqual(response.code, code)
+        self.request(path, {**body, "lot": None})
+        latest = self.request(path + "?wallet=" + wallet["id"])["portfolios"][1]["strategies"][0]
+        self.assertEqual(latest["lot"], 0.32)
+        self.assertFalse(latest["lot_is_manual"])
 
     def test_wallet_summary_recalculates_after_the_configuration_changes(self):
         body = self.copied_wallet()

@@ -54,10 +54,21 @@ de octubre, todo de Profalgo_Robo); el valle abierto del 8 de diciembre,
 
 General conserva el resumen de la cartera. Estrategias pide
 `/api/carteras/estrategias?wallet=<id>` al entrar y al actualizar la cartera.
-Cada tabla indica la cuenta auditada del portafolio, que puede ser la cuenta
-de origen de una copia. El lote corresponde a la última apertura atribuida a
-la estrategia en las ejecuciones archivadas de esa auditoría. Una estrategia
-sin operación atribuida se muestra como «Sin lectura». Mejorar queda vacía.
+El lote, símbolo y apertura vienen de la cuenta de la cartera. Para operaciones
+auditadas en esa cuenta se usa el ticket y la apertura. Si la auditoría lee
+una cuenta de origen, el comentario de copia filtra el portafolio en el
+sondeo. Se exige una pareja única en ambos sentidos por símbolo normalizado,
+sentido y hora de apertura (hasta cinco segundos). Si ambos cierres constan,
+también deben quedar a diez segundos como máximo. El volumen de origen nunca
+se muestra como volumen de una copia. Cuando falta un enlace, una estrategia
+sin otra operación atribuida se muestra como «Sin lectura».
+
+En el sondeo de RoboForex del 18 de diciembre se enlazaron 15 de las 16
+estrategias de Port_Prop_ICT. Por ejemplo, el AUDJPY leyó 0,18 en la cartera.
+
+Editar guarda una corrección en `live_accounts/wallet_strategy_lots.json` por
+cartera, cuenta, portafolio y candidato. Solo afecta a Estrategias, muestra
+la marca «Manual» y admite volver a la lectura automática. Mejorar queda vacía.
 
 ## Atribución anterior por cuenta comercial
 

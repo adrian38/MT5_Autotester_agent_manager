@@ -1,28 +1,28 @@
-"""El último lote leído en real de cada estrategia de una cartera.
-
-Sale de los cuadres archivados de la auditoría de cada portafolio, que es lo
-único que sabe a qué estrategia pertenece cada operación real: el sondeo de
-la cuenta trae las posiciones, pero no su estrategia. De cada estrategia se
-toma el volumen de la operación real más reciente por apertura, esté cerrada
-o abierta todavía, buscando en todas las ejecuciones guardadas de esa
-auditoría y no sólo en la última, que cubre un periodo corto y deja sin lote
-a la estrategia que no operó esa semana.
-
-La auditoría lee **su** cuenta, que no tiene por qué ser la de la cartera: un
-portafolio copiado desde otro bróker se audita en su cuenta de origen. Por
-eso cada portafolio dice en qué cuenta se leyó el lote.
-"""
+"""Lotes observados en la cuenta de la cartera y correcciones de la pantalla."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timezone
+from math import isfinite
 from typing import Any
 
-from ..common import safe_int
+from ..common import load_json, safe_int, save_json
 from ..live_audit.live_audit_archive import LiveAuditArchive
+from ..live_audit.live_audit_comment_links import comment_key
+from . import live_account_wallets
 from .live_account_archive import identity
+from .live_account_wallet_audits import Ticket, ticket_of
+from .live_account_wallet_copy_lots import matched_copies, operation_time
 
-Reading = tuple[str, float, str]
-"""`(apertura, lote, símbolo)` de una operación real."""
+ADJUSTMENTS_FILE = "wallet_strategy_lots.json"
+
+
+@dataclass(frozen=True)
+class AccountPositions:
+    identity: tuple[str, str]
+    observed: dict[Ticket, dict[str, Any]]
+    comment_owners: dict[str, str]
+    remainder: str
 
 
 def _moment(entry: dict[str, Any]) -> str:
@@ -30,103 +30,181 @@ def _moment(entry: dict[str, Any]) -> str:
 
 
 def _executions(archive: LiveAuditArchive, member: dict[str, Any]) -> list[dict[str, Any]]:
-    """Las ejecuciones de la auditoría vigente del portafolio, de vieja a nueva.
-
-    La vigente es la de la ejecución más reciente. Las de otra auditoría o de
-    otra cuenta no se mezclan: el lote de otra cuenta es otro lote.
-    """
-    portfolio_id = safe_int(member.get("portfolio_id"))
+    portfolio_id = safe_int(member["portfolio_id"])
     found = sorted(
         (row for row in archive.index(str(member["node_id"]))
          if safe_int(row.get("portfolio_id")) == portfolio_id),
         key=_moment,
     )
-    if not found:
-        return []
-    latest = found[-1]
-    account = identity(latest.get("source_login"), latest.get("source_server"))
-    return [
-        row for row in found
-        if row.get("audit_key") == latest.get("audit_key")
-        and identity(row.get("source_login"), row.get("source_server")) == account
-    ]
+    return [row for row in found if row.get("audit_key") == found[-1].get("audit_key")]
+
+
+def _execution_account(archive: LiveAuditArchive, node: str, entry: dict[str, Any]) -> tuple[str, str]:
+    account = identity(entry.get("source_login"), entry.get("source_server"))
+    if all(account):
+        return account
+    raw = archive.raw_payload(node, entry["audit_key"], entry["execution_id"]) or {}
+    source = raw.get("account") or {}
+    return identity(source.get("login"), source.get("server"))
 
 
 def _attributed(detail: dict[str, Any]):
-    """`(estrategia, operación real)` de cada real que el cuadre atribuye."""
-    for row in detail.get("operation_comparisons") or []:
-        real = row.get("real") or row.get("real_position_still_open") or {}
-        if not (row.get("attribution") or {}).get("excluded"):
-            yield str(row.get("strategy") or ""), real
-    for row in detail.get("unmatched_real_operations") or []:
-        attribution = row.get("attribution") or {}
-        if not attribution.get("excluded"):
-            yield str(attribution.get("strategy") or ""), row.get("real") or {}
+    for key in ("operation_comparisons", "unmatched_real_operations", "discarded_real_operations"):
+        for row in detail.get(key) or []:
+            real = row.get("real") or row.get("real_position_still_open") or {}
+            attribution = row.get("attribution") or {}
+            strategy = str(row.get("strategy") or attribution.get("strategy") or "")
+            if attribution.get("excluded") or key == "discarded_real_operations":
+                strategy = ""
+            if (ticket := ticket_of(real)) is not None:
+                yield ticket, strategy, real
 
 
-def _reading(real: dict[str, Any]) -> Reading | None:
-    opened = str(real.get("open_time") or "")
-    try:
-        lot = float(real.get("volume") or 0.0)
-    except (TypeError, ValueError):
-        return None
-    return (opened, lot, str(real.get("symbol") or "")) if opened and lot > 0 else None
-
-
-def latest_lots(archive: LiveAuditArchive, node_id: str, executions: list[dict[str, Any]]) -> dict[str, Reading]:
-    """La operación real más reciente de cada estrategia en esas ejecuciones."""
-    found: dict[str, Reading] = {}
+def _source_positions(archive, node, executions, source_account):
+    found: dict[Ticket, tuple[str, dict[str, Any]]] = {}
     for entry in executions:
-        for strategy, real in _attributed(archive.detail(node_id, entry)):
-            reading = _reading(real)
-            if strategy and reading and (strategy not in found or reading[0] > found[strategy][0]):
-                found[strategy] = reading
+        if _execution_account(archive, node, entry) != source_account:
+            continue
+        for ticket, strategy, real in _attributed(archive.detail(node, entry)):
+            previous = found.get(ticket)
+            if previous and previous[1].get("close_time") and not real.get("close_time"):
+                real = previous[1]
+            found[ticket] = strategy, real
     return found
 
 
-def _strategy_name(set_name: str, candidate: str) -> str:
-    name = set_name or candidate
-    return name[:-4] if name.casefold().endswith(".set") else name
+def _account_positions(server: Any, wallet: dict[str, Any]) -> AccountPositions:
+    account = live_account_wallets.inventory(server).get(wallet["account"])
+    record = live_account_wallets._account_record(server, account) if account else {}
+    history = record.get("operations") or {}
+    observed = {}
+    for status in ("open", "closed"):
+        for row in history.get(status, []):
+            if (ticket := ticket_of(row)) is not None:
+                observed[ticket] = row
+    owners = {
+        comment_key(member["copy_comment"]): live_account_wallets._portfolio_key(member)
+        for member in wallet["portfolios"] if member.get("copy_comment")
+    }
+    remainder = next(
+        (live_account_wallets._portfolio_key(member)
+         for member in wallet["portfolios"] if member.get("receives_remainder")), "",
+    )
+    return AccountPositions(identity(wallet["login"], wallet["server"]), observed, owners, remainder)
 
 
-def _strategies(latest: dict[str, Any], lots: dict[str, Reading]) -> list[dict[str, Any]]:
-    """Las estrategias de la última ejecución, que es la composición vigente."""
+def _wallet_operations(source, source_account, positions, key, member):
+    if source_account == positions.identity:
+        operations = ((strategy, positions.observed.get(ticket, row)) for ticket, (strategy, row) in source.items())
+        return [
+            (strategy, row) for strategy, row in operations
+            if positions.comment_owners.get(comment_key(row.get("comment")), positions.remainder or key) == key
+        ]
+    copy_comment = comment_key(member.get("copy_comment"))
+    if not copy_comment:
+        return []
+    copies = {
+        ticket: row for ticket, row in positions.observed.items()
+        if comment_key(row.get("comment")) == copy_comment
+    }
+    return matched_copies(source, copies)
+
+
+def _positive_volume(value: Any) -> float | None:
+    try:
+        lot = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return lot if isfinite(lot) and lot > 0 else None
+
+
+def _latest_lots(operations, start_on):
+    found = {}
+    for strategy, row in operations:
+        opened_at = row["open_time"]
+        if not strategy or opened_at[:10] < start_on:
+            continue
+        lot = _positive_volume(row.get("volume"))
+        opened = operation_time(opened_at)
+        if lot is not None and opened is not None and (strategy not in found or opened > found[strategy][0]):
+            found[strategy] = (opened, lot, opened_at, str(row.get("symbol") or ""))
+    return found
+
+
+def _strategies(latest, lots, adjustments):
     rows = []
     for composite in latest.get("strategies") or []:
         candidate, _, set_name = str(composite).partition("|")
-        reading = lots.get(candidate)
+        name = set_name or candidate
+        _, observed, opened_at, symbol = lots.get(candidate, (None, None, "", ""))
+        manual = adjustments.get(candidate)
         rows.append({
-            "candidate_id": candidate, "name": _strategy_name(set_name, candidate),
-            "lot": reading[1] if reading else None,
-            "opened_at": reading[0] if reading else "",
-            "symbol": reading[2] if reading else "",
+            "candidate_id": candidate, "name": name[:-4] if name.casefold().endswith(".set") else name,
+            "lot": manual if manual is not None else observed, "lot_is_manual": manual is not None,
+            "opened_at": opened_at, "symbol": symbol,
         })
     return sorted(rows, key=lambda row: row["name"].casefold())
 
 
-def portfolio_lots(archive: LiveAuditArchive, member: dict[str, Any]) -> dict[str, Any]:
-    key = f"{member['node_id']}/{member['scope']}/{member['portfolio_id']}"
-    row = {
-        "key": key, "node_id": member["node_id"], "portfolio_id": member["portfolio_id"],
-        "name": member.get("name") or "", "audit_id": "", "login": "", "server": "",
-        "audited_at": "", "strategies": [],
-    }
+def portfolio_lots(archive, member, positions, adjustments):
+    key = live_account_wallets._portfolio_key(member)
     executions = _executions(archive, member)
-    if not executions:
-        return row
-    latest = executions[-1]
-    lots = latest_lots(archive, str(member["node_id"]), executions)
+    latest = executions[-1] if executions else {}
+    lots = {}
+    if latest:
+        node = str(member["node_id"])
+        source_account = _execution_account(archive, node, latest)
+        if all(source_account):
+            source = _source_positions(archive, node, executions, source_account)
+            operations = _wallet_operations(source, source_account, positions, key, member)
+            lots = _latest_lots(operations, member.get("start_on") or "")
     return {
-        **row, "audit_id": str(latest.get("audit_key") or ""),
-        "login": str(latest.get("source_login") or ""), "server": str(latest.get("source_server") or ""),
-        "audited_at": _moment(latest), "strategies": _strategies(latest, lots),
+        "key": key, "node_id": member["node_id"], "portfolio_id": member["portfolio_id"],
+        "name": member.get("name") or "", "audit_id": str(latest.get("audit_key") or ""),
+        "audited_at": _moment(latest), "strategies": _strategies(latest, lots, adjustments.get(key, {})),
     }
+
+
+def _adjustments(path):
+    return load_json(path) if path.is_file() else {}
 
 
 def wallet_strategy_lots(server: Any, wallet: dict[str, Any]) -> dict[str, Any]:
-    """Se lee entero en cada petición, como el resumen de la cartera."""
-    archive = server.live_audit_archive
+    path = server.live_accounts.directory / ADJUSTMENTS_FILE
+    adjustments = _adjustments(path).get(wallet["id"], {}).get(wallet["account"], {})
+    positions = _account_positions(server, wallet)
     return {
         "calculated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "portfolios": [portfolio_lots(archive, member) for member in wallet["portfolios"]],
+        "account": wallet["account"], "login": wallet["login"], "server": wallet["server"],
+        "portfolios": [
+            {**portfolio_lots(server.live_audit_archive, member, positions, adjustments),
+             "login": wallet["login"], "server": wallet["server"]}
+            for member in wallet["portfolios"]
+        ],
     }
+
+
+def save_strategy_lot(server: Any, wallet: dict[str, Any], body: dict[str, Any]) -> None:
+    if body.get("account") != wallet["account"]:
+        raise ValueError("Ha cambiado la cuenta de la cartera. Vuelve a abrir la estrategia.")
+    key = str(body.get("portfolio") or "")
+    candidate = str(body.get("candidate_id") or "")
+    member = next((row for row in wallet["portfolios"] if live_account_wallets._portfolio_key(row) == key), None)
+    executions = _executions(server.live_audit_archive, member) if member else []
+    latest = executions[-1] if executions else {}
+    strategies = latest.get("strategies") or []
+    if not candidate or not any(str(row).partition("|")[0] == candidate for row in strategies):
+        raise KeyError("La estrategia ya no está disponible en este portafolio")
+    value = body.get("lot")
+    lot = _positive_volume(value)
+    if "lot" not in body or value is not None and (type(value) not in (int, float) or lot is None):
+        raise ValueError("Introduce un lote mayor que cero.")
+    path = server.live_accounts.directory / ADJUSTMENTS_FILE
+    with server.live_accounts.lock:
+        adjustments = _adjustments(path)
+        rows = adjustments.setdefault(wallet["id"], {}).setdefault(wallet["account"], {}).setdefault(key, {})
+        if lot is None:
+            rows.pop(candidate, None)
+        else:
+            rows[candidate] = lot
+        save_json(path, adjustments)

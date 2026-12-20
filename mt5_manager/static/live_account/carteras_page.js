@@ -13,16 +13,11 @@
   const create = byId('wallet-new');
   const summary = byId('wallet-summary');
   const summaryStatus = byId('wallet-summary-status');
-  const strategyStatus = byId('wallet-strategies-status');
-  const strategyPortfolios = byId('wallet-strategy-portfolios');
-  const strategyTemplate = byId('wallet-strategy-portfolio');
   const tabs = [...byId('wallet-tabs').querySelectorAll('[role="tab"]')];
   const refresh = byId('refresh');
   const refreshState = byId('refresh-state');
   const path = '/api/carteras/definiciones';
   const amount = new Intl.NumberFormat('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-  const strategyLot = new Intl.NumberFormat('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 8});
-  const strategyTime = new Intl.DateTimeFormat('es-ES', {dateStyle: 'short', timeStyle: 'short'});
   let definitions = new Map();
   let accounts = new Map();
   let nodes = [];
@@ -35,6 +30,7 @@
   let portfolioRequest = 0;
   let curveKey = 'wallet';
   const brokers = new Map();
+  const strategies = WalletStrategies.mount(request, loadWalletTab);
 
   async function request(url, options = {}) {
     const response = await fetch(url, {cache: 'no-store', ...options});
@@ -292,62 +288,10 @@
     }
   }
 
-  function strategyRow(strategy) {
-    const row = document.createElement('tr');
-    const name = document.createElement('th');
-    name.scope = 'row';
-    name.textContent = strategy.name;
-    row.append(name);
-    const opened = new Date(strategy.opened_at);
-    const values = [
-      strategy.lot == null ? 'Sin lectura' : strategyLot.format(strategy.lot),
-      strategy.symbol || '—',
-      Number.isNaN(opened.getTime()) ? '—' : strategyTime.format(opened),
-    ];
-    for (const value of values) row.insertCell().textContent = value;
-    return row;
-  }
-
-  function strategyPortfolio(portfolio) {
-    const card = strategyTemplate.content.firstElementChild.cloneNode(true);
-    const name = portfolio.name || '#' + portfolio.portfolio_id;
-    const source = [portfolio.login, portfolio.server].filter(Boolean).join(' · ');
-    card.querySelector('h2').textContent = name;
-    const description = card.querySelector('.subtitle');
-    description.textContent = source ? 'Cuenta auditada ' + source : 'Cuenta auditada sin identificar';
-    const table = card.querySelector('table');
-    table.setAttribute('aria-label', 'Estrategias de ' + name);
-    if (!portfolio.strategies.length) {
-      description.textContent = portfolio.audited_at
-        ? 'Sin estrategias en la última auditoría.' : 'Sin auditoría archivada.';
-      card.querySelector('.universe-table-wrap').hidden = true;
-    } else {
-      table.tBodies[0].append(...portfolio.strategies.map(strategyRow));
-    }
-    return card;
-  }
-
-  async function loadStrategies(current) {
-    strategyPortfolios.replaceChildren();
-    if (!select.value) {
-      strategyStatus.textContent = 'Crea una cartera para ver sus estrategias.';
-      return;
-    }
-    strategyStatus.textContent = 'Cargando estrategias…';
-    try {
-      const data = await request('/api/carteras/estrategias?wallet=' + encodeURIComponent(select.value));
-      if (current !== walletRequest) return;
-      strategyStatus.textContent = data.portfolios.length ? '' : 'La cartera no tiene portafolios.';
-      strategyPortfolios.append(...data.portfolios.map(strategyPortfolio));
-    } catch (failure) {
-      if (current === walletRequest) strategyStatus.textContent = failure.message;
-    }
-  }
-
   function loadWalletTab() {
     const current = ++walletRequest;
     if (activeTab.id === 'wallet-general-tab') return loadSummary(current);
-    if (activeTab.id === 'wallet-strategies-tab') return loadStrategies(current);
+    if (activeTab.id === 'wallet-strategies-tab') return strategies.load(select.value, () => current === walletRequest);
   }
 
   function selectTab(selected) {
@@ -525,7 +469,9 @@
   // desplegado: al volver a la pantalla se relee y se recalcula, salvo si
   // se está editando, para no pisar el formulario abierto.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && !dialog.open && !refresh.disabled) refreshCatalog();
+    if (document.visibilityState === 'visible' && !dialog.open && !byId('wallet-lot-dialog').open && !refresh.disabled) {
+      refreshCatalog();
+    }
   });
   refreshCatalog();
 })();

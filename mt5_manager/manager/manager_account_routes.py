@@ -261,10 +261,13 @@ def _handle_wealth_wait_stop(handler, parts: list[str]) -> None:
         handler._send_json(400, {"error": str(exc)})
 
 
-def _save_wallet(handler, *, definition: bool) -> None:
+def _save_wallet(handler, path: str) -> None:
+    if path == WALLET_STRATEGIES_PATH:
+        _save_wallet_strategy_lot(handler)
+        return
     try:
         body = handler._body()
-        if definition:
+        if path == WALLET_DEFINITIONS_PATH:
             handler._send_json(200, _save_wallet_definition(handler.server, body))
             return
         live_account_wallets.save_rule(handler.server, str(body.get("account") or ""), body)
@@ -277,6 +280,23 @@ def _save_wallet(handler, *, definition: bool) -> None:
 
 def _wallet_definitions(path) -> dict[str, Any]:
     return load_json(path) if path.is_file() else {}
+
+
+def _save_wallet_strategy_lot(handler) -> None:
+    try:
+        body = handler._body()
+        server = handler.server
+        path = server.live_accounts.directory / WALLET_DEFINITIONS_FILE
+        with server.live_accounts.lock:
+            wallet = _wallet_definitions(path).get(str(body.get("wallet") or ""))
+            if wallet is None:
+                raise KeyError("La cartera ya no está disponible")
+            live_account_wallet_lots.save_strategy_lot(server, wallet, body)
+        handler._send_json(200, {"saved": True})
+    except KeyError as exc:
+        handler._send_json(404, {"error": exc.args[0]})
+    except (ValueError, OSError) as exc:
+        handler._send_json(400, {"error": str(exc)})
 
 
 def _wallet_member_key(row: dict[str, Any]) -> tuple[str, str, int]:
@@ -371,8 +391,8 @@ def _save_wallet_definition(server, body: dict[str, Any]) -> dict[str, Any]:
 
 
 def handle_post(handler, parsed: Any, parts: list[str]) -> bool:
-    if parsed.path in {WALLETS_PATH, WALLET_DEFINITIONS_PATH}:
-        _save_wallet(handler, definition=parsed.path == WALLET_DEFINITIONS_PATH)
+    if parsed.path in {WALLETS_PATH, WALLET_DEFINITIONS_PATH, WALLET_STRATEGIES_PATH}:
+        _save_wallet(handler, parsed.path)
         return True
     if parsed.path == ALTERNATE_PATH:
         try:
