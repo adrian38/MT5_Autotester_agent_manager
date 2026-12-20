@@ -29,7 +29,14 @@
     .wallet-strategy-portfolio time span + span::before { content: ", "; }
     .wallet-strategy-portfolio th[scope="row"] { position: static; text-transform: none; letter-spacing: normal;
       font-size: inherit; }
-    .wallet-strategy-edit { display: block; margin: 5px auto 0; padding: 3px 7px; font-size: 12px; }
+    .wallet-strategy-edit { display: block; margin: 5px auto 0; padding: 3px 7px; font-size: 12px; white-space: nowrap; }
+    /* Con anchos fijos en rem, las seis columnas de datos suman 56rem y por
+       debajo de ~1200px el nombre se quedaba en nada: aquí pasan a porcentaje. */
+    @media (max-width: 1200px) {
+      .wallet-strategy-portfolio .universe-table :is(th, td) { padding-inline: 8px; }
+      .wallet-strategy-portfolio col.wallet-strategy-value { width: 11%; }
+      .wallet-strategy-portfolio col.wallet-strategy-opened { width: 14%; }
+    }
     .wallet-risk-info { margin-left: 6px; width: 1.25rem; height: 1.25rem; padding: 0; border-radius: 50%;
       font: italic 700 11px/1 Georgia, serif; vertical-align: text-bottom; }
     .wallet-risk-note { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; text-align: left; }
@@ -56,7 +63,7 @@
     @media (max-width: 700px) {
       .wallet-header .header-actions { flex-wrap: wrap; justify-content: flex-start; }
       .wallet-metrics { grid-template-columns: 1fr; }
-      .wallet-strategy-portfolio .universe-table { font-size: 13px; min-width: 440px; }
+      .wallet-strategy-portfolio .universe-table { font-size: 13px; min-width: 540px; }
       .wallet-strategy-portfolio .universe-table :is(th, td) { padding-inline: 4px; }
       .wallet-strategy-portfolio .universe-table thead th { font-size: 10px; letter-spacing: .04em; }
       .wallet-strategy-portfolio col.wallet-strategy-value { width: 12%; }
