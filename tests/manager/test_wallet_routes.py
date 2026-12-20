@@ -245,24 +245,18 @@ class WalletRoutesTests(unittest.TestCase):
         ):
             source.return_value.excluded_members.return_value = []
             source.return_value.saved_portfolio_detail.return_value = {"portfolio": {
-                "manual_portfolio": True, "members": [
-                    {"candidate_id": "manual:1", "set_name": "Breakout.set", "HistoricalMaxDD": 999},
-                    {"candidate_id": "manual:2", "set_name": "Idle.set"},
-                ],
+                "manual_portfolio": True, "members": [{"candidate_id": "manual:1", "set_name": "Breakout.set"}],
             }}
             url = path + "?wallet=" + wallet["id"]
             rows = self.request(url)["portfolios"][1]["strategies"]
             self.assertEqual(rows[0]["historical_risk"], {
-                "percent": 40.0, "target_lot": 0.024, "max_drawdown_at_001": 12.5, "history_through": "2026-06-01",
+                "percent": 40.0, "max_drawdown_at_001": 12.5, "history_through": "2026-06-01",
             })
-            self.assertIsNone(rows[1]["historical_risk"]["percent"])
-            self.assertEqual(rows[1]["historical_risk"]["target_lot"], 0.024)
-            self.assertIsNone(rows[2]["historical_risk"])
+            self.assertIsNone(rows[1]["historical_risk"])
             self.request(path, {"wallet": wallet["id"], "account": ACCOUNT, "portfolio": "ic/full_history/280",
                                 "candidate_id": "manual:1", "lot": 0.1})
             risk = self.request(url)["portfolios"][1]["strategies"][0]["historical_risk"]
             self.assertAlmostEqual(risk["percent"], 12.5)
-            self.assertEqual(risk["target_lot"], 0.024)
 
     def test_wallet_strategy_lot_can_be_corrected_and_restored(self):
         wallet = self.wallet_lot_fixture()

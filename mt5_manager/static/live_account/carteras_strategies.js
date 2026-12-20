@@ -2,7 +2,6 @@ window.WalletStrategies = (() => {
   const byId = id => document.getElementById(id);
   const path = '/api/carteras/estrategias';
   const lotFormat = new Intl.NumberFormat('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 8, useGrouping: false});
-  const targetLotFormat = new Intl.NumberFormat('es-ES', {maximumFractionDigits: 5, useGrouping: false});
   const percentFormat = new Intl.NumberFormat('es-ES', {style: 'percent', maximumFractionDigits: 2});
   const dateFormat = new Intl.DateTimeFormat('es-ES', {dateStyle: 'short'});
   const timeFormat = new Intl.DateTimeFormat('es-ES', {timeStyle: 'short'});
@@ -69,19 +68,16 @@ window.WalletStrategies = (() => {
       }
     }
 
-    function riskDetails(risk, account) {
+    function showRisk(cell, risk, account) {
+      if (!risk) {
+        cell.textContent = '—';
+        cell.title = 'Requiere lote, saldo e histórico de la estrategia';
+        return;
+      }
       const end = risk.history_through.split('-').reverse().join('/');
       const money = new Intl.NumberFormat('es-ES', {style: 'currency', currency: account.currency});
-      return `Reportes hasta el ${end} · DD a 0,01 lotes ${money.format(risk.max_drawdown_at_001)} · Saldo ${money.format(account.balance)}`;
-    }
-
-    function showRisk(row, risk, account) {
-      const observed = row.insertCell();
-      const target = row.insertCell();
-      observed.textContent = risk?.percent == null ? '—' : percentFormat.format(risk.percent / 100);
-      target.textContent = risk?.target_lot == null ? '—' : targetLotFormat.format(risk.target_lot);
-      observed.title = risk?.percent == null ? 'Requiere lote, saldo e histórico de la estrategia' : riskDetails(risk, account);
-      target.title = risk?.target_lot == null ? 'Requiere saldo y drawdown histórico positivo' : riskDetails(risk, account);
+      cell.textContent = percentFormat.format(risk.percent / 100);
+      cell.title = `Histórico hasta el ${end} · DD a 0,01 lotes ${money.format(risk.max_drawdown_at_001)} · Saldo ${money.format(account.balance)}`;
     }
 
     function strategyRow(strategy, account, edit) {
@@ -111,7 +107,7 @@ window.WalletStrategies = (() => {
       button.setAttribute('aria-label', 'Editar lote de ' + strategy.name);
       button.addEventListener('click', edit);
       lot.append(button);
-      showRisk(row, strategy.historical_risk, account);
+      showRisk(row.insertCell(), strategy.historical_risk, account);
       row.insertCell().textContent = strategy.symbol || '—';
       showOpening(row.insertCell(), strategy.opened_at);
       return row;
@@ -125,9 +121,6 @@ window.WalletStrategies = (() => {
       description.textContent = 'Cuenta de la cartera ' + account.login + ' · ' + account.server;
       const table = card.querySelector('table');
       table.setAttribute('aria-label', 'Estrategias de ' + name);
-      if (account.target_risk_percent != null) {
-        table.querySelector('[data-target-risk]').textContent = 'Lote al ' + percentFormat.format(account.target_risk_percent / 100);
-      }
       if (!portfolio.strategies.length) {
         description.textContent = portfolio.audited_at
           ? 'Sin estrategias en la última auditoría.' : 'Sin auditoría archivada.';

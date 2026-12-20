@@ -53,11 +53,11 @@
     @media (max-width: 700px) {
       .wallet-header .header-actions { flex-wrap: wrap; justify-content: flex-start; }
       .wallet-metrics { grid-template-columns: 1fr; }
-      .wallet-strategy-portfolio .universe-table { font-size: 13px; min-width: 370px; }
+      .wallet-strategy-portfolio .universe-table { font-size: 13px; }
       .wallet-strategy-portfolio .universe-table :is(th, td) { padding-inline: 4px; }
       .wallet-strategy-portfolio .universe-table thead th { font-size: 10px; letter-spacing: .04em; }
-      .wallet-strategy-portfolio col.wallet-strategy-value { width: 14%; }
-      .wallet-strategy-portfolio col.wallet-strategy-opened { width: 18%; }
+      .wallet-strategy-portfolio col.wallet-strategy-value { width: 16%; }
+      .wallet-strategy-portfolio col.wallet-strategy-opened { width: 23%; }
       .wallet-strategy-portfolio time span { display: block; }
       .wallet-strategy-portfolio time span + span::before { content: none; }
     }
@@ -165,13 +165,8 @@
         <div class="panel-title"><div><h2></h2><p class="subtitle"></p></div></div>
         <div class="universe-table-wrap">
           <table class="universe-table">
-            <colgroup><col><col span="4" class="wallet-strategy-value"><col class="wallet-strategy-opened"></colgroup>
-            <thead><tr>
-              <th scope="col">Estrategia</th><th scope="col">Último lote</th>
-              <th scope="col" title="Drawdown máximo histórico al lote mostrado como porcentaje del saldo">Riesgo DD máx.</th>
-              <th scope="col" data-target-risk title="Lote teórico calculado con el drawdown de los reportes históricos">Lote al 3 %</th>
-              <th scope="col">Símbolo</th><th scope="col">Apertura</th>
-            </tr></thead>
+            <colgroup><col><col span="3" class="wallet-strategy-value"><col class="wallet-strategy-opened"></colgroup>
+            <thead><tr><th scope="col">Estrategia</th><th scope="col">Último lote</th><th scope="col" title="Drawdown máximo histórico al lote mostrado como porcentaje del saldo">Riesgo DD máx.</th><th scope="col">Símbolo</th><th scope="col">Apertura</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>

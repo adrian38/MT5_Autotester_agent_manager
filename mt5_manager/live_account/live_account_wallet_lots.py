@@ -24,7 +24,6 @@ from .live_account_wallet_copy_lots import matched_copies, operation_signature, 
 ADJUSTMENTS_FILE = "wallet_strategy_lots.json"
 HISTORICAL_RISK_CUTOFF = date(2026, 6, 1)
 HISTORICAL_RISK_LOT = 0.01
-TARGET_RISK_PERCENT = 3
 
 
 @dataclass(frozen=True)
@@ -229,16 +228,12 @@ def _historical_drawdowns(server, member, latest, positions):
 
 def _risk(drawdown, lot, positions):
     maximum = drawdown.get("max_drawdown")
-    if maximum is None or positions.balance is None:
+    if maximum is None or lot is None or positions.balance is None:
         return None
-    percent = (lot / HISTORICAL_RISK_LOT) * (maximum / positions.balance) * 100 if lot is not None else None
-    target_lot = positions.balance * (TARGET_RISK_PERCENT / 100) * HISTORICAL_RISK_LOT / maximum if maximum > 0 else None
+    percent = (lot / HISTORICAL_RISK_LOT) * (maximum / positions.balance) * 100
     return {
-        "percent": percent if percent is not None and isfinite(percent) else None,
-        "target_lot": target_lot if target_lot is not None and isfinite(target_lot) else None,
-        "max_drawdown_at_001": maximum,
-        "history_through": drawdown["history_through"],
-    }
+        "percent": percent, "max_drawdown_at_001": maximum, "history_through": drawdown["history_through"],
+    } if isfinite(percent) else None
 
 
 def _strategies(latest, lots, adjustments, exclusions, drawdowns, positions):
@@ -294,7 +289,7 @@ def wallet_strategy_lots(server: Any, wallet: dict[str, Any]) -> dict[str, Any]:
     return {
         "calculated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "account": wallet["account"], "login": wallet["login"], "server": wallet["server"],
-        "balance": positions.balance, "currency": positions.currency, "target_risk_percent": TARGET_RISK_PERCENT,
+        "balance": positions.balance, "currency": positions.currency,
         "portfolios": [
             {**portfolio_lots(server, member, positions, adjustments),
              "login": wallet["login"], "server": wallet["server"]}
