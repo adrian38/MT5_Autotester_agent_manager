@@ -215,6 +215,53 @@ ICTrading a RoboForex (US500 a 4,5 lotes aporta 8.122 € de ese net). El usuari
 confirmó el 2026-12-20 que US500, US30 y DE40 tienen el mismo contrato en los
 dos brókeres, así que su lote se suma tal cual. Sólo la plata cambia.
 
+## Mejorar: motor de distribución de lotes (2026-12-20)
+
+Debajo del net histórico, Mejorar tiene un motor que busca el reparto de lotes
+con **más net histórico** sin que el valle máximo pase de un tope, que el
+usuario da como **% del balance actual** (el mismo saldo del sondeo con el que
+se pinta el % de cada valle). Entradas: el tope, los portafolios cuyos lotes no
+se tocan, el lote máximo por estrategia como múltiplo del actual (3× por
+defecto) y si se permite lote 0 (sacar la estrategia). Lo pidió el usuario el
+2026-12-20, con la comparación final actual frente a mejorada en valle, % del
+balance, net profit y net medio mensual.
+
+- **Misma cuenta que arriba.** El motor (`live_account_wallet_optimizer.py`)
+  usa los cierres a 0,01 de `measured_trades` y el lote de Estrategias, con la
+  misma equivalencia de contrato (`lot_factor`); la cartera mejorada se pinta
+  con `history_payload` y `with_lots`, así que sus cifras son las de Mejorar
+  con otro reparto. Las operaciones consecutivas del mismo signo se funden:
+  con lotes ≥ 0 el tramo es monótono y el valle no cambia (hay prueba que lo
+  compara con `drawdown` sobre lotes al azar).
+- **Por qué búsqueda local y no LP.** Con lotes libres, valle convexo y net
+  lineal es un programa lineal (formulación de drawdown de Chekhlov, Uryasev y
+  Zabarankin), pero no hay `scipy` en la imagen y los lotes van en pasos de
+  0,01. Pasos de 0,16 → 0,01, aceptando el movimiento con más net por euro de
+  valle añadido, y cuando nada cabe se pasa un paso de una estrategia a otra.
+  Si el reparto de partida ya pasa del tope, primero recorta.
+- **Medido con Cartera_Profalgo_IC_Prop (sondeo del 18-12-2026, tope 15 %,
+  saldo 6.318,59 €):** net 94.209,65 → 128.481,06 € con valle 947,12 €
+  (14,99 %; el de partida, 957 €, ya pasaba del 15 %), net medio mensual
+  1.223,50 → 1.668,59 €, 32 lotes cambiados, 13 s de búsqueda y 34 s de leer
+  los reportes. Con Profalgo_Robo fijo: 114.842,92 €. Variantes más
+  exhaustivas (pasos de 1, cruces de las 37) dan como mucho un 0,3 % más y
+  tardan hasta 8 veces lo mismo.
+- **Trabajo de fondo** (`live_account_wallet_optimize_job.py`): una mejora a la
+  vez por cartera, hilo con log, fase y fracción para la barra, igual que
+  «Experimenta». Rutas en `manager/manager_wallet_optimize_routes.py`
+  (`/api/carteras/optimizar`, `/resultado`, `/propuesta`, `iniciar`,
+  `detener`, `guardar`, `borrar`); el coordinador se cuelga del servidor la
+  primera vez, porque `manager_server.py` está en el techo de 600 líneas.
+- **Guardar** es posible a mitad de búsqueda: tras recortar, cada movimiento
+  aceptado cumple el tope. Una cartera mejorada guardada es un reparto con
+  nombre en `live_accounts/wallet_lot_proposals.json` (con el último
+  formulario de cada cartera); **no** cambia Estrategias ni el lote que opera la
+  cuenta. Al abrirla se repinta con los lotes y cierres de hoy, y dice cuántas
+  de sus estrategias ya no están.
+- La pantalla pinta la actual y la mejorada con la misma plantilla
+  (`#wallet-history-template`, `WalletImprove.render`); el motor vive en
+  `static/live_account/carteras_optimize.js`.
+
 ## Atribución anterior por cuenta comercial
 
 Carteras reúne por login y servidor los portafolios asociados a una cuenta

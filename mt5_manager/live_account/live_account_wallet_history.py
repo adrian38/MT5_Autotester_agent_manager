@@ -44,6 +44,8 @@ def _measured_trades(server: Any, wallet: dict[str, Any]) -> dict[str, dict[str,
 def _omission(strategy: dict[str, Any], measured: dict[str, Any]) -> str:
     if strategy.get("exclusion"):
         return "excluded"
+    if strategy.get("dropped"):
+        return "dropped"
     if not strategy.get("lot"):
         return "no_lot"
     if measured.get("missing_rate"):
@@ -63,6 +65,20 @@ def monthly(trades: list) -> dict[str, dict[str, float]]:
         str(year): {str(month): round(value, 2) for month, value in sorted(months.items())}
         for year, months in sorted(found.items())
     }
+
+
+def monthly_average(trades: list) -> float:
+    """Net medio por mes natural, del mes del primer cierre al del último (ambos incluidos).
+
+    Los meses sin cierres cuentan como cero: son meses en los que la cartera
+    estuvo y no ganó nada, no meses que falten.
+    """
+    if not trades:
+        return 0.0
+    first = min(closed_at for closed_at, _ in trades)
+    last = max(closed_at for closed_at, _ in trades)
+    months = (last.year - first.year) * 12 + last.month - first.month + 1
+    return round(fsum(profit for _, profit in trades) / months, 2)
 
 
 def combine(lots: dict[str, Any], measured: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -91,15 +107,51 @@ def combine(lots: dict[str, Any], measured: dict[str, dict[str, Any]]) -> dict[s
         "start": curve["curve"][0]["time"] if curve["curve"] else "",
         "end": curve["curve"][-1]["time"] if curve["curve"] else "",
         "strategies": len(members), "omitted": omitted, "monthly": monthly(trades),
+        "monthly_average": monthly_average(trades),
     }
 
 
-def wallet_history(server: Any, wallet: dict[str, Any]) -> dict[str, Any]:
-    lots = wallet_lots.wallet_strategy_lots(server, wallet)
+def strategy_key(portfolio: dict[str, Any], strategy: dict[str, Any]) -> str:
+    """La estrategia dentro de la cartera: portafolio y candidato."""
+    return f"{portfolio['key']}|{strategy.get('candidate_id') or strategy['history_key']}"
+
+
+def with_lots(lots: dict[str, Any], overrides: dict[str, float]) -> dict[str, Any]:
+    """Los lotes de Estrategias con el reparto de una mejora encima.
+
+    Un lote 0 de la mejora no es «sin lote»: la estrategia sale del cálculo
+    con su propio motivo, para no confundirla con una que no tiene lectura.
+    """
+    portfolios = []
+    for portfolio in lots["portfolios"]:
+        strategies = []
+        for strategy in portfolio["strategies"]:
+            lot = overrides.get(strategy_key(portfolio, strategy))
+            if lot is None:
+                strategies.append(strategy)
+            elif lot <= 0:
+                strategies.append({**strategy, "lot": None, "dropped": True})
+            else:
+                strategies.append({**strategy, "lot": lot})
+        portfolios.append({**portfolio, "strategies": strategies})
+    return {**lots, "portfolios": portfolios}
+
+
+def history_payload(lots: dict[str, Any], measured: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Lo que pinta Mejorar, a partir de unos lotes y los cierres ya leídos."""
     return {
         "calculated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "currency": lots["currency"], "through": wallet_lots.VALLEY_CUTOFF.isoformat(),
         # El último saldo del sondeo: la pantalla dice qué parte de él es cada valle.
         "balance": lots["balance"],
-        **combine(lots, _measured_trades(server, wallet)),
+        **combine(lots, measured),
     }
+
+
+def measured_trades(server: Any, wallet: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return _measured_trades(server, wallet)
+
+
+def wallet_history(server: Any, wallet: dict[str, Any]) -> dict[str, Any]:
+    lots = wallet_lots.wallet_strategy_lots(server, wallet)
+    return history_payload(lots, _measured_trades(server, wallet))

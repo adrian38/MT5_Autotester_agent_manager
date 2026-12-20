@@ -36,6 +36,7 @@ from . import manager_push_routes
 from . import manager_schedule_routes
 from . import manager_summary_routes
 from . import manager_tls
+from . import manager_wallet_optimize_routes
 from . import shared_exclusion_routes
 from ..prop import prop_experiment_routes
 from ..common import json_bytes, safe_int, utc_now
@@ -61,7 +62,7 @@ STATIC_FILES = {
     # servido en `/live_portfolios.html`, con su enlace en la cabecera.
     "accounts.js", "accounts.css",
     "carteras.html", "carteras.js", "carteras.css", "carteras_page.js", "carteras_strategies.js",
-    "carteras_improve.js",
+    "carteras_improve.js", "carteras_optimize.js",
     # El ojo de las contraseñas, en las dos pantallas que piden una cuenta de
     # terminal: la portada (sincronizar simbolos) y la de auditoria.
     "password_reveal.js",
@@ -355,6 +356,7 @@ class ManagerHandler(BaseHTTPRequestHandler):
             manager_push_routes.handle_get(self, parsed, parts)
             or manager_schedule_routes.handle_get(self, parsed, parts)
             or manager_summary_routes.handle_get(self, parsed, parts)
+            or manager_wallet_optimize_routes.handle_get(self, parsed, parts)
             or manager_account_routes.handle_get(self, parsed, parts)
             or manager_live_audit_routes.handle_get(self, parsed, parts)
         )
@@ -364,6 +366,7 @@ class ManagerHandler(BaseHTTPRequestHandler):
             manager_push_routes.handle_post(self, parsed, parts)
             or manager_schedule_routes.handle_post(self, parsed, parts)
             or manager_summary_routes.handle_post(self, parsed, parts)
+            or manager_wallet_optimize_routes.handle_post(self, parsed, parts)
             or manager_account_routes.handle_post(self, parsed, parts)
             or manager_live_audit_routes.handle_post(self, parsed, parts)
         )

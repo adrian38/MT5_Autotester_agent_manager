@@ -49,7 +49,7 @@
     .wallet-metrics .metric { min-width: 0; }
     .wallet-metrics .metric strong { font-variant-numeric: tabular-nums; }
     .wallet-metrics #wallet-drawdown, .wallet-metrics #wallet-current-drawdown,
-    .wallet-metrics #wallet-improve-drawdown { color: #ff9d9d; }
+    .wallet-metrics .wallet-history-drawdown { color: #ff9d9d; }
     .wallet-improve { display: grid; gap: 18px; }
     .wallet-improve-omitted { margin: 0; padding: 12px 18px; }
     .wallet-improve-omitted summary { cursor: pointer; color: var(--muted); }
@@ -58,16 +58,47 @@
     .wallet-improve .manual-monthly-table :is(th, td) { min-width: 0; padding-inline: 6px; font-size: 13px; }
     @media (max-width: 900px) { .wallet-improve .manual-monthly-table :is(th, td) { min-width: 64px; } }
     /* Los nombres de estrategia son largos: se parten y las cifras no. */
-    #wallet-improve-valleys .universe-table { table-layout: fixed; }
-    #wallet-improve-valleys .universe-table :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
-    #wallet-improve-valleys .universe-table :is(th, td):not(:first-child) { width: 9rem; text-align: right; }
-    #wallet-improve-valleys .universe-table td:not(:first-child) { white-space: nowrap; }
-    #wallet-improve-valleys .universe-table :is(th, td):last-child { width: 12rem; }
+    .wallet-history-valleys .universe-table { table-layout: fixed; }
+    .wallet-history-valleys .universe-table :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
+    .wallet-history-valleys .universe-table :is(th, td):not(:first-child) { width: 9rem; text-align: right; }
+    .wallet-history-valleys .universe-table td:not(:first-child) { white-space: nowrap; }
+    .wallet-history-valleys .universe-table :is(th, td):last-child { width: 12rem; }
     @media (max-width: 700px) {
-      #wallet-improve-valleys .universe-table { font-size: 12px; min-width: 520px; }
-      #wallet-improve-valleys .universe-table :is(th, td) { padding-inline: 4px; }
-      #wallet-improve-valleys .universe-table :is(th, td):not(:first-child) { width: 6.5rem; }
-      #wallet-improve-valleys .universe-table :is(th, td):last-child { width: 9rem; }
+      .wallet-history-valleys .universe-table { font-size: 12px; min-width: 520px; }
+      .wallet-history-valleys .universe-table :is(th, td) { padding-inline: 4px; }
+      .wallet-history-valleys .universe-table :is(th, td):not(:first-child) { width: 6.5rem; }
+      .wallet-history-valleys .universe-table :is(th, td):last-child { width: 9rem; }
+    }
+    .wallet-optimize { margin: 18px 0 0; }
+    .wallet-optimize .portfolio-form-grid { grid-template-columns: repeat(2, minmax(0, 16rem)); }
+    .wallet-optimize-checks { margin-top: 14px; }
+    .wallet-optimize .calculation-monitor .progress-track { margin: 12px 0; }
+    .wallet-optimize-best { margin: 0 0 10px; color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
+    .wallet-optimize-save { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; padding: 0 20px 20px; }
+    .wallet-optimize-save label { flex: 1 1 260px; max-width: 26rem; }
+    .wallet-optimize-save p { flex-basis: 100%; margin: 0; }
+    .wallet-optimize-saved { padding: 0 20px 20px; }
+    .wallet-optimize-saved h3 { margin: 0 0 10px; font-size: 15px; }
+    .wallet-optimize-saved td:last-child { white-space: nowrap; text-align: right; }
+    .wallet-optimize-saved td:last-child button { padding: 4px 9px; font-size: 12px; }
+    .wallet-optimize-heading { padding: 0; }
+    .wallet-optimize-changes .universe-table :is(td, th):not(:first-child):not(:nth-child(2)),
+    .wallet-optimize-compare .universe-table :is(td, th):not(:first-child) { text-align: right; white-space: nowrap; }
+    .wallet-optimize-changes .universe-table-wrap { max-height: none; }
+    .wallet-optimize-changes .universe-table { table-layout: fixed; min-width: 56rem; }
+    .wallet-optimize-changes .universe-table :is(th, td):nth-child(2) { width: 10rem; overflow-wrap: anywhere; }
+    .wallet-optimize-changes .universe-table :is(th, td):nth-child(n+3) { width: 6.5rem; }
+    .wallet-optimize-changes .universe-table td:first-child { overflow-wrap: anywhere; white-space: normal; }
+    .wallet-optimize-compare th[scope="row"] { position: static; text-transform: none; letter-spacing: normal;
+      font-size: inherit; }
+    .wallet-optimize-changes tr.locked td { color: var(--muted); }
+    @media (max-width: 700px) {
+      .wallet-optimize .portfolio-form-grid { grid-template-columns: 1fr; }
+      .wallet-optimize-changes .universe-table { font-size: 12px; min-width: 46rem; }
+      .wallet-optimize-changes .universe-table :is(th, td) { padding-inline: 4px; }
+      .wallet-optimize-changes .universe-table :is(th, td):nth-child(2) { width: 7.5rem; }
+      .wallet-optimize-changes .universe-table :is(th, td):nth-child(n+3) { width: 5.5rem; }
+      .wallet-optimize-compare .universe-table { font-size: 12px; }
     }
     .wallet-page .universe-table td { font-variant-numeric: tabular-nums; }
     .wallet-page .better { color: var(--accent2); font-weight: 700; }
@@ -191,50 +222,113 @@
     </div>
     <div id="wallet-improve" role="tabpanel" aria-labelledby="wallet-improve-tab" tabindex="0" hidden>
       <p id="wallet-improve-status" class="subtitle" role="status"></p>
-      <div id="wallet-improve-content" class="wallet-improve" hidden>
-        <div class="summary wallet-metrics">
-          <section class="metric" aria-label="Net histórico de la cartera">
-            <span>Net histórico</span>
-            <strong id="wallet-improve-net"></strong>
-            <p id="wallet-improve-period" class="subtitle"></p>
-          </section>
-          <section class="metric" aria-label="Drawdown máximo histórico">
-            <span>Valle máximo histórico</span>
-            <strong id="wallet-improve-drawdown"></strong>
-            <p id="wallet-improve-drawdown-note" class="subtitle"></p>
-          </section>
-          <section class="metric" aria-label="Estrategias en el cálculo">
-            <span>Estrategias sumadas</span>
-            <strong id="wallet-improve-count"></strong>
-            <p id="wallet-improve-count-note" class="subtitle"></p>
-          </section>
-        </div>
-        <details id="wallet-improve-omitted-box" class="panel-card wallet-improve-omitted" hidden>
-          <summary>Fuera del cálculo (<span id="wallet-improve-omitted-count"></span>)</summary>
-          <ul id="wallet-improve-omitted"></ul>
-        </details>
-        <section class="panel-card audit-analysis-section">
-          <div class="panel-title"><div><p class="eyebrow">NET HISTÓRICO</p><h2>Backtest de la cartera con los lotes de Estrategias</h2>
-            <p class="subtitle">Cierres del backtest de cada estrategia a 0,01 multiplicados por su lote de Estrategias, sumados por fecha
-              de cierre en la moneda de la cuenta. Mismo corte que «Valle máx.»; cambiar un lote en Estrategias cambia esta curva.</p></div></div>
-          <div id="wallet-improve-curve" class="audit-analysis-chart" aria-label="Net histórico de la cartera"></div>
+      <div id="wallet-improve-content" class="wallet-improve" hidden></div>
+      <section id="wallet-optimize" class="panel-card portfolio-builder wallet-optimize" hidden>
+        <div class="panel-title"><div><p class="eyebrow">MOTOR DE LOTES</p><h2>Mejorar la distribución de lotes</h2>
+          <p class="subtitle">Busca el reparto de lotes que da más net histórico sin que el valle máximo pase del tope, con los mismos
+            cierres a 0,01 y el mismo corte que arriba. Los lotes van en pasos de 0,01 y los portafolios fijos no se tocan.</p></div></div>
+        <form id="wallet-optimize-form">
+          <div class="portfolio-form-grid">
+            <label>Valle máximo (% del balance)<input name="max_valley_pct" type="number" step="0.1" min="0.1" max="100" required></label>
+            <label title="Ninguna estrategia pasa de este múltiplo de su lote actual">Lote máximo por estrategia (× actual)<input name="max_multiple" type="number" step="0.5" min="1" max="20" required></label>
+          </div>
+          <fieldset><legend>Portafolios con los lotes fijos</legend><div id="wallet-optimize-locked" class="portfolio-checks"></div></fieldset>
+          <div class="portfolio-checks wallet-optimize-checks">
+            <label><input name="allow_zero" type="checkbox"> Permitir lote 0 (sacar estrategias de la cartera)</label>
+          </div>
+          <div class="builder-actions">
+            <button id="wallet-optimize-log-toggle" type="button" class="secondary">Ver log</button>
+            <button id="wallet-optimize-stop" type="button" class="danger" disabled>Detener</button>
+            <button id="wallet-optimize-start" type="submit">Mejorar lotes</button>
+          </div>
+        </form>
+        <section id="wallet-optimize-monitor" class="calculation-monitor" hidden aria-live="polite">
+          <div class="monitor-head"><div><p class="eyebrow">PROGRESO</p><h3 id="wallet-optimize-phase">Preparando</h3></div>
+            <span id="wallet-optimize-percent">0 %</span></div>
+          <div class="progress-track"><span id="wallet-optimize-bar"></span></div>
+          <p id="wallet-optimize-best" class="wallet-optimize-best"></p>
+          <pre id="wallet-optimize-log" class="live-log">El log aparecerá al iniciar una mejora.</pre>
         </section>
-        <section class="panel-card audit-analysis-section">
-          <div class="panel-title"><div><p class="eyebrow">MENSUAL</p><h2>Profit cerrado por mes</h2>
-            <p id="wallet-improve-monthly-note" class="subtitle"></p></div></div>
-          <div class="universe-table-wrap"><table class="universe-table manual-monthly-table">
-            <thead><tr><th>Año</th><th>Ene</th><th>Feb</th><th>Mar</th><th>Abr</th><th>May</th><th>Jun</th><th>Jul</th><th>Ago</th><th>Sep</th><th>Oct</th><th>Nov</th><th>Dic</th><th>Total</th></tr></thead>
-            <tbody id="wallet-improve-monthly"></tbody>
+        <form id="wallet-optimize-save-form" class="wallet-optimize-save" hidden>
+          <label>Nombre de la cartera mejorada<input id="wallet-optimize-name" maxlength="80" required></label>
+          <button id="wallet-optimize-save" type="submit">Guardar cartera mejorada</button>
+          <p id="wallet-optimize-save-note" class="subtitle" role="status"></p>
+        </form>
+        <section id="wallet-optimize-saved-box" class="wallet-optimize-saved" hidden>
+          <h3>Carteras mejoradas guardadas</h3>
+          <div class="universe-table-wrap"><table class="universe-table">
+            <thead><tr><th>Nombre</th><th>Guardada</th><th>Valle máx.</th><th>Net histórico</th><th>Lotes cambiados</th><th></th></tr></thead>
+            <tbody id="wallet-optimize-saved"></tbody>
           </table></div>
         </section>
-        <section class="panel-card audit-analysis-section">
-          <div class="panel-title"><div><p class="eyebrow">VALLES</p><h2>Los cinco peores valles del histórico</h2>
-            <p class="subtitle">Culpa: lo que aportó cada estrategia desde el máximo hasta el fondo, como parte de la caída. Suman 100 %;
-              una parte negativa es una estrategia que ganó mientras la cartera caía.</p></div></div>
-          <div id="wallet-improve-valleys" class="portfolio-history-valleys"></div>
+      </section>
+      <p id="wallet-optimize-status" class="subtitle" role="status"></p>
+      <div id="wallet-optimize-result" class="wallet-improve" hidden>
+        <div class="panel-title wallet-optimize-heading"><div><p class="eyebrow">CARTERA MEJORADA</p><h2 id="wallet-optimize-title">Cartera mejorada</h2>
+          <p id="wallet-optimize-note" class="subtitle"></p></div></div>
+        <div id="wallet-optimize-history" class="wallet-improve"></div>
+        <section class="panel-card audit-analysis-section wallet-optimize-changes">
+          <div class="panel-title"><div><p class="eyebrow">LOTES</p><h2>Lote actual y lote mejorado por estrategia</h2>
+            <p class="subtitle">Net: lo que aporta la estrategia al histórico con cada lote. Las de un portafolio fijo conservan su lote.</p></div></div>
+          <div class="universe-table-wrap"><table class="universe-table">
+            <thead><tr><th>Estrategia</th><th>Portafolio</th><th>Lote actual</th><th>Lote mejorado</th><th>Δ</th><th>Net actual</th><th>Net mejorado</th></tr></thead>
+            <tbody id="wallet-optimize-changes"></tbody>
+          </table></div>
+        </section>
+        <section class="panel-card audit-analysis-section wallet-optimize-compare">
+          <div class="panel-title"><div><p class="eyebrow">COMPARACIÓN</p><h2>Cartera actual frente a cartera mejorada</h2>
+            <p class="subtitle">Mismos cierres y mismo corte. Net medio mensual: el net entre los meses naturales del primer al último
+              cierre, contando como cero los meses sin cierres.</p></div></div>
+          <div class="universe-table-wrap"><table class="universe-table">
+            <thead><tr><th></th><th>Cartera actual</th><th>Cartera mejorada</th><th>Diferencia</th></tr></thead>
+            <tbody id="wallet-optimize-compare"></tbody>
+          </table></div>
         </section>
       </div>
     </div>
+    <!-- Lo que pinta Mejorar de una cartera: la actual y la mejorada usan la misma plantilla. -->
+    <template id="wallet-history-template">
+      <div class="summary wallet-metrics">
+        <section class="metric" aria-label="Net histórico de la cartera">
+          <span>Net histórico</span>
+          <strong data-field="net"></strong>
+          <p data-field="period" class="subtitle"></p>
+        </section>
+        <section class="metric" aria-label="Drawdown máximo histórico">
+          <span>Valle máximo histórico</span>
+          <strong data-field="drawdown" class="wallet-history-drawdown"></strong>
+          <p data-field="drawdown-note" class="subtitle"></p>
+        </section>
+        <section class="metric" aria-label="Estrategias en el cálculo">
+          <span>Estrategias sumadas</span>
+          <strong data-field="count"></strong>
+          <p data-field="count-note" class="subtitle"></p>
+        </section>
+      </div>
+      <details data-field="omitted-box" class="panel-card wallet-improve-omitted" hidden>
+        <summary>Fuera del cálculo (<span data-field="omitted-count"></span>)</summary>
+        <ul data-field="omitted"></ul>
+      </details>
+      <section class="panel-card audit-analysis-section">
+        <div class="panel-title"><div><p class="eyebrow">NET HISTÓRICO</p><h2 data-field="curve-title"></h2>
+          <p data-field="curve-note" class="subtitle"></p></div></div>
+        <div data-field="curve" class="audit-analysis-chart" aria-label="Net histórico de la cartera"></div>
+      </section>
+      <section class="panel-card audit-analysis-section">
+        <div class="panel-title"><div><p class="eyebrow">MENSUAL</p><h2>Profit cerrado por mes</h2>
+          <p data-field="monthly-note" class="subtitle"></p></div></div>
+        <div class="universe-table-wrap"><table class="universe-table manual-monthly-table">
+          <thead><tr><th>Año</th><th>Ene</th><th>Feb</th><th>Mar</th><th>Abr</th><th>May</th><th>Jun</th><th>Jul</th><th>Ago</th><th>Sep</th><th>Oct</th><th>Nov</th><th>Dic</th><th>Total</th></tr></thead>
+          <tbody data-field="monthly"></tbody>
+        </table></div>
+      </section>
+      <section class="panel-card audit-analysis-section">
+        <div class="panel-title"><div><p class="eyebrow">VALLES</p><h2>Los cinco peores valles del histórico</h2>
+          <p class="subtitle">Culpa: lo que aportó cada estrategia desde el máximo hasta el fondo, como parte de la caída. Suman 100 %;
+            una parte negativa es una estrategia que ganó mientras la cartera caía.</p></div></div>
+        <div data-field="valleys" class="portfolio-history-valleys wallet-history-valleys"></div>
+      </section>
+    </template>
     <template id="wallet-strategy-portfolio">
       <section class="panel-card wallet-strategy-portfolio">
         <div class="panel-title"><div><h2></h2><p class="subtitle"></p></div></div>
@@ -302,6 +396,7 @@
   <script src="/live_audit_reproduction.js"></script>
   <script src="/carteras_strategies.js"></script>
   <script src="/carteras_improve.js"></script>
+  <script src="/carteras_optimize.js"></script>
   <script src="/carteras_page.js"></script>
 </body>
 </html>
