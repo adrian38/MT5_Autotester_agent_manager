@@ -187,18 +187,23 @@ window.WalletStrategies = (() => {
       return card;
     }
 
-    async function load(wallet, isCurrent) {
-      portfolios.replaceChildren();
+    // quiet: relectura de fondo (al volver a la pestaña); la lista que ya se
+    // ve se queda hasta que llega la nueva, en lugar de vaciarse.
+    async function load(wallet, isCurrent, quiet = false) {
       if (!wallet) {
+        portfolios.replaceChildren();
         status.textContent = 'Crea una cartera para ver sus estrategias.';
         return;
       }
-      status.textContent = 'Cargando estrategias…';
+      if (!quiet) {
+        portfolios.replaceChildren();
+        status.textContent = 'Cargando estrategias…';
+      }
       try {
         const data = await request(path + '?wallet=' + encodeURIComponent(wallet));
         if (!isCurrent()) return;
         status.textContent = data.portfolios.length ? '' : 'La cartera no tiene portafolios.';
-        portfolios.append(...data.portfolios.map(portfolio => portfolioCard(wallet, data, portfolio)));
+        portfolios.replaceChildren(...data.portfolios.map(portfolio => portfolioCard(wallet, data, portfolio)));
       } catch (failure) {
         if (isCurrent()) status.textContent = failure.message;
       }

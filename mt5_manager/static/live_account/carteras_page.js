@@ -273,13 +273,16 @@
     if (curves) showCurve(curveEntries(data, curves), data.currency);
   }
 
-  async function loadSummary(current) {
-    summary.hidden = true;
+  async function loadSummary(current, quiet) {
     if (!select.value) {
+      summary.hidden = true;
       summaryStatus.textContent = 'Crea una cartera para ver su resultado.';
       return;
     }
-    summaryStatus.textContent = 'Cargando cartera…';
+    if (!quiet) {
+      summary.hidden = true;
+      summaryStatus.textContent = 'Cargando cartera…';
+    }
     try {
       const data = await request('/api/carteras/resumen?wallet=' + encodeURIComponent(select.value));
       if (current === walletRequest) renderSummary(data);
@@ -288,10 +291,12 @@
     }
   }
 
-  function loadWalletTab() {
+  // quiet: relectura de fondo, sin vaciar lo que ya se ve mientras llega.
+  function loadWalletTab(quiet = false) {
     const current = ++walletRequest;
-    if (activeTab.id === 'wallet-general-tab') return loadSummary(current);
-    if (activeTab.id === 'wallet-strategies-tab') return strategies.load(select.value, () => current === walletRequest);
+    quiet = quiet === true;
+    if (activeTab.id === 'wallet-general-tab') return loadSummary(current, quiet);
+    if (activeTab.id === 'wallet-strategies-tab') return strategies.load(select.value, () => current === walletRequest, quiet);
   }
 
   function selectTab(selected) {
@@ -421,9 +426,10 @@
     }
   }
 
-  async function refreshCatalog() {
+  async function refreshCatalog(quiet = false) {
+    quiet = quiet === true;
     refresh.disabled = create.disabled = configure.disabled = true;
-    refreshState.textContent = 'Cargando…';
+    if (!quiet) refreshState.textContent = 'Cargando…';
     try {
       const data = await request(path);
       const walletId = select.value;
@@ -435,7 +441,7 @@
       account.replaceChildren(new Option(data.accounts.length ? 'Selecciona una cuenta real' : 'Sin cuentas configuradas', ''),
         ...data.accounts.map(row => new Option(row.login + ' · ' + row.server, row.key)));
       showWalletOptions(walletId);
-      await loadWalletTab();
+      await loadWalletTab(quiet);
       refreshState.textContent = '';
     } catch (failure) {
       refreshState.textContent = failure.message;
@@ -467,10 +473,20 @@
   refresh.addEventListener('click', refreshCatalog);
   // La configuración puede cambiar en otra pestaña o con el manager recién
   // desplegado: al volver a la pantalla se relee y se recalcula, salvo si
-  // se está editando, para no pisar el formulario abierto.
+  // se está editando, para no pisar el formulario abierto. Va en silencio
+  // (lo que se ve se queda hasta que llega lo nuevo) y sólo tras un rato
+  // oculta: minimizar o cambiar de pestaña un momento no relanza la carga.
+  const RELOAD_AFTER_HIDDEN_MS = 60000;
+  let hiddenSince = null;
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && !dialog.open && !byId('wallet-lot-dialog').open && !refresh.disabled) {
-      refreshCatalog();
+    if (document.visibilityState === 'hidden') {
+      hiddenSince ??= Date.now();
+      return;
+    }
+    const away = hiddenSince === null ? 0 : Date.now() - hiddenSince;
+    hiddenSince = null;
+    if (away >= RELOAD_AFTER_HIDDEN_MS && !dialog.open && !byId('wallet-lot-dialog').open && !refresh.disabled) {
+      refreshCatalog(true);
     }
   });
   refreshCatalog();
