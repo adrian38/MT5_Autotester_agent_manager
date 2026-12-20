@@ -92,7 +92,9 @@ usa la relación de ese parámetro, con el 3 % como entrada:
 `riesgo = DD × (lote teórico / 0,01) / saldo`, que devuelve el 3 %.
 El lote mostrado (observado o manual) **no** entra: el 2026-12-20 se probó a
 medir sobre él y daba, por ejemplo, 1,74 % en dailyK (0,01 lotes ejecutados
-frente a 0,0172 teóricos), y el usuario lo rechazó. El tooltip enseña el lote
+frente a 0,0172 teóricos), y el usuario lo rechazó. La diferencia no es un
+fallo de la fórmula: el bróker sólo admite lotes en pasos de 0,01, así que el
+0,0172 teórico se ejecuta como 0,01. El tooltip enseña el lote
 teórico, el DD y el saldo; un DD nulo o un reporte faltante deja un guion.
 Los reportes manuales de Profalgo_Robo tienen ventana hasta el 22-05-2026.
 La robustez de Port_Prop_ICT llega al 01-06-2026. La celda indica la fecha
