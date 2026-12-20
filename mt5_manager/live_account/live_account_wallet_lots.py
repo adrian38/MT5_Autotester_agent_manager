@@ -18,7 +18,7 @@ from ..portfolio.portfolio_shared import with_origin_labels
 from . import live_account_wallets
 from .live_account_archive import identity
 from .live_account_wallet_audits import Ticket, ticket_of
-from .live_account_wallet_copy_lots import matched_copies, operation_time
+from .live_account_wallet_copy_lots import matched_copies, operation_signature, operation_time
 
 ADJUSTMENTS_FILE = "wallet_strategy_lots.json"
 
@@ -51,7 +51,8 @@ def _execution_account(archive: LiveAuditArchive, node: str, entry: dict[str, An
         return account
     raw = archive.raw_payload(node, entry["audit_key"], entry["execution_id"]) or {}
     source = raw.get("account") or {}
-    return identity(source.get("login"), source.get("server"))
+    raw_login, raw_server = identity(source.get("login"), source.get("server"))
+    return raw_login or account[0], raw_server or account[1]
 
 
 def _attributed(detail: dict[str, Any]):
@@ -66,12 +67,32 @@ def _attributed(detail: dict[str, Any]):
                 yield ticket, strategy, real
 
 
-def _source_positions(archive, node, executions, source_account):
+def _legacy_trade_matches(archived, observed):
+    """El ticket y la apertura ya coincidieron en la clave del sondeo."""
+    signature = operation_signature(archived)
+    if not signature or signature != operation_signature(observed):
+        return False
+    left = operation_time(archived.get("close_time"))
+    right = operation_time(observed.get("close_time"))
+    return left is None or right is None or left == right
+
+
+def _source_positions(archive, node, executions, source_account, positions):
     found: dict[Ticket, tuple[str, dict[str, Any]]] = {}
     for entry in executions:
-        if _execution_account(archive, node, entry) != source_account:
+        recorded = _execution_account(archive, node, entry)
+        legacy = (
+            source_account == positions.identity and not all(recorded)
+            and all(not value or value == wanted for value, wanted in zip(recorded, source_account))
+        )
+        if recorded != source_account and not legacy:
             continue
         for ticket, strategy, real in _attributed(archive.detail(node, entry)):
+            if legacy:
+                observation = positions.observed.get(ticket)
+                if observation is None or not _legacy_trade_matches(real, observation):
+                    continue
+                real = observation
             previous = found.get(ticket)
             if previous and previous[1].get("close_time") and not real.get("close_time"):
                 real = previous[1]
@@ -203,7 +224,7 @@ def portfolio_lots(server, member, positions, adjustments):
         node = str(member["node_id"])
         source_account = _execution_account(archive, node, latest)
         if all(source_account):
-            source = _source_positions(archive, node, executions, source_account)
+            source = _source_positions(archive, node, executions, source_account, positions)
             operations = _wallet_operations(source, source_account, positions, key, member)
             lots = _latest_lots(operations, member.get("start_on") or "")
     return {

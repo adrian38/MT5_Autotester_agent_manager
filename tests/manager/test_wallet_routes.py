@@ -172,8 +172,10 @@ class WalletRoutesTests(unittest.TestCase):
         ambiguous_trade = {"position_id": 3, "open_time": ambiguous_open,
                            "volume": 0.125, "symbol": "US30", "side": "buy"}
         open_trade = {**ambiguous_trade, "position_id": 4, "symbol": "EURUSD", "side": "sell"}
+        late_trade = {**origin_trade, "position_id": 5, "open_time": "2026-12-01T12:30:00+00:00",
+                      "close_time": "2026-12-01T14:00:00+00:00"}
         archive.remember("commercial", {
-            **direct, "execution_id": "previous", "executed_at": old_open,
+            **direct, "source_login": "", "source_server": "", "execution_id": "previous", "executed_at": old_open,
         }, {"operation_comparisons": [{**strategy, "real": direct_trade}]})
         archive.remember("commercial", {
             **direct, "execution_id": "latest", "executed_at": latest_open,
@@ -182,16 +184,20 @@ class WalletRoutesTests(unittest.TestCase):
             **copied, "execution_id": "latest", "executed_at": latest_open,
         }, {"operation_comparisons": [
             {**strategy, "real": origin_trade},
+            {**strategy, "real": late_trade},
             {**strategy, "real_position_still_open": ambiguous_trade},
             {**open_strategy, "real_position_still_open": open_trade},
         ], "strategy_summary": [idle]})
         copy = {**origin_trade, "position_id": 20, "open_time": copied_open,
-                "volume": 0.32, "symbol": ".US30Cash", "comment": " P280 ", "profit": 1}
+                "close_time": "2026-12-01T11:10:00+00:00", "volume": 0.32,
+                "symbol": ".US30Cash", "comment": " P280 ", "profit": 1}
         ambiguous = {**ambiguous_trade, "position_id": 21, "volume": 0.91, "comment": "p280"}
         open_copy = {**open_trade, "position_id": 23, "volume": 0.41, "comment": "p280"}
         unrelated = {**copy, "position_id": 24, "volume": 0.72, "comment": "otro"}
+        late_copy = {**copy, "position_id": 25, "open_time": "2026-12-01T12:30:03+00:00",
+                     "close_time": "2026-12-01T13:00:00+00:00", "volume": 0.99}
         self.archive({"open": [ambiguous, {**ambiguous, "position_id": 22, "volume": 0.95}, open_copy],
-                      "closed": [{**direct_trade, "volume": 0.07}, copy, unrelated]})
+                      "closed": [{**direct_trade, "volume": 0.07}, copy, unrelated, late_copy]})
         return wallet
 
     def test_wallet_strategy_lots_come_from_the_selected_account(self):
@@ -236,6 +242,28 @@ class WalletRoutesTests(unittest.TestCase):
         latest = self.request(path + "?wallet=" + wallet["id"])["portfolios"][1]["strategies"][0]
         self.assertEqual(latest["lot"], 0.32)
         self.assertFalse(latest["lot_is_manual"])
+
+    def test_legacy_audit_needs_matching_account_evidence_to_show_lots(self):
+        wallet = self.wallet_lot_fixture()
+        original = {"position_id": 1, "open_time": "2026-11-28T15:00:00+00:00",
+                    "close_time": "2026-12-01T11:30:00+00:00", "symbol": "EURUSD", "side": "buy", "volume": 0.07}
+        meta = {"audit_key": "audit-19", "portfolio_id": 19, "executed_at": "2026-12-01T10:00:00+00:00"}
+        cases = [
+            ({}, {"side": "sell"}),
+            ({}, {"symbol": "GBPUSD"}),
+            ({}, {"position_id": 999}),
+            ({}, {"close_time": "2026-12-01T11:40:00+00:00"}),
+            ({"source_login": "999"}, {}),
+        ]
+        for index, (account, changes) in enumerate(cases):
+            self.manager.live_audit_archive.remember("commercial", {**meta, **account, "execution_id": f"legacy-{index}"}, {
+                "operation_comparisons": [
+                    {"strategy": "manual:2", "strategy_set": "Idle.set", "real": {**original, **changes}},
+                ],
+            })
+        path = "/api/carteras/estrategias?wallet=" + wallet["id"]
+        rows = self.request(path)["portfolios"][0]["strategies"]
+        self.assertEqual([(row["name"], row["lot"]) for row in rows], [("Breakout", 0.07), ("Idle", None)])
 
     def test_strategies_mark_live_exclusions_and_keep_the_observed_lot(self):
         wallet = self.wallet_lot_fixture()

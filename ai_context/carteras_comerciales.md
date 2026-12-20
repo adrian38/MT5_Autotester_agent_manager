@@ -55,16 +55,23 @@ de octubre, todo de Profalgo_Robo); el valle abierto del 8 de diciembre,
 General conserva el resumen de la cartera. Estrategias pide
 `/api/carteras/estrategias?wallet=<id>` al entrar y al actualizar la cartera.
 El lote, símbolo y apertura vienen de la cuenta de la cartera. Para operaciones
-auditadas en esa cuenta se usa el ticket y la apertura. Si la auditoría lee
+auditadas en esa cuenta se usa el ticket y la apertura. Los cuadres antiguos
+sin identidad completa se contrastan con el sondeo por ticket, apertura,
+símbolo, sentido y cierre si consta en ambos. Si la auditoría lee
 una cuenta de origen, el comentario de copia filtra el portafolio en el
 sondeo. Se exige una pareja única en ambos sentidos por símbolo normalizado,
 sentido y hora de apertura (hasta cinco segundos). Si ambos cierres constan,
-también deben quedar a diez segundos como máximo. El volumen de origen nunca
+se usan para resolver el enlace dentro de diez segundos. Cuando difieren más,
+se admite una apertura única en ambos sentidos con hasta un segundo de
+diferencia. El volumen de origen nunca
 se muestra como volumen de una copia. Cuando falta un enlace, una estrategia
 sin otra operación atribuida se muestra como «Sin lectura».
 
 En el sondeo de RoboForex del 18 de diciembre se enlazaron 15 de las 16
 estrategias de Port_Prop_ICT. Por ejemplo, el AUDJPY leyó 0,18 en la cartera.
+Al recuperar los cuadres antiguos y admitir cierres independientes en copias,
+también aparecen GOLDTRADEPRO_E, GOLDTRADEPRO_H y DaytradePro_EURUSD (0,01),
+y DE40 de Port_Prop_ICT (0,60 el 11 de diciembre).
 
 Editar guarda una corrección en `live_accounts/wallet_strategy_lots.json` por
 cartera, cuenta, portafolio y candidato. Solo afecta a Estrategias, muestra
