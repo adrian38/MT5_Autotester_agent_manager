@@ -5,7 +5,6 @@ import unittest
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -13,7 +12,6 @@ from unittest.mock import patch
 from mt5_manager.common import load_json, save_json
 from mt5_manager.live_account import live_account_wallet_lots, live_account_wallets
 from mt5_manager.live_account.live_account_operations import report_operations
-from mt5_manager.live_audit import live_audit_valleys
 from mt5_manager.manager.manager_account_routes import WALLET_DEFINITIONS_FILE
 from mt5_manager.manager.manager import ManagerServer
 from tests.portfolio.test_mt5_account_history import DEALS, _closed_row, _report
@@ -226,24 +224,18 @@ class WalletRoutesTests(unittest.TestCase):
         with failure.exception as response:
             self.assertEqual(response.code, 404)
 
-    def test_wallet_risk_uses_the_shown_lot_and_only_closes_through_the_cutoff(self):
+    def test_wallet_risk_uses_the_shown_lot_and_the_historical_equity_drawdown(self):
         wallet = self.wallet_lot_fixture(balance=1_000)
         for node in self.manager.nodes:
             node["portfolio_project_dir"] = "mock"
         self.profile["autolot"] = {"enabled": True, "rules": {"Breakout": {"dd_001": 50, "risk_pct": 3}}}
-        report = SimpleNamespace(
-            currency="EUR", backtest_end="2026-06-02",
-            trades=[
-                SimpleNamespace(close_time=datetime(2026, 5, 28), size=0.02, profit_loss=100),
-                SimpleNamespace(close_time=datetime(2026, 6, 1, 23), size=0.02, profit_loss=-25),
-                SimpleNamespace(close_time=datetime(2026, 6, 2), size=0.02, profit_loss=-200),
-            ],
-        )
+        report = SimpleNamespace(currency="EUR", trades=[SimpleNamespace(size=0.02), SimpleNamespace(size=0.02)])
         path = "/api/carteras/estrategias"
         with (
             patch.object(live_account_wallet_lots, "PortfolioSource") as source,
-            patch.object(live_audit_valleys, "_reports", return_value=[Path("historical.htm")]),
-            patch.object(live_audit_valleys, "cached_report", return_value=report),
+            patch.object(live_account_wallet_lots, "report_for_set", return_value=Path("historical.htm")),
+            patch.object(live_account_wallet_lots, "cached_report", return_value=report),
+            patch.object(live_account_wallet_lots, "maximal_drawdowns_from_report", return_value=(10, 25)),
         ):
             source.return_value.excluded_members.return_value = []
             source.return_value.saved_portfolio_detail.return_value = {"portfolio": {
@@ -260,20 +252,33 @@ class WalletRoutesTests(unittest.TestCase):
             self.assertAlmostEqual(excel["historical_risk"].pop("percent"), 3)
             self.assertAlmostEqual(excel["historical_risk"].pop("target_lot"), 0.006)
             self.assertEqual(excel["historical_risk"], {
-                "max_drawdown_at_001": 50, "drawdown_source": "autolot", "target_percent": 3, "history_through": "",
+                "max_drawdown_at_001": 50, "drawdown_source": "autolot", "target_percent": 3, "report_period": "",
             })
             rows = copied["strategies"]
             self.assertEqual(rows[0]["lot"], 0.32)
             self.assertAlmostEqual(rows[0]["historical_risk"].pop("target_lot"), 0.024)
             self.assertEqual(rows[0]["historical_risk"], {
                 "percent": 40.0, "max_drawdown_at_001": 12.5, "drawdown_source": "reports",
-                "target_percent": 3, "history_through": "2026-06-01",
+                "target_percent": 3, "report_period": "reporte manual",
             })
             self.assertIsNone(rows[1]["historical_risk"])
             self.request(path, {"wallet": wallet["id"], "account": ACCOUNT, "portfolio": "ic/full_history/280",
                                 "candidate_id": "manual:1", "lot": 0.1})
             risk = self.request(url)["portfolios"][1]["strategies"][0]["historical_risk"]
             self.assertAlmostEqual(risk["percent"], 12.5)
+
+    def test_ubs_equity_drawdown_is_per_unit_and_becomes_per_hundredth(self):
+        row = {"units": 2, "lot": 0.2, "max_equity_dd_001": 97.02, "floating_dd_source": "2025-2026",
+               "is_report_path": "/data/ic/reports/us30.htm"}
+        with (
+            patch.object(live_account_wallet_lots, "_report_path", return_value=Path("us30.htm")),
+            patch.object(live_account_wallet_lots, "cached_report", return_value=SimpleNamespace(currency="EUR")),
+        ):
+            measured = live_account_wallet_lots._equity_drawdown(SimpleNamespace(), row, 62, False, "EUR", {})
+            self.assertEqual(measured, {"max_drawdown": 9.7, "period": "2025-2026"})
+            self.assertIsNone(live_account_wallet_lots._equity_drawdown(
+                SimpleNamespace(), {**row, "max_equity_dd_001": 0}, 62, False, "EUR", {},
+            ))
 
     def test_wallet_risk_of_daily_k_follows_the_entered_lot(self):
         positions = SimpleNamespace(balance=6_318.59)

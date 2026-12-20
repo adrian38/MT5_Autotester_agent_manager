@@ -79,7 +79,7 @@ window.WalletStrategies = (() => {
       const lot = new Intl.NumberFormat('es-ES', {maximumFractionDigits: 4, useGrouping: false});
       const source = risk.drawdown_source === 'autolot'
         ? 'Excel de autolote'
-        : 'reportes hasta el ' + risk.history_through.split('-').reverse().join('/');
+        : 'DD máx. de equity del reporte, ' + risk.report_period;
       cell.textContent = risk.percent == null ? '—' : percentFormat.format(risk.percent / 100);
       cell.title = [
         risk.percent == null ? 'Requiere lote' : 'DD × (lote / 0,01) / saldo',

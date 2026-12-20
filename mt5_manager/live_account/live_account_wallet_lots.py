@@ -2,19 +2,24 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from math import isfinite
 import sqlite3
 import sys
 from typing import Any
 
-from ..common import load_json, safe_int, save_json
+from portfolio_manager.ubs_portfolio.reports import maximal_drawdowns_from_report
+
+from ..common import load_json, safe_float, safe_int, save_json
 from ..live_audit.live_audit_archive import LiveAuditArchive, composite
 from ..live_audit.live_audit_autolot import rules_by_strategy
 from ..live_audit.live_audit_comment_links import comment_key
 from ..live_audit.live_audit_core import _member_set_name, _member_strategy_id
 from ..live_audit.live_audit_exclusions import current_excluded_members, exclusion_rows
-from ..live_audit.live_audit_valleys import portfolio_valleys
+from ..live_audit.live_audit_valleys import _currency_factor
+from ..portfolio.portfolio_history_detail import _report_path
+from ..portfolio.portfolio_manual_reports import report_for_set
+from ..portfolio.portfolio_report_cache import cached_report
 from ..portfolio.portfolio_service import PortfolioSource
 from ..portfolio.portfolio_shared import with_origin_labels
 from . import live_account_wallets
@@ -23,7 +28,6 @@ from .live_account_wallet_audits import Ticket, ticket_of
 from .live_account_wallet_copy_lots import matched_copies, operation_signature, operation_time
 
 ADJUSTMENTS_FILE = "wallet_strategy_lots.json"
-HISTORICAL_RISK_CUTOFF = date(2026, 6, 1)
 HISTORICAL_RISK_LOT = 0.01
 TARGET_RISK_PERCENT = 3
 
@@ -208,24 +212,65 @@ def _strategy_sets(latest, exclusions):
     return sets
 
 
+def _equity_drawdown(source, row, portfolio_id, manual, currency, settings):
+    """DD histórico a 0,01 lotes: el drawdown máximo de equity del reporte MT5.
+
+    No es el valle de los cierres: incluye el flotante. En un portafolio UBS es
+    el `max_equity_dd_001` guardado (peor tramo: Base, Robustez o Final Tick);
+    en uno manual, el del reporte del `.set`, pasado de su lote fijo a 0,01.
+    """
+    if manual:
+        path = report_for_set(
+            source.project, _member_set_name(row), portfolio_id, market_expert=row.get("market_expert") or "",
+        )
+        report = cached_report(path) if path else None
+        sizes = {round(trade.size, 8) for trade in report.trades if trade.size > 0} if report else set()
+        if len(sizes) != 1:
+            return None
+        amount, period = maximal_drawdowns_from_report(report)[1] * HISTORICAL_RISK_LOT / sizes.pop(), "reporte manual"
+    else:
+        # `_001` es por unidad, y una unidad es el lote mínimo del símbolo:
+        # 0,01 en EURUSD pero 0,10 en el US30 de ICTrading (2 unidades = 0,20).
+        units, lot = safe_float(row.get("units"), 0.0), safe_float(row.get("lot"), 0.0)
+        unit_lot = lot / units if units > 0 and lot > 0 else HISTORICAL_RISK_LOT
+        amount = safe_float(row.get("max_equity_dd_001"), 0.0) * HISTORICAL_RISK_LOT / unit_lot
+        path = _report_path(source, row.get("is_report_path") or row.get("full_history_report_path"))
+        if not isfinite(amount) or amount <= 0 or path is None:
+            return None
+        report, period = cached_report(path), str(row.get("floating_dd_source") or "reportes")
+    factor = _currency_factor(report.currency, currency, settings)
+    return {"max_drawdown": round(amount * factor, 2), "period": period} if factor else None
+
+
 def _historical_drawdowns(server, member, latest, positions):
     if positions.balance is None or not positions.currency:
         return {}
-    node_id = member["node_id"]
+    node_id, portfolio_id = member["node_id"], member["portfolio_id"]
     node = next((node for node in server.nodes if node["id"] == node_id), {})
     if not node.get("portfolio_project_dir"):
         return {}
+    source = PortfolioSource(node)
     try:
-        return portfolio_valleys(
-            PortfolioSource(node),
-            {"portfolio_id": member["portfolio_id"], "portfolio_type": latest.get("portfolio_type"),
-             "account": {"currency": positions.currency}},
-            getattr(server, "live_account_scheduler_settings", {}),
-            through=HISTORICAL_RISK_CUTOFF, reference_lot=HISTORICAL_RISK_LOT, include_excluded=True,
-        )
-    except (OSError, ValueError, sqlite3.Error) as exc:
-        sys.stderr.write(f"[carteras] histórico de {node_id}/#{member['portfolio_id']}: {exc}\n")
+        detail = source.saved_portfolio_detail(portfolio_id, "full_history")["portfolio"]
+    except (KeyError, OSError, ValueError, sqlite3.Error) as exc:
+        sys.stderr.write(f"[carteras] histórico de {node_id}/#{portfolio_id}: {exc}\n")
         return {}
+    rows = detail.get("members") or []
+    if any(row.get("variant_key") for row in rows):
+        rows = [row for row in rows if row.get("variant_key") == str(latest.get("portfolio_type") or "")]
+    settings = getattr(server, "live_account_scheduler_settings", {})
+    found = {}
+    for row in rows:
+        try:
+            measured = _equity_drawdown(
+                source, row, portfolio_id, bool(detail.get("manual_portfolio")), positions.currency, settings,
+            )
+        except (OSError, SyntaxError, TypeError, ValueError) as exc:
+            sys.stderr.write(f"[carteras] DD de {_member_set_name(row)} en {node_id}/#{portfolio_id}: {exc}\n")
+            measured = None
+        if measured:
+            found[composite(_member_strategy_id(row), _member_set_name(row))] = measured
+    return found
 
 
 def _audit_profile(server, member, latest):
@@ -294,7 +339,7 @@ def _risk(drawdown, lot, positions, rule):
 
     El lote es el dato: el observado o el que mete el usuario. El paso del
     bróker no entra. El DD es el `dd_001` del Excel de autolote y, si la
-    estrategia no figura en él, el de los reportes históricos.
+    estrategia no figura en él, el DD máximo de equity de sus reportes.
     """
     excel = rule.get("dd_001")
     maximum = excel if excel else drawdown.get("max_drawdown")
@@ -307,7 +352,7 @@ def _risk(drawdown, lot, positions, rule):
         "drawdown_source": "autolot" if excel else "reports",
         "target_percent": target,
         "target_lot": _finite(positions.balance * (target / 100) * HISTORICAL_RISK_LOT / maximum),
-        "history_through": "" if excel else drawdown.get("history_through") or "",
+        "report_period": "" if excel else drawdown.get("period") or "",
     }
 
 

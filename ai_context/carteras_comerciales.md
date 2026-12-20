@@ -77,11 +77,22 @@ Editar guarda una corrección en `live_accounts/wallet_strategy_lots.json` por
 cartera, cuenta, portafolio y candidato. Solo afecta a Estrategias, muestra
 la marca «Manual» y admite volver a la lectura automática. Mejorar queda vacía.
 
-Desde el 2026-12-20, «Riesgo DD máx.» mide la peor caída acumulada de
-los cierres históricos de cada estrategia con corte inclusivo el 01-06-2026.
-Usa los reportes del portafolio de origen (histórico manual o base y robustez
-de UBS), normaliza el resultado a 0,01 lotes y a la moneda de la cartera,
-y aplica el último saldo del sondeo de esa cartera.
+«Riesgo DD máx.» usa el **DD histórico** de cada estrategia a 0,01 lotes, en
+la moneda de la cartera, y el último saldo del sondeo. **DD histórico no es el
+valle**: el valle es la peor caída de la suma de cierres y no ve el flotante;
+el DD histórico es el «drawdown máximo de equity» del reporte MT5, que sí lo
+incluye. Hasta el 2026-12-20 la columna usaba el valle (corte 01-06-2026) y el
+usuario lo corrigió: con el valle el US30_VOL_M15_c de Port_Prop_ICT salía con
+5,23 € y su DD histórico es 9,70 €.
+
+- Portafolio UBS: el `max_equity_dd_001` guardado, que ya es el peor tramo
+  (Base 2020-2024, Robustez 2025-2026 o Final Tick). Es **por unidad**, y la
+  unidad es el lote mínimo del símbolo: 0,01 en EURUSD, pero 0,10 en US30, DE40
+  o US500 de ICTrading. Se pasa a 0,01 con `lote / unidades` del miembro
+  (97,02 por unidad de 0,10 → 9,70 a 0,01). Coincide con el «DD riesgo máx.» de
+  Generación dividido entre su lote, porque ahí manda el flotante.
+- Portafolio manual: el drawdown máximo de equity del reporte del `.set`,
+  dividido por su lote fijo (si el reporte mezcla lotes, no se calcula).
 
 La fórmula es siempre `riesgo = DD a 0,01 × (lote / 0,01) / saldo`, y el
 lote es el dato. El DD es el `dd_001` del Excel de autolote de la auditoría (el
@@ -107,9 +118,11 @@ Una estrategia sin fila en el Excel cae al lote leído aunque su portafolio sea
 de fórmula. Las correcciones manuales guardadas en un portafolio de fórmula se
 conservan en el fichero pero no se aplican.
 
-Los reportes manuales de Profalgo_Robo tienen ventana hasta el 22-05-2026.
-La robustez de Port_Prop_ICT llega al 01-06-2026. La celda indica la fecha
-real de cobertura y muestra un guion cuando falta algún dato del cálculo.
+El Excel de Profalgo_Robo **no** coincide con el DD histórico de sus reportes
+manuales (medido el 2026-12-20): DaytradePro_EURUSD 150 frente a 149,58, pero
+Gold_a 30 frente a 124,86 y NAS_VOL_M15_C 110 frente a 20,32. Se respeta el
+Excel porque es lo que recibe el bot; la diferencia es del Excel, no del cálculo.
+La celda muestra un guion cuando falta algún dato.
 
 Estrategias usa el resaltado rojo de Análisis para las exclusiones vigentes de
 la variante del portafolio. Muestra su fecha y, si figura en la memoria, su
