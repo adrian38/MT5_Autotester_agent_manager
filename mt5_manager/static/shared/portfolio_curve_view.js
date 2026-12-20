@@ -18,6 +18,11 @@ window.PortfolioCurveView = (() => {
 
   const day = value => (value ? String(value).slice(0, 10) : '');
 
+  // Parte del saldo que se lleva un valle; sin saldo no se enseña nada.
+  const ofBalance = (depth, balance) => (Number(balance) > 0
+    ? (Number(depth) / Number(balance) * 100).toLocaleString('es-ES', {maximumFractionDigits: 2}) + ' %'
+    : '');
+
   // --- La curva -----------------------------------------------------------
   function points(curve) {
     return (curve || [])
@@ -114,18 +119,21 @@ window.PortfolioCurveView = (() => {
       + `${table.head}</tr></thead><tbody>${table.rows(valley)}</tbody></table></div>`;
   }
 
-  function paint(target, valleys, selected, kind = 'strategies') {
+  function paint(target, valleys, selected, kind = 'strategies', balance = 0) {
     const valley = valleys[Math.min(selected, valleys.length - 1)];
+    const percent = item => ofBalance(item.depth, balance);
     const recovered = valley.recovered_at
       ? `recuperado el ${esc(day(valley.recovered_at))}`
       : '<strong>sin recuperar</strong>';
     const tabs = valleys.map((item, index) =>
       `<button type="button" data-valley="${index}" class="${index === selected ? '' : 'secondary'}">`
-      + `<span>Valle ${index + 1}</span><strong>−${esc(number(item.depth))}</strong></button>`
+      + `<span>Valle ${index + 1}</span><strong>−${esc(number(item.depth))}</strong>`
+      + (balance ? `<small>${esc(percent(item))} del balance</small>` : '') + '</button>'
     ).join('');
     target.innerHTML = `<div class="portfolio-history-valley-tabs">${tabs}</div>`
       + '<div class="portfolio-history-valley-head">'
-      + `<h3>−${esc(number(valley.depth))}</h3>`
+      + `<h3>−${esc(number(valley.depth))}`
+      + (balance ? ` <small class="valley-balance">· ${esc(percent(valley))} del balance actual</small>` : '') + '</h3>'
       + `<p class="subtitle">Desde el ${esc(day(valley.started_at))} `
       + `(máximo ${esc(number(valley.peak))}), fondo el ${esc(day(valley.trough_at))}, ${recovered}.</p>`
       + '</div>'
@@ -133,6 +141,7 @@ window.PortfolioCurveView = (() => {
   }
 
   // `options.breakdown`: 'strategies' (por defecto), 'portfolios', 'blame' o 'none'.
+  // `options.balance`: si llega, cada valle dice qué parte de ese saldo es.
   function mountValleys(target, valleys, options = {}) {
     if (!target) return;
     const rows = valleys || [];
@@ -148,12 +157,13 @@ window.PortfolioCurveView = (() => {
         const button = event.target.closest('button[data-valley]');
         if (!button) return;
         paint(target, JSON.parse(target.dataset.valleys || '[]'), Number(button.dataset.valley),
-          target.dataset.breakdown);
+          target.dataset.breakdown, Number(target.dataset.balance || 0));
       });
     }
     target.dataset.valleys = JSON.stringify(rows);
     target.dataset.breakdown = options.breakdown || 'strategies';
-    paint(target, rows, 0, target.dataset.breakdown);
+    target.dataset.balance = String(Number(options.balance) > 0 ? Number(options.balance) : 0);
+    paint(target, rows, 0, target.dataset.breakdown, Number(target.dataset.balance));
   }
 
   return {renderCurve, mountValleys};

@@ -193,6 +193,16 @@ nodo, así que el lote de la cuenta se pasa antes al de ese bróker con
 RoboForex suma `lote / 5`. A diferencia del riesgo, aquí se aplica siempre,
 también si el DD sale del Excel, porque los cierres son siempre del reporte.
 
+Debajo de la curva va el **profit cerrado por mes** (año × mes, por fecha de
+cierre) de enero de 2025 al corte del 1 de junio de 2026, lo que pidió el
+usuario el 2026-12-20 (`MONTHLY_FROM_YEAR`); junio sólo cuenta su primer día y
+los meses posteriores al corte salen con guion, no con cero. Cada valle dice
+también qué **% del balance actual** es: el último saldo del sondeo de la cuenta
+(`balance` de la respuesta, el mismo del riesgo). Con el sondeo del 18-12-2026,
+2025 suma 24.827,65 €, 2026 hasta el corte 10.662,80 € (febrero −42,84 €) y el
+peor valle, 957 €, es el 15,15 % de 6.318,59 €. El % lo pinta
+`portfolio_curve_view.js` con `mountValleys(..., {balance})`; sin saldo no sale.
+
 Quedan fuera, listadas en «Fuera del cálculo»: las excluidas (la cartera ya no
 las opera), las que no tienen lote, las que no tienen reporte y las que no
 tienen cambio de divisa. Con el sondeo del 18-12-2026, Cartera_Profalgo_IC_Prop

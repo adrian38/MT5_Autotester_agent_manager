@@ -66,6 +66,12 @@ class WalletHistoryTests(unittest.TestCase):
         self.assertEqual({row["name"]: row["share"] for row in worst["portfolios"]},
                          {"Gold · Profalgo": 66.7, "Silver · Prop": 33.3})
 
+    def test_monthly_calendar_starts_in_2025_and_counts_each_close_by_month(self):
+        trades = [(day("2024-12-31"), 99.0), (day("2025-01-10"), 5.0), (day("2025-01-20"), -1.255),
+                  (day("2026-05-29"), 7.0), (day("2026-06-01"), 2.0)]
+        self.assertEqual(history.monthly(trades), {"2025": {"1": 3.75}, "2026": {"5": 7.0, "6": 2.0}})
+        self.assertEqual(history.combine(self.lots(), self.measured())["monthly"], {})
+
     def test_single_portfolio_labels_omit_the_portfolio(self):
         lots = self.lots()
         lots["portfolios"] = lots["portfolios"][:1]
@@ -79,6 +85,15 @@ class WalletHistoryTests(unittest.TestCase):
         measured["robo/full_history/19"]["Gold|Gold.set"] = {"lot": 0.01, "depths": None, "missing_rate": "USD"}
         result = history.combine(lots, measured)
         self.assertIn({"name": "Gold · Profalgo", "reason": "missing_rate", "currency": "USD"}, result["omitted"])
+
+    def test_history_carries_the_current_balance_and_the_cutoff(self):
+        with (
+            patch.object(history.wallet_lots, "wallet_strategy_lots", return_value={**self.lots(), "balance": 6_318.59}),
+            patch.object(history, "_measured_trades", return_value=self.measured()),
+        ):
+            result = history.wallet_history(SimpleNamespace(), {"portfolios": []})
+        self.assertEqual((result["balance"], result["currency"], result["through"]), (6_318.59, "EUR", "2026-06-01"))
+        self.assertEqual(result["drawdown"], 18)
 
     def test_route_serves_the_history_of_the_wallet(self):
         sent = []

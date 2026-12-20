@@ -18,9 +18,14 @@ from datetime import datetime, timezone
 from math import fsum
 from typing import Any
 
+from ..portfolio.portfolio_curve_math import monthly_from_trades
 from . import live_account_wallet_lots as wallet_lots
 from . import live_account_wallets
 from .live_account_wallet_curves import measure
+
+#: El calendario mensual empieza aquí y termina en el corte (`VALLEY_CUTOFF`):
+#: de enero de 2025 al 1 de junio de 2026, lo que pidió el usuario el 2026-12-20.
+MONTHLY_FROM_YEAR = 2025
 
 
 def _measured_trades(server: Any, wallet: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -51,6 +56,15 @@ def _label(strategy: dict[str, Any], portfolio: dict[str, Any], several: bool) -
     return f"{strategy['name']} · {name}" if several else strategy["name"]
 
 
+def monthly(trades: list) -> dict[str, dict[str, float]]:
+    """Profit cerrado por mes, contado por la fecha de cierre, desde `MONTHLY_FROM_YEAR`."""
+    found = monthly_from_trades([trade for trade in trades if trade[0].year >= MONTHLY_FROM_YEAR])
+    return {
+        str(year): {str(month): round(value, 2) for month, value in sorted(months.items())}
+        for year, months in sorted(found.items())
+    }
+
+
 def combine(lots: dict[str, Any], measured: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """Suma el backtest de cada estrategia al lote de Estrategias y lo mide."""
     members: dict[str, list] = {}
@@ -76,7 +90,7 @@ def combine(lots: dict[str, Any], measured: dict[str, dict[str, Any]]) -> dict[s
         **curve, "net": round(fsum(profit for _, profit in trades), 2),
         "start": curve["curve"][0]["time"] if curve["curve"] else "",
         "end": curve["curve"][-1]["time"] if curve["curve"] else "",
-        "strategies": len(members), "omitted": omitted,
+        "strategies": len(members), "omitted": omitted, "monthly": monthly(trades),
     }
 
 
@@ -85,5 +99,7 @@ def wallet_history(server: Any, wallet: dict[str, Any]) -> dict[str, Any]:
     return {
         "calculated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "currency": lots["currency"], "through": wallet_lots.VALLEY_CUTOFF.isoformat(),
+        # El último saldo del sondeo: la pantalla dice qué parte de él es cada valle.
+        "balance": lots["balance"],
         **combine(lots, _measured_trades(server, wallet)),
     }

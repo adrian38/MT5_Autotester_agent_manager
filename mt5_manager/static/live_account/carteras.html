@@ -54,6 +54,9 @@
     .wallet-improve-omitted { margin: 0; padding: 12px 18px; }
     .wallet-improve-omitted summary { cursor: pointer; color: var(--muted); }
     .wallet-improve-omitted ul { margin: 10px 0 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
+    /* Los catorce huecos del mensual caben en escritorio sin el ancho mínimo de 78px. */
+    .wallet-improve .manual-monthly-table :is(th, td) { min-width: 0; padding-inline: 6px; font-size: 13px; }
+    @media (max-width: 900px) { .wallet-improve .manual-monthly-table :is(th, td) { min-width: 64px; } }
     /* Los nombres de estrategia son largos: se parten y las cifras no. */
     #wallet-improve-valleys .universe-table { table-layout: fixed; }
     #wallet-improve-valleys .universe-table :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
@@ -215,6 +218,14 @@
             <p class="subtitle">Cierres del backtest de cada estrategia a 0,01 multiplicados por su lote de Estrategias, sumados por fecha
               de cierre en la moneda de la cuenta. Mismo corte que «Valle máx.»; cambiar un lote en Estrategias cambia esta curva.</p></div></div>
           <div id="wallet-improve-curve" class="audit-analysis-chart" aria-label="Net histórico de la cartera"></div>
+        </section>
+        <section class="panel-card audit-analysis-section">
+          <div class="panel-title"><div><p class="eyebrow">MENSUAL</p><h2>Profit cerrado por mes</h2>
+            <p id="wallet-improve-monthly-note" class="subtitle"></p></div></div>
+          <div class="universe-table-wrap"><table class="universe-table manual-monthly-table">
+            <thead><tr><th>Año</th><th>Ene</th><th>Feb</th><th>Mar</th><th>Abr</th><th>May</th><th>Jun</th><th>Jul</th><th>Ago</th><th>Sep</th><th>Oct</th><th>Nov</th><th>Dic</th><th>Total</th></tr></thead>
+            <tbody id="wallet-improve-monthly"></tbody>
+          </table></div>
         </section>
         <section class="panel-card audit-analysis-section">
           <div class="panel-title"><div><p class="eyebrow">VALLES</p><h2>Los cinco peores valles del histórico</h2>
