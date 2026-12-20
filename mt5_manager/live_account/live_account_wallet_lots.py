@@ -34,7 +34,8 @@ TARGET_RISK_PERCENT = 3
 #: Lotes del bróker de la cuenta que equivalen a un lote del bróker donde se
 #: midió el DD, por símbolo. La plata de ICTrading lleva cinco veces el
 #: contrato de la de RoboForex: 0,01 de ICTrading son 0,05 de RoboForex (lo
-#: dijo el usuario el 2026-12-20). Sin entrada, los lotes valen lo mismo.
+#: dijo el usuario el 2026-12-20). Sin entrada, los lotes valen lo mismo: US500,
+#: US30 y DE40 llevan el mismo contrato en los dos (confirmado ese mismo día).
 LOT_EQUIVALENCES = {("ICTRADING", "ROBOFOREX", "XAGUSD"): 5.0}
 BROKER_NAMES = {"ICTRADING": "ICTrading", "ROBOFOREX": "RoboForex"}
 

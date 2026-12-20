@@ -200,10 +200,10 @@ suma 37 estrategias del 02-01-2020 al 29-05-2026: net 94.209,65 EUR y peor
 valle 957,00 EUR (11 al 14-05-2026, 32,8 % de US30_VOL_M15_c de Port_Prop_ICT).
 Fuera sólo la plata XAGUSD de Port_Prop_ICT, que está excluida.
 
-**Sin confirmar:** sólo la plata tiene equivalencia. Port_Prop_ICT copia índices
-de ICTrading a RoboForex (US500 a 4,5 lotes aporta 8.122 € de ese net); si el
-contrato de esos índices difiere entre brókeres, el net está mal en esa
-proporción. Una línea más en `LOT_EQUIVALENCES` cuando el usuario la confirme.
+**Los índices no llevan equivalencia.** Port_Prop_ICT copia índices de
+ICTrading a RoboForex (US500 a 4,5 lotes aporta 8.122 € de ese net). El usuario
+confirmó el 2026-12-20 que US500, US30 y DE40 tienen el mismo contrato en los
+dos brókeres, así que su lote se suma tal cual. Sólo la plata cambia.
 
 ## Atribución anterior por cuenta comercial
 
