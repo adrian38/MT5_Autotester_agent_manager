@@ -142,6 +142,9 @@ peor que ninguno: quien lo lea creerá que ya ha visto lo que hay.
 - `live_account_autolot_month_lot.md`: por qué la media del backtest de una
   cuenta con autolote se mide al lote de **cada mes** y no al declarado, de
   dónde sale ese lote y qué cambió en las cuatro carteras reales.
+- `live_audit_cuenta_real_mt4.md`: una cartera manual puede leer su cuenta real
+  de la MT4 del agente (`source_terminal`); el tester sigue en MT5. Contrato,
+  lector del Statement y por qué es un fichero aparte.
 - `mt4_de_axi_no_tiene_pestanas_estandar.md`: el MT4 de Axi dibuja las pestañas
   del Terminal en un control MFC propio y su menú sólo abre si el clic declara
   el botón; el mapa de paneles y cómo volver a medirlo.

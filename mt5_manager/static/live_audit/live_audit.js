@@ -363,6 +363,23 @@ function passwordSource(reference) {
   return reference ? ` data-password-source="${escapeHtml(passwordUrl(reference))}"` : '';
 }
 
+// Sólo una cartera manual puede leer su cuenta real de una MT4: es la única que
+// se audita contra un EA que corre fuera de las MT5 del agente. El tester no
+// cambia, sigue en MT5; lo que cambia es de dónde sale el historial real.
+function isManualPortfolio(portfolioId) {
+  return Boolean(portfolioRow(portfolioId)?.manual_portfolio);
+}
+
+function sourceTerminal(profile) {
+  return isManualPortfolio(profile.portfolio_id) && profile.source_terminal === 'mt4' ? 'mt4' : 'mt5';
+}
+
+function sourceTerminalMarkup(profile) {
+  if (!isManualPortfolio(profile.portfolio_id)) return '';
+  const current = sourceTerminal(profile);
+  return `<label>Terminal de la cuenta real<select data-field="source_terminal">${option('mt5', 'MetaTrader 5', current)}${option('mt4', 'MetaTrader 4 · terminal MT4 del agente', current)}</select><small>Sólo carteras manuales. Con MT4 el agente lee el historial nativo de su terminal MT4; el tester sigue en MT5.</small></label>`;
+}
+
 function profileMarkup(auditId) {
   const profile = {...defaults, ...(profiles[String(auditId)] || {})};
   const id = Number(profile.portfolio_id || 0);
@@ -398,6 +415,7 @@ function profileMarkup(auditId) {
     <div class="live-audit-account-grid">
       <fieldset class="live-audit-account">
         <legend>Cuenta real · extraer información</legend>
+        ${sourceTerminalMarkup(profile)}
         <label>Cuenta para este uso<select data-saved-account-role="source">${savedAccountOptions(sourceReference, sourceSaved)}</select></label>
         <label>Login real<input data-field="source_login" inputmode="numeric" pattern="[0-9]*" maxlength="32" autocomplete="off" value="${escapeHtml(profile.source_login)}" data-original-value="${escapeHtml(profile.source_login)}" required></label>
         <label>Servidor real<input data-field="source_server" maxlength="160" autocomplete="off" value="${escapeHtml(profile.source_server)}" data-original-value="${escapeHtml(profile.source_server)}" required></label>
@@ -489,6 +507,7 @@ function readCard(card) {
     source_saved_account_id: card.querySelector('[data-saved-account-role="source"]').value,
     source_login: field('source_login').value.trim(),
     source_server: field('source_server').value.trim(),
+    source_terminal: isManualPortfolio(portfolioForAudit(card.dataset.profileId)) && field('source_terminal')?.value === 'mt4' ? 'mt4' : 'mt5',
     tester_saved_account_id: card.querySelector('[data-saved-account-role="tester"]').value,
     tester_login: field('tester_login').value.trim(),
     tester_server: field('tester_server').value.trim(),

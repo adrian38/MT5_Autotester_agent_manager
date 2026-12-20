@@ -18,6 +18,7 @@ from xml.etree import ElementTree
 from portfolio_manager.mt5_report import parse_report
 
 from ..common import load_json
+from ..live_account.live_account_mt4_report import is_mt4_report, raw_deals_from_mt4
 from .live_audit_lot_schedule import scheduled_lot
 
 
@@ -236,19 +237,30 @@ def import_workbook(payload: Any) -> dict[str, Any]:
 def balance_history_from_html(contents: bytes) -> list[dict[str, Any]]:
     if not contents:
         raise ValueError("El informe nativo de la cuenta real está vacío")
-    with tempfile.TemporaryDirectory(prefix="mt5-autolot-") as folder:
-        path = Path(folder) / "real_account_report.html"
-        path.write_bytes(contents)
-        report = parse_report(path)
     history = [
         {"time": deal.timestamp.isoformat(), "balance": float(deal.balance)}
-        for deal in report.raw_deals
+        for deal in _raw_deals(contents)
         if math.isfinite(float(deal.balance)) and float(deal.balance) != 0.0
     ]
     history.sort(key=lambda item: item["time"])
     if not history:
         raise ValueError("El HTML nativo de MT5 no contiene el saldo histórico necesario para el autolote")
     return history
+
+
+def _raw_deals(contents: bytes) -> list[Any]:
+    """Los apuntes con saldo, de MT5 o del Statement de MT4.
+
+    Una cartera manual puede leer su cuenta real de una MT4, y su HTML no lo
+    entiende `parse_report`. `raw_deals_from_mt4` rehace el saldo hacia atrás
+    desde el `Balance` del Summary, apuntes de caja incluidos.
+    """
+    if is_mt4_report(contents):
+        return raw_deals_from_mt4(contents)
+    with tempfile.TemporaryDirectory(prefix="mt5-autolot-") as folder:
+        path = Path(folder) / "real_account_report.html"
+        path.write_bytes(contents)
+        return list(parse_report(path).raw_deals)
 
 
 def cached_balance_history(

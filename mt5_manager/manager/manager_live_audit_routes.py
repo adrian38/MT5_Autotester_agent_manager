@@ -295,6 +295,13 @@ def run_payload(handler, node_id: str, node: dict[str, Any], audit_id: str) -> d
     if audit_id not in state.get("configured_audit_ids", []):
         raise ValueError(f"Guarda la configuración completa del uso {audit_id}")
     profile = dict((state.get("profiles") or {}).get(audit_id) or {})
+    # Un agente sin portar no conoce `source_terminal`, lo ignora y entra por la
+    # API de MT5 con la cuenta de la MT4: falla con un error que no dice nada.
+    if profile.get("source_terminal") == "mt4" and not capabilities.get("live_audit_mt4_source"):
+        raise ValueError(
+            "El agente aún no sabe leer la cuenta real desde una MT4; reinícialo "
+            "cuando termine su trabajo actual."
+        )
     credentials = handler.server.live_audit_settings.credentials(node_id, audit_id)
     restore = handler.server.live_audit_settings.restore_credentials(node_id)
     if not restore:

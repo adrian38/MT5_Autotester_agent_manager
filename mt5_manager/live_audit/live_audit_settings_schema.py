@@ -67,6 +67,9 @@ DEFAULT_LIVE_AUDIT_PROFILE: dict[str, Any] = {
     "live_trading": False,
     "source_login": "",
     "source_server": "",
+    # De qué terminal sale el historial real. MT4 sólo lo ofrece la pantalla a
+    # las carteras manuales; el tester sigue siendo MT5 siempre.
+    "source_terminal": "mt5",
     "tester_login": "",
     "tester_server": "",
     "active_job_policy": "pause_resume",
@@ -119,6 +122,7 @@ _FLOAT_LIMITS = {
     "drawdown_deviation_warning_pct": (0.0, 10_000.0),
 }
 _BOOL_FIELDS = ("live_trading", "use_multiterminal")
+SOURCE_TERMINALS = ("mt5", "mt4")
 _LEGACY_SCHEDULE_KEYS = {
     "sync_interval_minutes",
     "daily_audit_time",
@@ -466,6 +470,11 @@ def _normalize_enum_fields(value: dict[str, Any], normalized: dict[str, Any]) ->
         normalized["portfolio_type"] = normalized["portfolio_type"].lower()
         if normalized["portfolio_type"] not in {"aggressive", "balanced", "conservative"}:
             raise ValueError("portfolio_type debe ser aggressive, balanced o conservative")
+    if "source_terminal" in value:
+        terminal = _text(value["source_terminal"], "source_terminal", 8).lower() or "mt5"
+        if terminal not in SOURCE_TERMINALS:
+            raise ValueError("source_terminal debe ser mt5 o mt4")
+        normalized["source_terminal"] = terminal
     if "execution_delay_mode" in value:
         delay_mode = _text(value["execution_delay_mode"], "execution_delay_mode", 32).lower()
         if delay_mode not in {"none", "measured", "fixed"}:
