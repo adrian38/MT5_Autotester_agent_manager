@@ -228,7 +228,11 @@ class WalletRoutesTests(unittest.TestCase):
 
     def test_wallet_risk_uses_the_copied_lot_and_only_closes_through_the_cutoff(self):
         wallet = self.wallet_lot_fixture(balance=1_000)
-        next(node for node in self.manager.nodes if node["id"] == "ic")["portfolio_project_dir"] = "mock"
+        for node in self.manager.nodes:
+            node["portfolio_project_dir"] = "mock"
+        self.profile["autolot"] = {"enabled": True, "rules": {"Breakout": {"dd_001": 999, "risk_pct": 3}}}
+        copy_profile = self.manager.live_audit_settings.state("ic")["profiles"]["copy"]
+        copy_profile["autolot"] = {"enabled": True, "rules": {"Breakout": {"dd_001": 999, "risk_pct": 5}}}
         report = SimpleNamespace(
             currency="EUR", backtest_end="2026-06-02",
             trades=[
@@ -248,7 +252,13 @@ class WalletRoutesTests(unittest.TestCase):
                 "manual_portfolio": True, "members": [{"candidate_id": "manual:1", "set_name": "Breakout.set"}],
             }}
             url = path + "?wallet=" + wallet["id"]
-            rows = self.request(url)["portfolios"][1]["strategies"]
+            direct, copied = self.request(url)["portfolios"]
+            configured = direct["strategies"][0]
+            self.assertEqual(configured["lot"], 0.07)
+            self.assertEqual(configured["historical_risk"], {
+                "percent": 3.0, "configured": True, "max_drawdown_at_001": 12.5, "history_through": "2026-06-01",
+            })
+            rows = copied["strategies"]
             self.assertEqual(rows[0]["historical_risk"], {
                 "percent": 40.0, "max_drawdown_at_001": 12.5, "history_through": "2026-06-01",
             })

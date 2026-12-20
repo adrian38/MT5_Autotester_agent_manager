@@ -10,6 +10,7 @@ from typing import Any
 
 from ..common import load_json, safe_int, save_json
 from ..live_audit.live_audit_archive import LiveAuditArchive, composite
+from ..live_audit.live_audit_autolot import rules_by_strategy
 from ..live_audit.live_audit_comment_links import comment_key
 from ..live_audit.live_audit_core import _member_set_name, _member_strategy_id
 from ..live_audit.live_audit_exclusions import current_excluded_members, exclusion_rows
@@ -226,8 +227,32 @@ def _historical_drawdowns(server, member, latest, positions):
         return {}
 
 
-def _risk(drawdown, lot, positions):
+def _configured_risk_rules(server, member, latest, sets, positions):
+    audit_id = latest.get("audit_key")
+    if not audit_id:
+        return {}
+    node_id = member["node_id"]
+    try:
+        profile = (server.live_audit_settings.state(node_id).get("profiles") or {}).get(audit_id, {})
+        account = identity(profile.get("source_login"), profile.get("source_server"))
+        settings = profile.get("autolot") or {}
+        if account != positions.identity or not settings.get("enabled"):
+            return {}
+        return rules_by_strategy(settings, [
+            {"candidate_id": candidate, "set_name": name} for candidate, name in sets
+        ])
+    except (OSError, ValueError) as exc:
+        sys.stderr.write(f"[carteras] riesgo configurado de {node_id}/#{member['portfolio_id']}: {exc}\n")
+        return {}
+
+
+def _risk(drawdown, lot, positions, configured_percent):
     maximum = drawdown.get("max_drawdown")
+    if configured_percent is not None:
+        return {
+            "percent": configured_percent, "configured": True, "max_drawdown_at_001": maximum,
+            "history_through": drawdown.get("history_through"),
+        }
     if maximum is None or lot is None or positions.balance is None:
         return None
     percent = (lot / HISTORICAL_RISK_LOT) * (maximum / positions.balance) * 100
@@ -236,9 +261,9 @@ def _risk(drawdown, lot, positions):
     } if isfinite(percent) else None
 
 
-def _strategies(latest, lots, adjustments, exclusions, drawdowns, positions):
+def _strategies(sets, lots, adjustments, exclusions, drawdowns, positions, risk_rules):
     rows = []
-    for candidate, set_name in _strategy_sets(latest, exclusions):
+    for candidate, set_name in sets:
         name = set_name or candidate
         _, observed, opened_at, symbol = lots.get(candidate, (None, None, "", ""))
         manual = adjustments.get(candidate)
@@ -247,7 +272,10 @@ def _strategies(latest, lots, adjustments, exclusions, drawdowns, positions):
             "candidate_id": candidate, "name": name[:-4] if name.casefold().endswith(".set") else name,
             "lot": lot, "lot_is_manual": manual is not None,
             "opened_at": opened_at, "symbol": symbol,
-            "historical_risk": _risk(drawdowns.get(composite(candidate, set_name), {}), lot, positions),
+            "historical_risk": _risk(
+                drawdowns.get(composite(candidate, set_name), {}), lot, positions,
+                risk_rules.get(candidate, {}).get("risk_pct"),
+            ),
         })
         if exclusion := exclusions.get(candidate):
             rows[-1]["exclusion"] = exclusion
@@ -267,13 +295,16 @@ def portfolio_lots(server, member, positions, adjustments):
             source = _source_positions(archive, node, executions, source_account, positions)
             operations = _wallet_operations(source, source_account, positions, key, member)
             lots = _latest_lots(operations, member.get("start_on") or "")
+    exclusions = _portfolio_exclusions(server, member, latest)
+    sets = _strategy_sets(latest, exclusions)
     return {
         "key": key, "node_id": member["node_id"], "portfolio_id": member["portfolio_id"],
         "name": member.get("name") or "", "audit_id": str(latest.get("audit_key") or ""),
         "audited_at": _moment(latest),
         "strategies": _strategies(
-            latest, lots, adjustments.get(key, {}), _portfolio_exclusions(server, member, latest),
+            sets, lots, adjustments.get(key, {}), exclusions,
             _historical_drawdowns(server, member, latest, positions), positions,
+            _configured_risk_rules(server, member, latest, sets, positions),
         ),
     }
 

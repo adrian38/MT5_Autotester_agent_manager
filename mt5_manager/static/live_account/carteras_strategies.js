@@ -74,10 +74,15 @@ window.WalletStrategies = (() => {
         cell.title = 'Requiere lote, saldo e histórico de la estrategia';
         return;
       }
+      cell.textContent = percentFormat.format(risk.percent / 100);
+      const basis = risk.configured ? 'Riesgo configurado para la estrategia' : 'Riesgo al lote mostrado';
+      if (!risk.history_through) {
+        cell.title = basis + ' · Histórico sin lectura';
+        return;
+      }
       const end = risk.history_through.split('-').reverse().join('/');
       const money = new Intl.NumberFormat('es-ES', {style: 'currency', currency: account.currency});
-      cell.textContent = percentFormat.format(risk.percent / 100);
-      cell.title = `Histórico hasta el ${end} · DD a 0,01 lotes ${money.format(risk.max_drawdown_at_001)} · Saldo ${money.format(account.balance)}`;
+      cell.title = `${basis} · Reportes hasta el ${end} · DD a 0,01 lotes ${money.format(risk.max_drawdown_at_001)} · Saldo ${money.format(account.balance)}`;
     }
 
     function strategyRow(strategy, account, edit) {
