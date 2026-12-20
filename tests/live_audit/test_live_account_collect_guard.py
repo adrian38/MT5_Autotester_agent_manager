@@ -66,8 +66,11 @@ class GuardBase(unittest.TestCase):
         # lleva por delante a las siguientes: se suelta pase lo que pase.
         self.addCleanup(live_account_collect_lock._COLLECTING.discard, "axi")
 
-    def fake_launch(self, _server, _node, node_id, *_args, **_extra) -> None:
+    def fake_launch(self, _server, _node, node_id, *_args, **extra) -> str:
         self.launched.append(node_id)
+        if cita := extra.get("cita"):
+            self.runs.update(self.runs.key(node_id, cita), outcome="running")
+        return "launched"
 
 
 class WealthButtonTests(GuardBase):

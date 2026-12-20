@@ -415,3 +415,17 @@ Ahora `/api/live-audit-activity` publica además `wealth_revision`
 común emite `live-account-wealth-updated` cuando cambia y Patrimonio escucha
 sólo ése. No enciende la fila «Cuentas en real actualizadas»: el final de la
 relectura ya lo pinta la fila del manager.
+
+## Los avisos de vigilancia no son lanzamientos (2026-12-20)
+
+La relectura manual de las 12:21 lanzó AXI, RoboForex y Vantage. ICTrading tenía
+su cuenta fuera de «Sumar» y sólo generó avisos de espera agotada y recuperación
+al consultar el estado. Su última tanda registrada era la diaria del 18 de
+diciembre. Durante una recogida, el intervalo corto se aplicaba a todos los
+agentes y podía confirmar una incidencia transitoria en pocos segundos.
+
+Entre vueltas ordinarias, el intervalo de cinco segundos sólo consulta los
+agentes con una tanda pendiente de recogida. Una incidencia de conexión exige
+tres fallos y al menos un minuto desde el primero. Los avisos de inicio y final
+de Patrimonio identifican la relectura. Los de conexión identifican la
+vigilancia y el botón sólo cuenta lanzamientos aceptados.

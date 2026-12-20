@@ -578,7 +578,9 @@ def tick(server: Any) -> None:
         if not watched_audit_ids(state):
             continue
         audits, issue, message = node_live_audits(node, node_id)
-        record_node_issue(server, node, node_id, issue, message)
+        # Si contestó el inventario, un fallo del estado general bloquea
+        # lanzamientos, pero no confirma una pérdida de contacto con el agente.
+        record_node_issue(server, node, node_id, issue if audits is None else "", message)
         if audits is not None:
             record_transitions(server, node, node_id, state, audits)
         if audits is None or issue:

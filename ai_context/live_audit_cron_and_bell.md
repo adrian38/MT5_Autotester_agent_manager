@@ -330,6 +330,8 @@ a las 12:10:19. El vigilante consulta primero `/api/v1/live-audits`: si el
 agente confirma un cierre y falla la consulta posterior de `/api/v1/status`,
 registra el cierre con los datos ya leídos. El lanzamiento de otra auditoría
 sigue esperando la confirmación de capacidad del agente.
+Si el inventario de auditorías responde, un fallo posterior del estado general
+se registra en el log y no cuenta como pérdida de contacto en la campana.
 
 ## Una desconexión exige tres sondeos fallidos (2026-10-20)
 

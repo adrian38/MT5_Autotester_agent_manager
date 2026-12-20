@@ -1,15 +1,11 @@
-"""El proceso del manager: configuracion, coordinadores y planificador.
-
-Se arma por pasos con nombre en vez de un `__init__` de 123 lineas. El hilo de
-la auditoria en vivo **vigila siempre y lanza solo si el interruptor esta
-puesto**: ver el comentario de `_start_live_audit_scheduler`.
-"""
+"""Configuración, coordinadores y planificadores del proceso del manager."""
 from __future__ import annotations
 import json
 import os
 import sqlite3
 import sys
 import threading
+import time
 from datetime import datetime, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -240,23 +236,27 @@ class ManagerServer(ThreadingHTTPServer):
     def _live_account_schedule_loop(self) -> None:
         if self.live_account_stop.wait(_LIVE_AUDIT_INTERNAL_STARTUP_DELAY_SECONDS):
             return
+        next_full_poll = 0.0
+        woken = False
         while not self.live_account_stop.is_set():
+            now = time.monotonic()
+            active_nodes = live_account_ingest.pending_collection_nodes(self)
+            full_poll = now >= next_full_poll or (woken and not active_nodes)
+            if full_poll:
+                next_full_poll = now + _LIVE_AUDIT_INTERNAL_CHECK_INTERVAL_SECONDS
             try:
-                live_account_watch.tick(self)
+                if full_poll or active_nodes:
+                    live_account_watch.tick(self, node_ids=None if full_poll else active_nodes)
             except Exception as exc:
                 sys.stderr.write(f"[live-account-scheduler] {exc}\n")
             try:
-                # Después de recoger, no antes: así la relectura ve cerrado el
-                # sondeo que ella misma pidió la vuelta anterior.
                 live_account_wealth_watch.tick(self)
             except Exception as exc:
                 sys.stderr.write(f"[wealth-scheduler] {exc}\n")
-            interval = (
-                _LIVE_ACCOUNT_ACTIVE_CHECK_INTERVAL_SECONDS
-                if live_account_ingest.pending_collection(self)
-                else _LIVE_AUDIT_INTERNAL_CHECK_INTERVAL_SECONDS
-            )
-            self.live_account_wakeup.wait(interval)
+            interval = max(0.0, next_full_poll - time.monotonic())
+            if live_account_ingest.pending_collection_nodes(self):
+                interval = min(interval, _LIVE_ACCOUNT_ACTIVE_CHECK_INTERVAL_SECONDS)
+            woken = self.live_account_wakeup.wait(interval)
             self.live_account_wakeup.clear()
 
     def live_account_scheduler_state(self) -> dict[str, Any]:

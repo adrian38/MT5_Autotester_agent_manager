@@ -51,8 +51,6 @@ def setUpModule() -> None:
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
 
-
-
 class InventoryTests(unittest.TestCase):
     def setUp(self) -> None:
         self.folder = tempfile.TemporaryDirectory()
@@ -187,11 +185,11 @@ class WatchTests(unittest.TestCase):
     def test_a_running_snapshot_keeps_the_manager_on_the_short_poll(self) -> None:
         server = self.server()
         key = server.live_account_runs.key("axi", live_account_ingest.SNAPSHOT_KEY)
-        self.assertFalse(live_account_ingest.pending_collection(server))
+        self.assertEqual(set(), live_account_ingest.pending_collection_nodes(server))
         server.live_account_runs.update(key, outcome="running")
-        self.assertTrue(live_account_ingest.pending_collection(server))
+        self.assertEqual({"axi"}, live_account_ingest.pending_collection_nodes(server))
         server.live_account_runs.update(key, outcome="success", manager_status="done")
-        self.assertFalse(live_account_ingest.pending_collection(server))
+        self.assertEqual(set(), live_account_ingest.pending_collection_nodes(server))
 
     def test_with_the_switch_the_due_snapshot_is_launched(self) -> None:
         server = self.server(enabled=True)
@@ -444,15 +442,18 @@ class WatchTests(unittest.TestCase):
         self.assertIn("falta portar", event["message"])
         self.assertFalse([row for row in self.requests if row[0] == "POST"])
 
-    def test_a_single_timeout_is_not_a_disconnection(self) -> None:
+    def test_quick_timeouts_do_not_confirm_a_connection_incident(self) -> None:
         server = self.server(enabled=True)
 
         def node_request(node, method, path, payload=None, timeout=10):
             raise TimeoutError("se agotó el tiempo")
 
-        with mock.patch("mt5_manager.manager.manager_http.node_request", node_request):
-            live_account_watch.tick(server, NOW)
-            live_account_watch.tick(server, NOW)
+        with (
+            mock.patch("mt5_manager.manager.manager_http.node_request", node_request),
+            mock.patch.object(live_account_watch.time, "time", side_effect=[100, 112, 128, 161]),
+        ):
+            for _ in range(3):
+                live_account_watch.tick(server, NOW)
             self.assertEqual(server.events(), [])
             live_account_watch.tick(server, NOW)
         self.assertEqual(server.events()[0]["kind"], "account_snapshot_node_unavailable")

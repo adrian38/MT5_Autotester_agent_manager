@@ -94,8 +94,8 @@ class WatchTickTests(unittest.TestCase):
             return answer(node, method, path, payload, timeout)
 
         with mock.patch("mt5_manager.manager.manager_http.node_request", side_effect=request):
-            live_audit_watch.tick(server)
-            live_audit_watch.tick(server)
+            for _ in range(3):
+                live_audit_watch.tick(server)
 
         self.assertEqual([], posted)
         self.assertEqual("success", server.live_audit_runs.record(key)["outcome"])

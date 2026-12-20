@@ -25,7 +25,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from cryptography.fernet import Fernet
 
 from mt5_manager.live_account import (
-    live_account_inventory, live_account_watch, live_account_wealth_watch,
+    live_account_expectation_refresh, live_account_ingest, live_account_inventory,
+    live_account_watch, live_account_wealth_watch,
 )
 from mt5_manager.live_account.live_account_alternate import LiveAccountAlternateStore
 from mt5_manager.live_account.live_account_archive import LiveAccountArchive
@@ -235,6 +236,19 @@ class QueueTests(WealthCronBase):
 
 
 class ScopeTests(WealthCronBase):
+    def test_short_poll_only_contacts_agents_with_a_snapshot_pending(self) -> None:
+        self.server.nodes.append({"id": "ic", "name": "ICTrading"})
+        self.runs.update(self.runs.key("axi", SNAPSHOT_KEY), outcome="running", owner="__wealth__")
+        with (
+            mock.patch.object(live_account_inventory, "node_accounts", return_value=self.accounts),
+            mock.patch.object(live_account_watch, "node_snapshot", return_value=({"status": "extracting"}, "", "")) as snapshot,
+            mock.patch.object(live_account_expectation_refresh, "refresh_expectations"),
+        ):
+            live_account_watch.tick(
+                self.server, SATURDAY, node_ids=live_account_ingest.pending_collection_nodes(self.server),
+            )
+        snapshot.assert_called_once_with(NODE, "axi")
+
     def test_only_the_accounts_that_add_up_are_reread(self) -> None:
         """Una relectura cuesta una terminal y nueve megas por cuenta.
 
@@ -275,6 +289,16 @@ class ScopeTests(WealthCronBase):
             answer = live_account_wealth_watch.run_now(self.server)
         self.assertEqual(answer["launched"], [])
         self.assertIn("ocupado", answer["skipped"][0]["reason"])
+
+    def test_the_manual_run_does_not_count_a_failed_launch(self) -> None:
+        with (
+            mock.patch.object(live_account_inventory, "node_accounts", return_value=self.accounts),
+            mock.patch.object(live_account_wealth_watch, "node_busy", return_value=""),
+            mock.patch.object(live_account_wealth_watch, "_launch", return_value="failed"),
+        ):
+            answer = live_account_wealth_watch.run_now(self.server)
+        self.assertEqual([], answer["launched"])
+        self.assertEqual("axi", answer["skipped"][0]["node_id"])
 
     def test_the_state_says_what_each_agent_is_doing_with_the_appointment(self) -> None:
         self.tick(job="running")

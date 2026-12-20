@@ -84,20 +84,21 @@ MANAGER_SNAPSHOT_STATUSES = frozenset({"collecting", "finalizing"})
 """Fases posteriores al agente que todavía forman parte del mismo sondeo."""
 
 
-def pending_collection(server: Any) -> bool:
-    """Si hay una tanda que exige volver a preguntar o que el manager termina."""
+def pending_collection_nodes(server: Any) -> set[str]:
+    """Agentes cuya tanda exige volver a preguntar o que el manager termina."""
     runs = getattr(server, "live_account_runs", None)
     if runs is None:
-        return False
+        return set()
     suffix = f"/{SNAPSHOT_KEY}"
-    return any(
-        key.endswith(suffix)
+    return {
+        key.removesuffix(suffix)
+        for key, record in runs.state().items()
+        if key.endswith(suffix)
         and (
             str(record.get("outcome") or "") == "running"
             or str(record.get("manager_status") or "") in MANAGER_SNAPSHOT_STATUSES
         )
-        for key, record in runs.state().items()
-    )
+    }
 
 
 def manager_rows(server: Any) -> list[dict[str, Any]]:
@@ -401,7 +402,7 @@ def _settle_collection(
         "snapshot_id": str(state.get("snapshot_id") or ""),
         "accounts": read, "movements": movements, "failed": failed, "stale": stale,
         "carried": carried,
-        "period": period, "status": status, "outcome": outcome,
+        "period": period, "status": status, "outcome": outcome, "owner": owner,
     }
 
 

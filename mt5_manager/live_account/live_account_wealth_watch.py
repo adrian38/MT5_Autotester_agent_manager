@@ -354,8 +354,12 @@ def run_now(server: Any) -> dict[str, Any]:
         if not node_id or not summing_readings(server, node_id):
             continue
         reason = node_busy(server, node, node_id)
-        if not reason and _launch(server, node, node_id, now.isoformat(), now) == "busy":
-            reason = BUSY_REJECTION
+        if not reason:
+            result = _launch(server, node, node_id, now.isoformat(), now)
+            if result == "busy":
+                reason = BUSY_REJECTION
+            elif result == "failed":
+                reason = "El agente no aceptó la relectura. Consulta el aviso del intento."
         if reason:
             skipped.append({"node_id": node_id, "reason": reason})
             continue

@@ -18,6 +18,7 @@ como fallo un rechazo que ya sabíamos (`live_account_terminals`).
 from __future__ import annotations
 
 import sys
+import time
 import urllib.error
 from datetime import datetime, timezone
 from typing import Any
@@ -38,8 +39,10 @@ from ..manager import manager_http
 from ..common import utc_now
 from .live_account_ingest import DAILY_KEY, SNAPSHOT_KEY
 from .live_account_snapshot import RUNNING_SNAPSHOT_STATUSES
+from .live_account_wealth import WEALTH_KEY
 
 _NODE_UNAVAILABLE_CONFIRMATION_POLLS = 3
+_NODE_UNAVAILABLE_CONFIRMATION_SECONDS = 60
 """Lo mismo que en el cron de auditoría: un timeout no es una desconexión."""
 
 UNFINISHED_OUTCOMES = {"failed", "partial", "stale"}
@@ -115,24 +118,29 @@ def record_node_issue(
     if code:
         if previous:
             return
+        now = time.time()
+        first_failure = float(record.get("watch_first_failure_at") or now)
         failures += 1
-        runs.update(key, watch_failures=failures)
-        if code != "old_runtime" and failures < _NODE_UNAVAILABLE_CONFIRMATION_POLLS:
+        runs.update(key, watch_failures=failures, watch_first_failure_at=first_failure)
+        if code != "old_runtime" and (
+            failures < _NODE_UNAVAILABLE_CONFIRMATION_POLLS
+            or now - first_failure < _NODE_UNAVAILABLE_CONFIRMATION_SECONDS
+        ):
             return
         runs.update(key, watch_issue=code, watch_message=message)
         server.live_audit_notifications.add(
             "warning" if code == "old_runtime" else "error",
-            f"El sondeo de cuentas no puede consultar {name}", message,
+            f"Vigilancia de cuentas sin respuesta en {name}", message,
             node_id=node_id, node_name=name, kind="account_snapshot_node_unavailable",
         )
         return
     if not previous and not failures:
         return
-    runs.update(key, watch_issue="", watch_message="", watch_failures=0)
+    runs.update(key, watch_issue="", watch_message="", watch_failures=0, watch_first_failure_at=0)
     if previous:
         server.live_audit_notifications.add(
-            "success", f"El sondeo de cuentas vuelve a ver {name}",
-            "El agente ya responde y las citas pendientes vuelven a poder lanzarse.",
+            "success", f"Conexión de la vigilancia de cuentas restablecida en {name}",
+            "El agente vuelve a responder a las consultas de estado.",
             node_id=node_id, node_name=name, kind="account_snapshot_node_recovered",
         )
 
@@ -187,12 +195,7 @@ de rojo manda a mirar un fallo que no existe.
 def announce_collected(
     server: Any, node: dict[str, Any], node_id: str, collected: dict[str, Any],
 ) -> None:
-    """Un aviso por sondeo terminado, con lo que entró y lo que no.
-
-    Es el «ya está» del sondeo: entre el clic y esto pasa el rato que el agente
-    tarda en entrar y salir de cada cuenta, y hasta aquí no hay serie nueva que
-    mirar. Va siempre, también cuando no entró nada.
-    """
+    """Publica qué leyó la tanda una vez recogidos los informes."""
     name = str(node.get("name") or node_id)
     failed, stale = collected["failed"], collected.get("stale") or []
     carried = list(collected.get("carried") or [])
@@ -215,13 +218,17 @@ def announce_collected(
             "es la misma tanda releída y el agente no ha vuelto a entrar."
         )
     outcome = str(collected.get("outcome") or "")
+    wealth = collected.get("owner") == WEALTH_KEY
+    title = "Relectura del patrimonio" if wealth else "Sondeo de cuentas"
+    ending = ("detenida" if wealth else "detenido") if outcome == "stopped" else (
+        "terminada" if wealth else "terminado"
+    )
     server.live_audit_notifications.add(
         # Un fallo ya avisado no vuelve a pintar: el final sigue siendo
         # `partial` y el diario lo reintenta, pero avisar dos veces de lo
         # mismo enseña a no mirar. Lo de esta pasada manda sobre el perdón.
         "info" if carried and not fresh else LEVELS_BY_OUTCOME.get(outcome, "warning"),
-        f"Sondeo de cuentas {'detenido' if outcome == 'stopped' else 'terminado'}: "
-        f"{name}", detail,
+        f"{title} {ending}: {name}", detail,
         node_id=node_id, node_name=name, kind="account_snapshot_collected",
     )
 
@@ -419,8 +426,9 @@ def _launched(
         owner=cita, outcome="running", last_status="queued",
     )
     start, end = period
+    title = "Relectura del patrimonio lanzada" if cita == WEALTH_KEY else "Sondeo de cuentas lanzado"
     server.live_audit_notifications.add(
-        "info", f"Sondeo de cuentas lanzado en {common['node_name']}",
+        "info", f"{title} en {common['node_name']}",
         f"{accounts} cuenta(s), periodo {start or 'desde el principio'} a {end} · "
         f"{reason or live_account_schedule.schedule_label(server.live_account_scheduler_settings)}",
         **common,
@@ -538,7 +546,7 @@ def launch_due(
     )
 
 
-def tick(server: Any, now: datetime | None = None) -> None:
+def tick(server: Any, now: datetime | None = None, *, node_ids: set[str] | None = None) -> None:
     """Una vuelta: una lectura por nodo, recogida siempre, lanzamiento si toca.
 
     Y, cuando algún nodo ha entregado, el refresco del cambio de divisa. Va al
@@ -552,7 +560,7 @@ def tick(server: Any, now: datetime | None = None) -> None:
         if server.live_account_stop.is_set():
             return
         node_id = str(node.get("id") or "")
-        if not node_id:
+        if not node_id or (node_ids is not None and node_id not in node_ids):
             continue
         accounts = live_account_inventory.node_accounts(server, node_id)
         # Un agente sin tarjetas propias puede tener trabajo igual: una tarjeta
