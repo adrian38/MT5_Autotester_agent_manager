@@ -182,6 +182,19 @@ class JobTests(unittest.TestCase):
                                       "max_multiple": 2}, WALLET)
         self.assertEqual(value["locked"], ["ic/full_history/2"])
 
+    def test_both_engines_finish_and_v2_reports_its_bound(self):
+        engine = job_module.WalletOptimizer(self.server)
+        nets = {}
+        for key in ("v1", "v2"):
+            engine.start(WALLET, {"engine": key, "max_valley_pct": 20, "max_multiple": 3})
+            job = self.wait(engine)["job"]
+            self.assertEqual(job["status"], "completed", job["error"])
+            self.assertTrue(any(line.endswith("Motor: " + job_module.ENGINES[key]["label"]) for line in job["log"]))
+            nets[key] = job["best"]["net"]
+        self.assertIsNotNone(job["best"]["bound"])
+        self.assertGreaterEqual(nets["v2"], nets["v1"] - 0.01)
+        self.assertEqual([row["key"] for row in engine.state(WALLET)["engines"]], ["v2", "v1"])
+
     def test_runs_saves_and_reopens_the_improved_wallet(self):
         engine = job_module.WalletOptimizer(self.server)
         engine.start(WALLET, {"locked": ["ic/full_history/2"], "max_valley_pct": 20, "max_multiple": 3})
@@ -266,3 +279,82 @@ class RouteTests(unittest.TestCase):
         state = self.request("/api/carteras/optimizar/borrar", {"wallet": "w1", "id": saved["id"]})
         self.assertEqual(state["proposals"], [])
         self.assertTrue(self.request("/carteras_optimize.js").startswith(b"// El motor de Mejorar"))
+
+
+class LinearEngineTests(unittest.TestCase):
+    def test_simplex_solves_a_known_program_and_detects_infeasible_cuts(self):
+        from mt5_manager.live_account.live_account_wallet_optimizer_lp import Infeasible, Simplex
+
+        # máx. 3x + 2y; x + y ≤ 4; x + 3y ≤ 6; 0 ≤ x ≤ 3; 0 ≤ y ≤ 10 → x = 3, y = 1, valor 11.
+        simplex = Simplex([3.0, 2.0], [3.0, 10.0])
+        simplex.add([1.0, 1.0], 4.0)
+        simplex.add([1.0, 3.0], 6.0)
+        x, y = simplex.solution()
+        self.assertAlmostEqual(x, 3.0)
+        self.assertAlmostEqual(y, 1.0)
+        self.assertAlmostEqual(simplex.value, 11.0)
+        trial = simplex.clone()
+        with self.assertRaises(Infeasible):
+            trial.add([-1.0, 0.0], -3.5)  # x ≥ 3,5 con x ≤ 3
+        self.assertAlmostEqual(simplex.solution()[0], 3.0)
+
+    def test_deepest_valleys_are_ordered_and_the_first_is_the_drawdown(self):
+        from mt5_manager.live_account.live_account_wallet_optimizer_lp import deepest_valleys
+
+        curve = [0.0, 5.0, 1.0, 6.0, 4.0, 9.0, 2.0, 3.0]
+        self.assertEqual(deepest_valleys(curve, 0.5, 5), [(7.0, 5, 6), (4.0, 1, 2), (2.0, 3, 4)])
+        self.assertEqual(deepest_valleys(curve, 0.5, 5)[0][0], valley(curve))
+        self.assertEqual(deepest_valleys(curve, 7.0, 5), [])
+
+    def test_matches_the_brute_force_optimum_on_a_small_grid(self):
+        from itertools import product
+
+        from mt5_manager.live_account.live_account_wallet_optimizer_lp import LinearSearch
+
+        items = strategies(locked=("d",))
+        limit = Search(items, Limits(10_000.0)).drawdown * 1.2
+        engine = LinearSearch(items, Limits(limit, max_multiple=3.0))
+        result = engine.run()
+        grids = [
+            [round(LOT_STEP * units, 2) for units in range(1, round(item.lot * 3 / LOT_STEP) + 1)] if not item.locked else [item.lot]
+            for item in items
+        ]
+        best = max(
+            (official_net(items, lots), lots) for lots in product(*grids) if official(items, lots) <= limit
+        )
+        self.assertTrue(result.feasible)
+        self.assertLessEqual(result.drawdown, limit + 1e-6)
+        self.assertGreaterEqual(result.bound + 1e-6, best[0])
+        self.assertGreaterEqual(result.net, best[0] * 0.995)
+        self.assertEqual(result.lots["d"], 0.02)
+
+    def test_beats_or_ties_the_local_search_and_respects_the_grid(self):
+        from mt5_manager.live_account.live_account_wallet_optimizer_lp import LinearSearch
+
+        items = strategies()
+        for factor in (0.6, 1.0, 1.5):
+            limit = Search(items, Limits(10_000.0)).drawdown * factor
+            v1 = Search(items, Limits(limit)).run()
+            v2 = LinearSearch(items, Limits(limit)).run()
+            self.assertGreaterEqual(v2.net, v1.net - 1e-6)
+            self.assertLessEqual(v2.drawdown, limit + 1e-6)
+            for item in items:
+                self.assertAlmostEqual(v2.lots[item.key] / LOT_STEP, round(v2.lots[item.key] / LOT_STEP), places=6)
+
+    def test_reports_no_solution_and_honours_cancel(self):
+        from mt5_manager.live_account.live_account_wallet_optimizer_lp import LinearSearch
+
+        result = LinearSearch(strategies(locked=("a", "b", "c")), Limits(0.01)).run()
+        self.assertFalse(result.feasible)
+        self.assertIsNone(result.bound)
+        with self.assertRaises(OptimizationCancelled):
+            LinearSearch(strategies(), Limits(10_000.0), cancelled=lambda: True).run()
+
+    def test_job_runs_each_engine_and_rejects_an_unknown_one(self):
+        with self.assertRaises(ValueError):
+            job_module.normalize({"engine": "v9", "max_valley_pct": 10, "max_multiple": 3}, WALLET)
+        self.assertEqual(job_module.normalize({"max_valley_pct": 10, "max_multiple": 3}, WALLET)["engine"], "v2")
+
+
+def official_net(items, lots):
+    return sum(lot * sum(profit for _, profit in item.trades) for item, lot in zip(items, lots))

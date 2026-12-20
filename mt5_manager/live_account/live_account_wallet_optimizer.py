@@ -45,7 +45,7 @@ class OptimizationCancelled(RuntimeError):
     """El usuario detuvo la mejora."""
 
 
-class _MoveLimit(RuntimeError):
+class MoveLimit(RuntimeError):
     """Se alcanzó `MAX_MOVES`."""
 
 
@@ -78,6 +78,8 @@ class Snapshot:
     feasible: bool
     phase: str = ""
     progress: float = 0.0
+    #: El net del óptimo con lotes continuos (motor v2): ningún reparto en pasos de 0,01 lo supera.
+    bound: float | None = None
 
 
 def columns(strategies: list[Strategy]) -> list[list[float]]:
@@ -136,6 +138,7 @@ class Search:
         self.curve = self._curve(self.lots)
         self.moves = 0
         self.progress = 0.0
+        self.bound: float | None = None
 
     # ----------------------------------------------------------- rejilla
 
@@ -158,6 +161,14 @@ class Search:
             if lot:
                 curve = list(map(add, curve, map(mul, column, repeat(lot))))
         return curve
+
+    def reset(self, lots: list[float]) -> None:
+        """Parte de otro reparto (el del motor v2); los fijos conservan su lote."""
+        self.lots = [
+            strategy.lot if strategy.locked else round(lot, 6)
+            for strategy, lot in zip(self.strategies, lots)
+        ]
+        self.curve = self._curve(self.lots)
 
     def movable(self) -> list[int]:
         return [index for index, strategy in enumerate(self.strategies) if not strategy.locked]
@@ -193,7 +204,7 @@ class Search:
             lots={strategy.key: round(lot, 6) for strategy, lot in zip(self.strategies, self.lots)},
             net=self.net, drawdown=self.drawdown, moves=self.moves,
             feasible=self.drawdown <= self.limits.max_drawdown + EPSILON,
-            phase=phase, progress=self.progress,
+            phase=phase, progress=self.progress, bound=self.bound,
         )
 
     def _apply(self, moves: list[tuple[int, float]], phase: str) -> None:
@@ -209,7 +220,7 @@ class Search:
         self.log(f"{changes} · net {money_text(self.net - before, True)} → {money_text(self.net)} · valle {money_text(self.drawdown)}")
         self.notify(self.snapshot(phase))
         if self.moves >= MAX_MOVES:
-            raise _MoveLimit
+            raise MoveLimit
 
     def _check(self) -> None:
         if self.cancelled():
@@ -235,21 +246,48 @@ class Search:
                 best, best_score = [(index, delta)], score
         return best
 
-    def repair(self) -> bool:
-        """Baja el valle hasta el tope recortando lotes; False si con los fijos no se puede."""
+    def repair(self, fine: bool = False) -> bool:
+        """Baja el valle hasta el tope recortando lotes; False si con los fijos no se puede.
+
+        La v1 recorta de 0,16 hacia 0,01 sin volver atrás. Con `fine` (la v2,
+        que recorta un redondeo a unos céntimos del tope) cada recorte usa el
+        paso que hace falta y no más.
+        """
         limit = self.limits.max_drawdown
         if self.drawdown <= limit + EPSILON:
             return True
         self.log(f"El reparto de partida tiene un valle de {money_text(self.drawdown)}, por encima de {money_text(limit)}: recortando")
         start = self.drawdown
-        for size in STEP_SIZES:
-            while self.drawdown > limit + EPSILON:
+        sizes = iter(STEP_SIZES)
+        size = next(sizes)
+        while self.drawdown > limit + EPSILON:
+            if fine:
+                needed = self._repair_size()
+                move = next(filter(None, map(self._repair_move, (step for step in STEP_SIZES if step <= needed))), None)
+            else:
                 move = self._repair_move(size)
-                if move is None:
-                    break
-                self.progress = 0.1 * min(1.0, (start - self.drawdown) / max(start - limit, EPSILON))
-                self._apply(move, "Recortando")
+                while move is None and (size := next(sizes, None)) is not None:
+                    move = self._repair_move(size)
+            if move is None:
+                break
+            self.progress = 0.1 * min(1.0, (start - self.drawdown) / max(start - limit, EPSILON))
+            self._apply(move, "Recortando")
         return self.drawdown <= limit + EPSILON
+
+    def _repair_size(self) -> int:
+        """El paso del próximo recorte: tantos pasos como hacen falta con el que más alivia.
+
+        Lejos del tope se recorta a pasos grandes; a unos céntimos, de 0,01 en
+        0,01. Recortar 0,16 lotes para quitar diez céntimos de valle tiraba
+        el net que el redondeo había ganado.
+        """
+        move = self._repair_move(1)
+        if move is None:
+            return 1
+        _net, moved = self.measure(move)
+        relief = max(self.drawdown - moved, EPSILON)
+        needed = (self.drawdown - self.limits.max_drawdown) / relief
+        return max((size for size in STEP_SIZES if size <= needed), default=1)
 
     # ----------------------------------------------------------- mejorar
 
@@ -310,6 +348,21 @@ class Search:
             self._apply(move, f"Pasos de {lot_text(size * LOT_STEP)}")
             accepted += 1
 
+    def improve(self, sizes: tuple[int, ...], band: tuple[float, float]) -> None:
+        """Vueltas por los tamaños de paso hasta que ninguna mueve nada."""
+        width = (band[1] - band[0]) / len(sizes)
+        for round_number in range(ROUNDS):
+            moved = 0
+            for position, size in enumerate(sizes):
+                if round_number == 0:
+                    low, high = band[0] + width * position, band[0] + width * (position + 1)
+                else:
+                    low, high = band[1], min(0.99, band[1] + 0.04)
+                self.progress = low
+                moved += self._climb(size, (low, high))
+            if not moved:
+                return
+
     def run(self) -> Snapshot:
         """Repara si hace falta y mejora; devuelve el mejor reparto encontrado."""
         self.log(f"Partida (lotes a 0,01): net {money_text(self.net)} · valle {money_text(self.drawdown)} · tope {money_text(self.limits.max_drawdown)}")
@@ -318,16 +371,8 @@ class Search:
             if not self.repair():
                 self.log("Con los portafolios fijos el valle no baja hasta el tope: no hay reparto que lo cumpla")
                 return self.snapshot("Sin reparto posible")
-            for round_number in range(ROUNDS):
-                moved = 0
-                for position, size in enumerate(STEP_SIZES):
-                    low = 0.1 + 0.85 * position / len(STEP_SIZES) if round_number == 0 else 0.95
-                    high = 0.1 + 0.85 * (position + 1) / len(STEP_SIZES) if round_number == 0 else 0.99
-                    self.progress = low
-                    moved += self._climb(size, (low, high))
-                if not moved:
-                    break
-        except _MoveLimit:
+            self.improve(STEP_SIZES, (0.1, 0.95))
+        except MoveLimit:
             self.log(f"Tope de {MAX_MOVES} movimientos alcanzado")
         self.progress = 1.0
         return self.snapshot("Terminado")
@@ -337,4 +382,5 @@ def describe(snapshot: Snapshot) -> dict[str, Any]:
     return {
         "net": round(snapshot.net, 2), "drawdown": round(snapshot.drawdown, 2),
         "moves": snapshot.moves, "feasible": snapshot.feasible, "phase": snapshot.phase,
+        "bound": round(snapshot.bound, 2) if snapshot.bound is not None else None,
     }

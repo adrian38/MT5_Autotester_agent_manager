@@ -226,34 +226,66 @@ defecto) y si se permite lote 0 (sacar la estrategia). Lo pidió el usuario el
 2026-12-20, con la comparación final actual frente a mejorada en valle, % del
 balance, net profit y net medio mensual.
 
-- **Misma cuenta que arriba.** El motor (`live_account_wallet_optimizer.py`)
-  usa los cierres a 0,01 de `measured_trades` y el lote de Estrategias, con la
+- **Misma cuenta que arriba.** Los dos motores
+  usan los cierres a 0,01 de `measured_trades` y el lote de Estrategias, con la
   misma equivalencia de contrato (`lot_factor`); la cartera mejorada se pinta
   con `history_payload` y `with_lots`, así que sus cifras son las de Mejorar
   con otro reparto. Las operaciones consecutivas del mismo signo se funden:
   con lotes ≥ 0 el tramo es monótono y el valle no cambia (hay prueba que lo
   compara con `drawdown` sobre lotes al azar).
-- **Por qué búsqueda local y no LP.** Con lotes libres, valle convexo y net
-  lineal es un programa lineal (formulación de drawdown de Chekhlov, Uryasev y
-  Zabarankin), pero no hay `scipy` en la imagen y los lotes van en pasos de
-  0,01. Pasos de 0,16 → 0,01, aceptando el movimiento con más net por euro de
-  valle añadido, y cuando nada cabe se pasa un paso de una estrategia a otra.
-  Si el reparto de partida ya pasa del tope, primero recorta.
-- **Medido con Cartera_Profalgo_IC_Prop (sondeo del 18-12-2026, tope 15 %,
-  saldo 6.318,59 €):** net 94.209,65 → 128.481,06 € con valle 947,12 €
-  (14,99 %; el de partida, 957 €, ya pasaba del 15 %), net medio mensual
-  1.223,50 → 1.668,59 €, 32 lotes cambiados, 13 s de búsqueda y 34 s de leer
-  los reportes. Con Profalgo_Robo fijo: 114.842,92 €. Variantes más
-  exhaustivas (pasos de 1, cruces de las 37) dan como mucho un 0,3 % más y
-  tardan hasta 8 veces lo mismo.
+- **Dos motores, a elegir en la pantalla** (`settings.engine`, guardado con
+  cada propuesta; las de antes del selector son de la v1). El usuario dijo el
+  mismo día que la v1 probaba pocas variantes y era «a palos», y pidió la v2.
+- **v1, búsqueda local** (`live_account_wallet_optimizer.py`): pasos de
+  0,16 → 0,01, aceptando el movimiento con más net por euro de valle añadido,
+  y cuando nada cabe pasa un paso de una estrategia a otra. Si el reparto de
+  partida ya pasa del tope, primero recorta de 0,16 hacia 0,01. La v2 recorta
+  con `repair(fine=True)`, que usa en cada recorte el paso que hace falta:
+  quitar 0,16 por diez céntimos de valle tiraba el net del redondeo. Ese
+  recorte no se le pone a la v1 porque le cambia el resultado, unas veces a
+  mejor y otras a peor (15 %: 128.481 → 125.663).
+- **v2, programación lineal** (`live_account_wallet_optimizer_lp.py`). Con
+  lotes libres el problema es lineal: la curva es lineal en los lotes y el
+  valle pide `Σ w_i (C_i[máximo] − C_i[fondo]) ≤ tope` para cada pareja
+  (formulación de Chekhlov, Uryasev y Zabarankin). Son millones de parejas, así
+  que va por **planos de corte**: se resuelve sin valles, se añaden como
+  restricción los 8 valles más hondos que pasan del tope y se vuelve a
+  resolver con **símplex dual** desde la base anterior. Símplex propio en
+  tabla densa (no hay `scipy` ni `numpy` en la imagen). Acaba en el óptimo
+  continuo, que es una **cota**: ningún reparto en pasos de 0,01 da más net,
+  y la pantalla dice a qué parte llega. Después lo lleva a 0,01 por
+  **inmersión** (clava la estrategia más cercana a su paso, reoptimiza las
+  demás y repite), al más cercano, hacia abajo y seis veces al azar
+  (Raghavan–Thompson); cada variante se recorta y se pule con la v1, con 20 s
+  de tope para las que no son las tres primeras. Mientras corta planos, cada
+  solución provisional se acerca por una recta desde un reparto que cumple
+  hasta el tope, así que siempre hay algo guardable.
+- **Medido con Cartera_Profalgo_IC_Prop (sondeo del 18-12-2026, saldo
+  6.318,59 €; net actual 94.209,65 € con valle 957 €):**
+
+  | Tope | Fijo | v1 | v2 | Cota continua | v2 frente a v1 |
+  | --- | --- | --- | --- | --- | --- |
+  | 10 % | — | 87.284 | 99.442 | 101.836 | +13,9 % |
+  | 15 % | — | 128.481 | 140.534 | 142.093 | +9,4 % |
+  | 15 % | Profalgo_Robo | 114.843 | 124.054 | 124.378 | +8,0 % |
+  | 20 % | — | 158.362 | 176.860 | 178.502 | +11,7 % |
+  | 20 % | Profalgo_Robo | 151.348 | 155.655 | 156.039 | +2,8 % |
+
+  La v2 llega al 97,6–99,8 % de la cota en 20–45 s (la v1, 8–18 s). Cuántas
+  variantes al azar se pulen depende del tiempo máximo, así que con la
+  máquina cargada el mismo caso puede dar unas décimas distinto (20 %: 176.860
+  y 177.772 en dos pasadas). Con el
+  10 % y Profalgo_Robo fijo no hay reparto: lo fijo ya pasa del tope. Las
+  variantes exhaustivas de la v1 (pasos de 1, cruces de las 37) no pasaban
+  de un 0,3 % más: el techo era el método, no el número de variantes.
 - **Trabajo de fondo** (`live_account_wallet_optimize_job.py`): una mejora a la
   vez por cartera, hilo con log, fase y fracción para la barra, igual que
   «Experimenta». Rutas en `manager/manager_wallet_optimize_routes.py`
   (`/api/carteras/optimizar`, `/resultado`, `/propuesta`, `iniciar`,
   `detener`, `guardar`, `borrar`); el coordinador se cuelga del servidor la
   primera vez, porque `manager_server.py` está en el techo de 600 líneas.
-- **Guardar** es posible a mitad de búsqueda: tras recortar, cada movimiento
-  aceptado cumple el tope. Una cartera mejorada guardada es un reparto con
+- **Guardar** es posible a mitad de búsqueda: en la v1, tras recortar, cada movimiento
+  aceptado cumple el tope; en la v2, el mejor reparto que cumple de cada vuelta. Una cartera mejorada guardada es un reparto con
   nombre en `live_accounts/wallet_lot_proposals.json` (con el último
   formulario de cada cartera); **no** cambia Estrategias ni el lote que opera la
   cuenta. Al abrirla se repinta con los lotes y cierres de hoy, y dice cuántas

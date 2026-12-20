@@ -22,12 +22,13 @@ from . import live_account_wallet_history as history
 from . import live_account_wallet_lots as wallet_lots
 from . import live_account_wallet_proposals as saved
 from .live_account_wallets import _portfolio_key
-from .live_account_wallet_optimizer import (
-    Limits, OptimizationCancelled, Search, Strategy, describe, money_text,
-)
+from .live_account_wallet_optimizer import Limits, OptimizationCancelled, Strategy, describe, money_text
+from .live_account_wallet_optimizer_lp import ENGINES
 
 LOG_LIMIT = 2000
-DEFAULTS: dict[str, Any] = {"locked": [], "max_valley_pct": 15.0, "max_multiple": 3.0, "allow_zero": False}
+DEFAULTS: dict[str, Any] = {
+    "engine": next(iter(ENGINES)), "locked": [], "max_valley_pct": 15.0, "max_multiple": 3.0, "allow_zero": False,
+}
 
 
 def normalize(raw: dict[str, Any], wallet: dict[str, Any]) -> dict[str, Any]:
@@ -42,7 +43,11 @@ def normalize(raw: dict[str, Any], wallet: dict[str, Any]) -> dict[str, Any]:
     multiple = safe_float(raw.get("max_multiple"), float("nan"))
     if not isfinite(multiple) or not 1 <= multiple <= 20:
         raise ValueError("El lote máximo por estrategia va entre 1 y 20 veces el actual.")
-    return {"locked": locked, "max_valley_pct": pct, "max_multiple": multiple, "allow_zero": bool(raw.get("allow_zero"))}
+    engine = str(raw.get("engine") or DEFAULTS["engine"])
+    if engine not in ENGINES:
+        raise ValueError(f"Motor desconocido: {engine}")
+    return {"engine": engine, "locked": locked, "max_valley_pct": pct, "max_multiple": multiple,
+            "allow_zero": bool(raw.get("allow_zero"))}
 
 
 def candidates(lots: dict[str, Any], measured: dict[str, Any], locked: list[str]):
@@ -179,6 +184,7 @@ class WalletOptimizer:
         ]
         return {
             "wallet": wallet["id"], "portfolios": portfolios, "settings": job.settings if job else self.settings(wallet),
+            "engines": [{"key": key, "label": engine["label"]} for key, engine in ENGINES.items()],
             "job": job.state(lines) if job else None,
             "proposals": [saved.summary(row) for row in saved.proposals(self.server, wallet["id"])],
         }
@@ -215,8 +221,10 @@ class WalletOptimizer:
             self._prepare(job)
             settings = job.settings
             limits = Limits(job.context["limit"], settings["max_multiple"], settings["allow_zero"])
-            search = Search(job.context["strategies"], limits, notify=job.improved, log=job.write,
-                            cancelled=job.cancel.is_set)
+            engine = ENGINES[settings["engine"]]
+            job.write(f"Motor: {engine['label']}")
+            search = engine["search"](job.context["strategies"], limits, notify=job.improved, log=job.write,
+                                      cancelled=job.cancel.is_set)
             final = search.run()
             job.improved(final)
             status = "completed" if final.feasible else "infeasible"

@@ -34,6 +34,10 @@ window.WalletOptimize = (() => {
     let showingSaved = '';
     let logVisible = false;
     let currency = '';
+    let engines = new Map();
+    const engineLabel = key => engines.get(key) || key || '—';
+    // Las guardadas antes de existir el selector las hizo la v1, la única que había.
+    const savedEngine = row => row.settings?.engine || 'v1';
     let formFor = '';
     // Lanzada desde esta pantalla: la barra y el log se quedan a la vista al terminar.
     let ranHere = false;
@@ -45,6 +49,8 @@ window.WalletOptimize = (() => {
     const signed = (value, format) => (value > 0 ? '+' : value < 0 ? '−' : '') + format(Math.abs(value));
 
     function renderForm(state) {
+      form.elements.engine.replaceChildren(...state.engines.map(row => new Option(row.label, row.key)));
+      form.elements.engine.value = state.settings.engine;
       form.elements.max_valley_pct.value = state.settings.max_valley_pct;
       form.elements.max_multiple.value = state.settings.max_multiple;
       form.elements.allow_zero.checked = Boolean(state.settings.allow_zero);
@@ -63,13 +69,14 @@ window.WalletOptimize = (() => {
     function savedRow(row) {
       const line = document.createElement('tr');
       const unit = row.baseline?.currency || currency;
-      const cells = [row.name, new Date(row.created_at).toLocaleString('es-ES'),
+      const cells = [row.name, savedEngine(row), new Date(row.created_at).toLocaleString('es-ES'),
         '−' + money(row.drawdown, unit), money(row.net, unit), String(row.changed ?? '—')];
       for (const text of cells) {
         const element = document.createElement('td');
         element.textContent = text;
         line.append(element);
       }
+      line.children[1].title = engineLabel(savedEngine(row));
       const actions = document.createElement('td');
       const view = Object.assign(document.createElement('button'), {type: 'button', className: 'secondary', textContent: 'Ver'});
       view.addEventListener('click', () => showSaved(row));
@@ -102,7 +109,9 @@ window.WalletOptimize = (() => {
       byId('wallet-optimize-best').textContent = best && job.baseline
         ? 'Mejor reparto: net ' + money(best.net, currency) + ' (' + signed(best.net - job.baseline.net, value => money(value, currency))
           + ') · valle ' + money(best.drawdown, currency) + (balance ? ' (' + percent.format(best.drawdown / balance) + ')' : '')
-          + ' · tope ' + money(job.limit, currency) + ' · ' + best.moves + ' movimientos'
+          + ' · tope ' + money(job.limit, currency)
+          + (best.bound ? ' · óptimo continuo ' + money(best.bound, currency) + ' (llega al '
+            + percent.format(best.net / best.bound) + ')' : '')
         : '';
       const log = byId('wallet-optimize-log');
       log.textContent = job.log.length ? job.log.join('\n') : 'Sin líneas de log todavía.';
@@ -172,7 +181,7 @@ window.WalletOptimize = (() => {
       shownVersion = data.version;
       const live = job.status === 'running' ? 'Mejor reparto hasta ahora, la búsqueda sigue · ' : '';
       renderResult(data, 'Cartera mejorada',
-        live + data.changed + ' lotes cambiados · tope de valle ' + money(data.limit, data.currency)
+        live + 'Motor ' + engineLabel(job.settings.engine) + ' · ' + data.changed + ' lotes cambiados · tope de valle ' + money(data.limit, data.currency)
         + (data.feasible ? '' : ' · todavía por encima del tope'));
     }
 
@@ -184,6 +193,7 @@ window.WalletOptimize = (() => {
         const state = await request(base + '?wallet=' + encodeURIComponent(wallet));
         if (!isCurrent()) return;
         currency = state.job?.baseline?.currency || currency;
+        engines = new Map(state.engines.map(row => [row.key, row.label]));
         // El formulario se rellena una vez por cartera: una relectura no pisa lo que se está tecleando.
         if (first && formFor !== wallet) {
           renderForm(state);
@@ -206,7 +216,8 @@ window.WalletOptimize = (() => {
         const data = await request(base + '/propuesta?wallet=' + encodeURIComponent(wallet) + '&id=' + encodeURIComponent(row.id));
         if (!isCurrent() || showingSaved !== row.id) return;
         status.textContent = '';
-        renderResult(data, row.name, 'Guardada el ' + day(row.created_at) + ' · ' + data.changed + ' lotes cambiados'
+        renderResult(data, row.name, 'Guardada el ' + day(row.created_at) + ' · motor ' + engineLabel(savedEngine(row))
+          + ' · ' + data.changed + ' lotes cambiados'
           + (data.missing ? ' · ' + data.missing + ' estrategias ya no están en la cartera' : ''));
         result.scrollIntoView({behavior: 'smooth', block: 'start'});
       } catch (failure) {
@@ -236,7 +247,7 @@ window.WalletOptimize = (() => {
       status.textContent = '';
       try {
         await post('iniciar', {
-          max_valley_pct: Number(elements.max_valley_pct.value), max_multiple: Number(elements.max_multiple.value),
+          engine: elements.engine.value, max_valley_pct: Number(elements.max_valley_pct.value), max_multiple: Number(elements.max_multiple.value),
           allow_zero: elements.allow_zero.checked,
           locked: [...form.querySelectorAll('input[name="locked"]:checked')].map(box => box.value),
         });
