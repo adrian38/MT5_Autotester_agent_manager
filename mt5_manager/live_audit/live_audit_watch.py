@@ -106,33 +106,33 @@ compartida con el sondeo de cuentas."""
 def node_live_audits(
     node: dict[str, Any], node_id: str,
 ) -> tuple[dict[str, Any] | None, str, str]:
-    """Los usos del nodo y, si no se pudieron leer, código y explicación.
-
-    Un agente con el auditor anterior no cuenta como error: se anota y se
-    salta, porque lo que le falta es un reinicio, no configuracion.
-    """
+    """Devuelve los usos y una posible incidencia que impide lanzar auditorías."""
+    endpoint = "/api/v1/live-audits"
+    audits = None
     try:
-        status_status, node_state = manager_http.node_request(
-            node, "GET", "/api/v1/status", timeout=10,
-        )
-        capabilities = (
-            node_state.get("capabilities")
-            if status_status == 200 and isinstance(node_state, dict) else {}
-        )
-        if not isinstance(capabilities, dict) or not capabilities.get("live_audit_restore_account"):
-            message = "El agente tiene un auditor antiguo; hay que reiniciarlo o portarlo."
+        status, value = manager_http.node_request(node, "GET", endpoint, timeout=10)
+        if status != 200 or not isinstance(value, dict) or not isinstance(value.get("audits"), dict):
+            message = f"La consulta de auditorías devolvió HTTP {status} sin un inventario válido."
             sys.stderr.write(f"[live-audit-scheduler] {node_id}: {message}\n")
-            return None, "old_runtime", message
-        status, value = manager_http.node_request(node, "GET", "/api/v1/live-audits", timeout=10)
+            return None, "http_error", message
+        audits = value["audits"]
+        endpoint = "/api/v1/status"
+        status_status, node_state = manager_http.node_request(
+            node, "GET", endpoint, timeout=10,
+        )
     except (OSError, urllib.error.URLError, TimeoutError, ValueError) as exc:
-        message = f"No se pudo consultar el agente: {exc}"
+        message = f"No se pudo consultar el agente ({endpoint}): {exc}"
         sys.stderr.write(f"[live-audit-scheduler] {node_id}: {message}\n")
-        return None, "unreachable", message
-    if status != 200 or not isinstance(value, dict):
-        message = f"La consulta de auditorías devolvió HTTP {status}: {value}"
+        return audits, "unreachable", message
+    if status_status != 200 or not isinstance(node_state, dict):
+        message = f"La consulta de estado del agente devolvió HTTP {status_status}."
         sys.stderr.write(f"[live-audit-scheduler] {node_id}: {message}\n")
-        return None, "http_error", message
-    audits = value.get("audits") if isinstance(value.get("audits"), dict) else {}
+        return audits, "http_error", message
+    capabilities = node_state.get("capabilities")
+    if not isinstance(capabilities, dict) or not capabilities.get("live_audit_restore_account"):
+        message = "El agente tiene un auditor antiguo; hay que reiniciarlo o portarlo."
+        sys.stderr.write(f"[live-audit-scheduler] {node_id}: {message}\n")
+        return None, "old_runtime", message
     return audits, "", ""
 
 
@@ -579,9 +579,10 @@ def tick(server: Any) -> None:
             continue
         audits, issue, message = node_live_audits(node, node_id)
         record_node_issue(server, node, node_id, issue, message)
-        if audits is None:
+        if audits is not None:
+            record_transitions(server, node, node_id, state, audits)
+        if audits is None or issue:
             continue
-        record_transitions(server, node, node_id, state, audits)
         if node_account_snapshot_running(node):
             continue
         if launch_catch_up(server, node, node_id, state, audits):

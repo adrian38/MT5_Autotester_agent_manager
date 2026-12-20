@@ -81,6 +81,26 @@ class WatchTickTests(unittest.TestCase):
             server.live_audit_runs.record(LiveAuditRunState.key("n", "11"))["outcome"],
         )
 
+    def test_completion_is_announced_when_the_general_status_times_out(self) -> None:
+        server = FakeServer(self.root, audit_state(), enabled=True)
+        key = LiveAuditRunState.key("n", "11")
+        server.live_audit_runs.update(key, last_status="testing", outcome="running")
+        posted: list[object] = []
+        answer = self.node_answers({"11": {"status": "completed"}, "22": {"status": "idle"}}, posted)
+
+        def request(node, method, path, payload=None, timeout=0):
+            if path == "/api/v1/status":
+                raise TimeoutError("estado general")
+            return answer(node, method, path, payload, timeout)
+
+        with mock.patch("mt5_manager.manager.manager_http.node_request", side_effect=request):
+            live_audit_watch.tick(server)
+            live_audit_watch.tick(server)
+
+        self.assertEqual([], posted)
+        self.assertEqual("success", server.live_audit_runs.record(key)["outcome"])
+        self.assertEqual(["audit_completed"], [event["kind"] for event in server.events()])
+
     def test_a_failure_is_an_error_with_the_reason_of_the_agent(self) -> None:
         server = FakeServer(self.root, audit_state())
         with mock.patch(

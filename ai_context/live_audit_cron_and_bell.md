@@ -325,6 +325,12 @@ transición sólo se anuncia cuando se pasa de un estado de ejecución a uno
 final: la primera vuelta después de arrancar el manager se limita a recordar lo
 que ve, para no anunciar como recién hecha una auditoría de hace tres semanas.
 
+El 2026-12-20, la auditoría #67 de AXI terminó a las 12:05:21 y el aviso llegó
+a las 12:10:19. El vigilante consulta primero `/api/v1/live-audits`: si el
+agente confirma un cierre y falla la consulta posterior de `/api/v1/status`,
+registra el cierre con los datos ya leídos. El lanzamiento de otra auditoría
+sigue esperando la confirmación de capacidad del agente.
+
 ## Una desconexión exige tres sondeos fallidos (2026-10-20)
 
 El vigilante consulta cada nodo cada cinco minutos. Un único timeout de red —o
