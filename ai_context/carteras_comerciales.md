@@ -83,19 +83,30 @@ Usa los reportes del portafolio de origen (histórico manual o base y robustez
 de UBS), normaliza el resultado a 0,01 lotes y a la moneda de la cartera,
 y aplica el último saldo del sondeo de esa cartera.
 
-El riesgo objetivo es el 3 % y es un dato fijado por el usuario: los portafolios
-corren en UBS con OneChartSetup y «Max Risk per Strategy» al 3 %. El manual
-de UBS (9.8) dice que ese riesgo se aplica por estrategia y se mide con
-`HistoricalMaxDD` a 0,01 lotes, pero no da la fórmula ni el redondeo. La celda
-usa la relación de ese parámetro, con el 3 % como entrada:
-`lote teórico = saldo × 3 % × 0,01 / DD` y
-`riesgo = DD × (lote teórico / 0,01) / saldo`, que devuelve el 3 %.
-El lote mostrado (observado o manual) **no** entra: el 2026-12-20 se probó a
-medir sobre él y daba, por ejemplo, 1,74 % en dailyK (0,01 lotes ejecutados
-frente a 0,0172 teóricos), y el usuario lo rechazó. La diferencia no es un
-fallo de la fórmula: el bróker sólo admite lotes en pasos de 0,01, así que el
-0,0172 teórico se ejecuta como 0,01. El tooltip enseña el lote
-teórico, el DD y el saldo; un DD nulo o un reporte faltante deja un guion.
+La fórmula es siempre `riesgo = DD a 0,01 × (lote / 0,01) / saldo`, y el
+lote es el dato. El DD es el `dd_001` del Excel de autolote de la auditoría (el
+`HistoricalMaxDD` que recibe UBS) y, si la estrategia no figura, el de los
+reportes. El paso de 0,01 del bróker **no** entra: es una entidad aparte de la
+fórmula (lo dejó claro el usuario el 2026-12-20).
+
+De dónde sale el lote lo decide cada portafolio y la pantalla lo dice con su
+motivo (`lot_basis`):
+
+- **Fórmula** (`autolot`): la auditoría opera en la propia cuenta de la
+  cartera, sin comentario de copia, y tiene el Excel de autolote activo. El bot
+  corre en UBS con OneChartSetup y «Max Risk per Strategy»; el lote es
+  `saldo × riesgo × 0,01 / dd_001` y el riesgo devuelve el del Excel (3 % en
+  Profalgo_Robo, `dd_Historico_estrategia.xlsx`). Esas filas no se editan.
+  Con el saldo de 6.318,59 €, dailyK da 0,0182 lotes y 3 %.
+- **Leído o manual** (`observed`): copias de otra cuenta (Port_Prop_ICT llega
+  con `p280`), auditoría sin autolote o que lee otra cuenta. Esas operaciones
+  no se dimensionan con este saldo, así que manda el lote leído o el que
+  corrige el usuario, y el riesgo es el de ese lote.
+
+Una estrategia sin fila en el Excel cae al lote leído aunque su portafolio sea
+de fórmula. Las correcciones manuales guardadas en un portafolio de fórmula se
+conservan en el fichero pero no se aplican.
+
 Los reportes manuales de Profalgo_Robo tienen ventana hasta el 22-05-2026.
 La robustez de Port_Prop_ICT llega al 01-06-2026. La celda indica la fecha
 real de cobertura y muestra un guion cuando falta algún dato del cálculo.

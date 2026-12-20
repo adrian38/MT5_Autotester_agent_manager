@@ -10,6 +10,7 @@ from typing import Any
 
 from ..common import load_json, safe_int, save_json
 from ..live_audit.live_audit_archive import LiveAuditArchive, composite
+from ..live_audit.live_audit_autolot import rules_by_strategy
 from ..live_audit.live_audit_comment_links import comment_key
 from ..live_audit.live_audit_core import _member_set_name, _member_strategy_id
 from ..live_audit.live_audit_exclusions import current_excluded_members, exclusion_rows
@@ -227,38 +228,101 @@ def _historical_drawdowns(server, member, latest, positions):
         return {}
 
 
-def _risk(drawdown, positions):
-    """Riesgo de UBS «Max Risk per Strategy» (OneChartSetup al 3 %).
+def _audit_profile(server, member, latest):
+    audit_id = latest.get("audit_key")
+    if not audit_id:
+        return {}
+    try:
+        return (server.live_audit_settings.state(member["node_id"]).get("profiles") or {}).get(audit_id, {})
+    except (OSError, ValueError) as exc:
+        sys.stderr.write(f"[carteras] perfil de {member['node_id']}/#{member['portfolio_id']}: {exc}\n")
+        return {}
 
-    El 3 % es el dato de entrada: con él sale el lote teórico de la estrategia,
-    `saldo × 3 % × 0,01 / HistoricalMaxDD`, y el riesgo se mide sobre ese lote,
-    `HistoricalMaxDD × (lote teórico / 0,01) / saldo`, que devuelve el 3 %.
+
+def _autolot_rules(profile, member, sets):
+    """`dd_001` y `risk_pct` del Excel de autolote: el HistoricalMaxDD que usa UBS."""
+    try:
+        return rules_by_strategy(profile.get("autolot"), [
+            {"candidate_id": candidate, "set_name": name} for candidate, name in sets
+        ])
+    except ValueError as exc:
+        sys.stderr.write(f"[carteras] autolote de {member['node_id']}/#{member['portfolio_id']}: {exc}\n")
+        return {}
+
+
+def _lot_basis(profile, member, positions):
+    """De dónde sale el lote del portafolio, y por qué.
+
+    Sólo cuando el bot opera en la propia cuenta con el Excel de autolote el
+    lote es el de la fórmula (`saldo × riesgo × 0,01 / DD`). Una copia de otra
+    cuenta no se dimensiona con este saldo: ahí manda el lote leído o el manual.
     """
-    maximum = drawdown.get("max_drawdown")
+    autolot = profile.get("autolot") or {}
+    observed = "manda el lote leído en la cuenta o el que corriges a mano."
+    if copy := str(member.get("copy_comment") or "").strip():
+        reason = f"Sus operaciones son copias de otra cuenta (comentario «{copy}»): no se dimensionan con este saldo, así que {observed}"
+    elif not autolot.get("enabled") or not autolot.get("rules"):
+        reason = f"La auditoría no tiene autolote activo, así que {observed}"
+    elif identity(profile.get("source_login"), profile.get("source_server")) != positions.identity:
+        reason = f"La auditoría lee otra cuenta, así que {observed}"
+    else:
+        source = autolot.get("source_name") or "Excel de autolote"
+        return {"mode": "autolot", "reason": (
+            f"El bot opera en esta cuenta con el autolote de {source}: lote = saldo × riesgo × 0,01 / DD a 0,01 lotes. "
+            "El paso del bróker no entra en la fórmula."
+        )}
+    return {"mode": "observed", "reason": reason}
+
+
+def _row_lot(candidate, lots, adjustments, positions, basis, rule):
+    if basis["mode"] == "autolot" and rule and positions.balance is not None:
+        lot = positions.balance * (rule["risk_pct"] / 100) * HISTORICAL_RISK_LOT / rule["dd_001"]
+        if isfinite(lot) and lot > 0:
+            return lot, "autolot"
+    manual = adjustments.get(candidate)
+    if manual is not None:
+        return manual, "manual"
+    return lots.get(candidate, (None, None))[1], "observed"
+
+
+def _finite(value):
+    return value if value is not None and isfinite(value) else None
+
+
+def _risk(drawdown, lot, positions, rule):
+    """Riesgo DD máx. = DD a 0,01 × (lote / 0,01) / saldo, con el lote de la pantalla.
+
+    El lote es el dato: el observado o el que mete el usuario. El paso del
+    bróker no entra. El DD es el `dd_001` del Excel de autolote y, si la
+    estrategia no figura en él, el de los reportes históricos.
+    """
+    excel = rule.get("dd_001")
+    maximum = excel if excel else drawdown.get("max_drawdown")
     if maximum is None or maximum <= 0 or positions.balance is None:
         return None
-    theoretical_lot = positions.balance * (TARGET_RISK_PERCENT / 100) * HISTORICAL_RISK_LOT / maximum
-    percent = maximum * (theoretical_lot / HISTORICAL_RISK_LOT) / positions.balance * 100
-    if not (isfinite(theoretical_lot) and isfinite(percent)):
-        return None
+    target = rule.get("risk_pct") or TARGET_RISK_PERCENT
+    percent = maximum * (lot / HISTORICAL_RISK_LOT) / positions.balance * 100 if lot is not None else None
     return {
-        "percent": percent, "target_percent": TARGET_RISK_PERCENT, "theoretical_lot": theoretical_lot,
-        "max_drawdown_at_001": maximum, "history_through": drawdown["history_through"],
+        "percent": _finite(percent), "max_drawdown_at_001": maximum,
+        "drawdown_source": "autolot" if excel else "reports",
+        "target_percent": target,
+        "target_lot": _finite(positions.balance * (target / 100) * HISTORICAL_RISK_LOT / maximum),
+        "history_through": "" if excel else drawdown.get("history_through") or "",
     }
 
 
-def _strategies(latest, lots, adjustments, exclusions, drawdowns, positions):
+def _strategies(sets, lots, adjustments, exclusions, drawdowns, positions, rules, basis):
     rows = []
-    for candidate, set_name in _strategy_sets(latest, exclusions):
+    for candidate, set_name in sets:
         name = set_name or candidate
-        _, observed, opened_at, symbol = lots.get(candidate, (None, None, "", ""))
-        manual = adjustments.get(candidate)
-        lot = manual if manual is not None else observed
+        _, _, opened_at, symbol = lots.get(candidate, (None, None, "", ""))
+        rule = rules.get(candidate, {})
+        lot, lot_source = _row_lot(candidate, lots, adjustments, positions, basis, rule)
         rows.append({
             "candidate_id": candidate, "name": name[:-4] if name.casefold().endswith(".set") else name,
-            "lot": lot, "lot_is_manual": manual is not None,
+            "lot": lot, "lot_source": lot_source, "lot_is_manual": lot_source == "manual",
             "opened_at": opened_at, "symbol": symbol,
-            "historical_risk": _risk(drawdowns.get(composite(candidate, set_name), {}), positions),
+            "historical_risk": _risk(drawdowns.get(composite(candidate, set_name), {}), lot, positions, rule),
         })
         if exclusion := exclusions.get(candidate):
             rows[-1]["exclusion"] = exclusion
@@ -278,13 +342,18 @@ def portfolio_lots(server, member, positions, adjustments):
             source = _source_positions(archive, node, executions, source_account, positions)
             operations = _wallet_operations(source, source_account, positions, key, member)
             lots = _latest_lots(operations, member.get("start_on") or "")
+    exclusions = _portfolio_exclusions(server, member, latest)
+    sets = _strategy_sets(latest, exclusions)
+    profile = _audit_profile(server, member, latest)
+    basis = _lot_basis(profile, member, positions)
     return {
         "key": key, "node_id": member["node_id"], "portfolio_id": member["portfolio_id"],
         "name": member.get("name") or "", "audit_id": str(latest.get("audit_key") or ""),
-        "audited_at": _moment(latest),
+        "audited_at": _moment(latest), "lot_basis": basis,
         "strategies": _strategies(
-            latest, lots, adjustments.get(key, {}), _portfolio_exclusions(server, member, latest),
+            sets, lots, adjustments.get(key, {}), exclusions,
             _historical_drawdowns(server, member, latest, positions), positions,
+            _autolot_rules(profile, member, sets), basis,
         ),
     }
 

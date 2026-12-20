@@ -2,6 +2,7 @@ window.WalletStrategies = (() => {
   const byId = id => document.getElementById(id);
   const path = '/api/carteras/estrategias';
   const lotFormat = new Intl.NumberFormat('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 8, useGrouping: false});
+  const formulaLotFormat = new Intl.NumberFormat('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 4, useGrouping: false});
   const percentFormat = new Intl.NumberFormat('es-ES', {style: 'percent', maximumFractionDigits: 2});
   const dateFormat = new Intl.DateTimeFormat('es-ES', {dateStyle: 'short'});
   const timeFormat = new Intl.DateTimeFormat('es-ES', {timeStyle: 'short'});
@@ -71,15 +72,21 @@ window.WalletStrategies = (() => {
     function showRisk(cell, risk, account) {
       if (!risk) {
         cell.textContent = '—';
-        cell.title = 'Requiere saldo y drawdown histórico positivo de la estrategia';
+        cell.title = 'Requiere saldo y DD a 0,01 lotes de la estrategia';
         return;
       }
-      const end = risk.history_through.split('-').reverse().join('/');
       const money = new Intl.NumberFormat('es-ES', {style: 'currency', currency: account.currency});
-      const lot = new Intl.NumberFormat('es-ES', {maximumFractionDigits: 5, useGrouping: false});
-      cell.textContent = percentFormat.format(risk.percent / 100);
-      cell.title = `Riesgo objetivo ${percentFormat.format(risk.target_percent / 100)} · Lote teórico ${lot.format(risk.theoretical_lot)} · ` +
-        `DD a 0,01 lotes ${money.format(risk.max_drawdown_at_001)} · Saldo ${money.format(account.balance)} · Reportes hasta el ${end}`;
+      const lot = new Intl.NumberFormat('es-ES', {maximumFractionDigits: 4, useGrouping: false});
+      const source = risk.drawdown_source === 'autolot'
+        ? 'Excel de autolote'
+        : 'reportes hasta el ' + risk.history_through.split('-').reverse().join('/');
+      cell.textContent = risk.percent == null ? '—' : percentFormat.format(risk.percent / 100);
+      cell.title = [
+        risk.percent == null ? 'Requiere lote' : 'DD × (lote / 0,01) / saldo',
+        `DD a 0,01 lotes ${money.format(risk.max_drawdown_at_001)} (${source})`,
+        `Saldo ${money.format(account.balance)}`,
+        risk.target_lot == null ? '' : `Lote al ${percentFormat.format(risk.target_percent / 100)}: ${lot.format(risk.target_lot)}`,
+      ].filter(Boolean).join(' · ');
     }
 
     function strategyRow(strategy, account, edit) {
@@ -96,6 +103,18 @@ window.WalletStrategies = (() => {
       }
       row.append(name);
       const lot = row.insertCell();
+      if (strategy.lot_source === 'autolot') {
+        const risk = strategy.historical_risk;
+        lot.textContent = formulaLotFormat.format(strategy.lot);
+        const label = document.createElement('small');
+        label.textContent = 'Fórmula al ' + percentFormat.format(risk.target_percent / 100);
+        lot.title = 'Saldo × riesgo × 0,01 / DD a 0,01 lotes del Excel de autolote';
+        lot.append(label);
+        showRisk(row.insertCell(), risk, account);
+        row.insertCell().textContent = strategy.symbol || '—';
+        showOpening(row.insertCell(), strategy.opened_at);
+        return row;
+      }
       lot.textContent = strategy.lot == null ? 'Sin lectura' : lotFormat.format(strategy.lot);
       if (strategy.lot_is_manual) {
         const label = document.createElement('small');
@@ -121,6 +140,13 @@ window.WalletStrategies = (() => {
       card.querySelector('h2').textContent = name;
       const description = card.querySelector('.subtitle');
       description.textContent = 'Cuenta de la cartera ' + account.login + ' · ' + account.server;
+      if (portfolio.lot_basis) {
+        const basis = document.createElement('p');
+        basis.className = 'subtitle wallet-lot-basis';
+        basis.textContent = (portfolio.lot_basis.mode === 'autolot' ? 'Lote por fórmula. ' : 'Lote leído o manual. ') +
+          portfolio.lot_basis.reason;
+        description.after(basis);
+      }
       const table = card.querySelector('table');
       table.setAttribute('aria-label', 'Estrategias de ' + name);
       if (!portfolio.strategies.length) {
