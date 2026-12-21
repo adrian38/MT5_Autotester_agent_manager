@@ -388,7 +388,7 @@ como en `ubs_portfolio`, **el orden es el de dependencia**:
 `portfolio_completion` → `portfolio_proposals` → `portfolio_saved` →
 `portfolio_shared` →
 `portfolio_source_connection` → `portfolio_source_inventory` →
-`portfolio_source_quarantine` →
+`portfolio_source_quarantine` → `portfolio_source_families` →
 `portfolio_source_saved` → `portfolio_source_reports` → `portfolio_source` →
 `portfolio_manual_check` → `portfolio_job_notices` →
 `portfolio_coordinator_core` → `portfolio_coordinator_saved` →

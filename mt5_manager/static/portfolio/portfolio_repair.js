@@ -44,6 +44,7 @@
         <label><input name="grid_off" type="checkbox"> Grid OFF</label>
         <label title="Limita las sustitutas a estrategias que ya pertenecen a usos marcados como operando en real para este broker. Las supervivientes siguen siendo obligatorias."><input name="active_portfolios_only" type="checkbox"> Solo estrategias de portafolios activos</label>
         <label><input name="exclude_used_sets" type="checkbox"> Excluir sets usados</label>
+        <label title="Saca del pool las estrategias excluidas en este bróker por cualquier motivo (cuarentena UBS, veredicto o cartera manual), sus copias guardadas con otro fichero y sus hermanas de la misma semilla y símbolo. Las no excluidas del portafolio siguen siendo obligatorias."><input name="exclude_excluded_families" type="checkbox"> No usar excluidas ni sus familiares</label>
         <label id="repair-same-symbol-option"><input name="improvement_allow_same_symbol" type="checkbox"> Conservar excepción de mismo símbolo de la mejora</label>
       </div></fieldset>
       <fieldset><legend>Grupos permitidos</legend><div id="repair-groups" class="portfolio-checks"></div></fieldset>
@@ -71,7 +72,7 @@
   const booleanNames = [
     'run_local_search', 'deep_optimization', 'use_correlation',
     'validate_margin', 'require_3_positive_months_6m',
-    'grid_off', 'active_portfolios_only', 'exclude_used_sets',
+    'grid_off', 'active_portfolios_only', 'exclude_used_sets', 'exclude_excluded_families',
     'improvement_allow_same_symbol',
   ];
   dialog.querySelector('#repair-groups').innerHTML = groupNames

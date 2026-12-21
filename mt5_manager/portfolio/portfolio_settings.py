@@ -38,6 +38,9 @@ COMMON_DEFAULTS: dict[str, Any] = {
     "require_3_positive_months_6m": False,
     "grid_off": False,
     "exclude_used_sets": True,
+    #: «No usar excluidas ni sus familiares»: saca del pool lo excluido en el
+    #: bróker, sus copias y sus hermanos de semilla (portfolio_source_families).
+    "exclude_excluded_families": False,
     "active_portfolios_only": False,
     "experimental_full_search": False,
     #: Motor v3. Hoy sólo hace una cosa: el tope de estrategias activas ata
@@ -103,6 +106,7 @@ BOOLEAN_SETTINGS = (
     "require_3_positive_months_6m", "grid_off", "exclude_used_sets",
     "active_portfolios_only", "experimental_full_search", "engine_v3",
     "validate_margin", "daily_dd_full_history", "exclude_monthly_used",
+    "exclude_excluded_families",
     "corr_with_monthly_portfolios", "strict_yearly_month_validation",
     "experimental_monthly_search",
 )

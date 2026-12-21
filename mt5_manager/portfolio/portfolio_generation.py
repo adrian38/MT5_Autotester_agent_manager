@@ -292,6 +292,8 @@ def _eligible_generation_rows(
     if not rows:
         raise ValueError("No hay candidatos con Final Tick continuo y 6M aceptados")
     rows = filter_rows_by_active_portfolios(rows, inputs, warnings)
+    if inputs.get("exclude_excluded_families"):
+        rows = source.without_excluded_families(rows, warnings)
     if inputs.get("require_3_positive_months_6m"):
         rows, found = filter_rows_by_recent_positive_months(
             rows, min_positive_months=3, window_months=6, parse=cached_report,

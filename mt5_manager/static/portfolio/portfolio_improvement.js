@@ -54,6 +54,7 @@
       <p class="portfolio-note">Solo se calcula y compara el modo elegido, con sus límites y lotajes guardados. Al guardar se creará otro portafolio, identificado como mejora del original y de ese modo. El perfil de margen y, para AXI, el apalancamiento llegan ya puestos con los datos guardados; confírmalos antes de calcular porque las carteras antiguas pueden no conservar la elección original. Un margen más estricto puede dejar sin sitio a las incorporaciones. El lote mínimo y el tamaño de contrato no dependen del perfil: son siempre los del broker de origen.</p>
       <fieldset><legend>Diversificación</legend><div class="portfolio-checks">
         <label title="No usa como candidatas estrategias presentes en ningún otro Portafolio UBS completo o mensual."><input name="improvement_exclude_used_sets" type="checkbox" checked> Excluir estrategias ya usadas en otros portafolios</label>
+        <label title="Saca del pool las estrategias excluidas en este bróker por cualquier motivo (cuarentena UBS, veredicto o cartera manual), sus copias guardadas con otro fichero y sus hermanas de la misma semilla y símbolo. Las originales no se retiran."><input name="exclude_excluded_families" type="checkbox"> No usar excluidas ni sus familiares</label>
         <label title="Sólo se aceptan si respetan correlación Pearson, correlación en pérdidas y solapamiento de drawdown."><input name="improvement_allow_same_symbol" type="checkbox" checked> Permitir el mismo símbolo cuando la baja relación lo justifique</label>
       </div></fieldset>
       <fieldset><legend>Grupos permitidos para las incorporaciones</legend>
@@ -144,6 +145,7 @@
     setValue('improvement_engine_v3', inherited.improvement_engine_v3 ?? inherited.engine_v3 ?? false);
     setValue('active_portfolios_only', inherited.active_portfolios_only);
     setValue('improvement_exclude_used_sets', inherited.improvement_exclude_used_sets ?? true);
+    setValue('exclude_excluded_families', inherited.exclude_excluded_families ?? false);
     syncActivePortfolioFilter();
     setValue('improvement_allow_same_symbol', inherited.improvement_allow_same_symbol ?? true);
     setValue('improvement_min_additions', inherited.improvement_min_additions ?? inherited.improvement_additions ?? 2);
@@ -223,6 +225,7 @@
       require_3_positive_months_6m: fields.require_3_positive_months_6m.checked,
       grid_off: fields.improvement_grid_off.checked,
       active_portfolios_only: fields.active_portfolios_only.checked,
+      exclude_excluded_families: fields.exclude_excluded_families.checked,
     };
     inheritedNumericNames.forEach(name => { values[name] = optionalNumber(name); });
     if (fields.quick_composition.checked) {

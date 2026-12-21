@@ -105,6 +105,9 @@ peor que ninguno: quien lo lea creerá que ya ha visto lo que hay.
 - `estrategias_compartidas_entre_portafolios.md`: qué cuenta como la misma
   estrategia en dos carteras, por qué excluirla en una la excluye en todas las
   del bróker y dónde se guarda el portafolio que lo decidió.
+- `no_usar_excluidas_ni_familiares.md`: la casilla de Crear, Mejorar y
+  Arreglar que saca del pool lo excluido en el bróker, sus copias y sus hermanos
+  de semilla.
 - `exclusion_verdict.md`: excluir con veredicto —degradación— y por qué OHLC no
   es lo mismo que every tick.
 

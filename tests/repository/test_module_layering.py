@@ -46,6 +46,7 @@ PORTFOLIO_STACK = [
     "portfolio_source_connection",
     "portfolio_source_inventory",
     "portfolio_source_quarantine",
+    "portfolio_source_families",
     "portfolio_source_saved",
     "portfolio_source_reports",
     "portfolio_source",
