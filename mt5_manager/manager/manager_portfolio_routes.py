@@ -256,6 +256,10 @@ def manual_check_action(handler, action: str, node: dict, node_id: str, scope: s
         handler._send_download(
             handler.server.portfolios.manual_check_reports_archive(node_id, check_id)
         )
+    elif action == "manual-check-strategy-download":
+        handler._send_download(handler.server.portfolios.manual_check_strategy_archive(
+            node_id, check_id, str(body.get("report_stem") or ""),
+        ))
     else:
         return False
     return True

@@ -129,8 +129,37 @@ class PortfolioCoordinatorManualCheckMixin:
         result = manual_check_analysis.analysis(
             PortfolioSource(self._node(node_id)).project, check_id, merge_earlier=True,
         )
+        source = self._persistence_source(node_id, result["scope"])
         if result.get("portfolio_id"):
-            manual_check_valleys.attach_history(
-                result, self._persistence_source(node_id, result["scope"]),
-            )
+            manual_check_valleys.attach_history(result, source)
+        self._attach_manual_check_exclusions(result, source)
         return result
+
+    @staticmethod
+    def _attach_manual_check_exclusions(result: dict[str, Any], source: Any) -> None:
+        """Si cada estrategia ya está excluida en este bróker, y con qué motivo.
+
+        Es la misma marca que pinta en rojo al miembro de un portafolio
+        guardado (`_mark_excluded_members`): la exclusión es una por bróker, así
+        que vale aunque el portafolio de la comprobación ya no exista. Si la
+        cuarentena no se puede leer, la pantalla ofrece excluir igual.
+        """
+        strategies = result.get("strategies") or []
+        rows = [
+            {"set_path": strategy.get("set_path") or strategy.get("identity") or ""}
+            for strategy in strategies
+        ]
+        try:
+            marked = source._mark_excluded_members(rows)
+        except Exception:  # noqa: BLE001 - leer la cuarentena no puede tumbar el análisis
+            return
+        keys = ("excluded", "excluded_since", "reason_code", "reason_label", "quarantine_key")
+        for strategy, row in zip(strategies, marked):
+            strategy["exclusion"] = {key: row.get(key) for key in keys}
+
+    def manual_check_strategy_archive(
+        self, node_id: str, check_id: str, report_stem: str,
+    ) -> dict[str, Any]:
+        return portfolio_manual_check.strategy_archive(
+            PortfolioSource(self._node(node_id)).project, check_id, report_stem,
+        )

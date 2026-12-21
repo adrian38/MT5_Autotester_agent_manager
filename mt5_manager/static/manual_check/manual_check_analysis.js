@@ -195,6 +195,95 @@ function renderChart(strategy) {
     + `<text class="audit-analysis-axis" x="878" y="300" text-anchor="end">${esc(dateLabel(box.maxTime))}</text></svg>`;
 }
 
+// --- Exportar y excluir, estrategia a estrategia ----------------------------
+// `exclusion_reason.js` pide un `postManager` global: es el mismo diálogo de
+// motivo, familiares y portafolios compartidos que usa el detalle, para que
+// excluir desde aquí escriba lo mismo en la memoria del agente.
+async function postManager(action, payload) {
+  return jsonResponse(await fetch(
+    `/api/nodes/${encodeURIComponent(nodeId)}/portfolio-manager/${action}`,
+    {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)},
+  ));
+}
+
+function strategySetPath(strategy) {
+  return strategy.set_path || strategy.identity || strategy.set_name;
+}
+
+function strategyActions(strategy) {
+  const exclusion = strategy.exclusion || {};
+  const chip = exclusion.excluded
+    ? `<small class="member-excluded-chip">Excluida · ${esc(exclusion.reason_label || exclusionReasonLabel(exclusion.reason_code))}`
+      + `${exclusion.excluded_since ? ` · ${esc(exclusion.excluded_since.split('-').reverse().join('/'))}` : ''}</small>`
+    : '';
+  const toggle = exclusion.excluded
+    ? '<button type="button" class="secondary table-action" data-strategy-action="reinstate">Reintegrar</button>'
+    : '<button type="button" class="danger table-action" data-strategy-action="exclude">Excluir</button>';
+  return `<div class="manual-analysis-actions">${chip}`
+    + '<button type="button" class="secondary table-action" data-strategy-action="export"'
+    + ' title="El .set con el que corrió la comprobación y los informes OHLC M1 y tick a tick, con sus gráficas">'
+    + 'Exportar set e informes</button>'
+    + `${toggle}</div>`;
+}
+
+async function exportStrategy(strategy) {
+  const response = await fetch(
+    `/api/nodes/${encodeURIComponent(nodeId)}/portfolio-manager/manual-check-strategy-download`,
+    {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({check_id: strategy.check_id || analysis.check_id, report_stem: strategy.key}),
+    },
+  );
+  if (!response.ok) await jsonResponse(response);
+  const disposition = response.headers.get('Content-Disposition') || '';
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = disposition.match(/filename="?([^";]+)"?/i)?.[1] || `${strategy.key}.zip`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(link.href);
+  const missing = Number(response.headers.get('X-Missing-Sets') || 0);
+  toast(missing ? 'Exportados los informes; el .set de la comprobación ya no está en el agente.'
+    : `Exportados el set y los informes de ${strategy.symbol} ${strategy.timeframe}.`, Boolean(missing));
+}
+
+// Si la estrategia sigue en el portafolio, la exclusión se apunta a él como en
+// el detalle; si el portafolio ya no la tiene, sale del pool del bróker.
+async function excludeFromAnalysis(strategy) {
+  const setPath = strategySetPath(strategy);
+  const setName = shortSetName(setPath.split(/[\\/]/).pop());
+  const portfolioId = strategy.in_portfolio ? analysis.portfolio_id : null;
+  const plan = await planExclusion({
+    setPath, setName, title: `Excluir ${setName}`, portfolioId,
+    detail: portfolioId
+      ? `${setName} se pondrá en cuarentena. El portafolio #${portfolioId} no se modifica: sigue guardado con esta estrategia.`
+      : `${setName} dejará de participar en futuras generaciones de este bróker.`,
+  });
+  if (!plan) return false;
+  await runExclusion(plan, {scope: analysis.scope, set_path: setPath, portfolio_id: portfolioId, reason_code: plan.reasonCode});
+  const verdict = plan.reasonCode === 'manual' ? '' : ` · ${exclusionReasonLabel(plan.reasonCode)}`;
+  toast(`${setName} excluida.` + verdict + exclusionCountNote(plan));
+  return true;
+}
+
+async function strategyAction(kind, button) {
+  const strategy = (analysis.strategies || [])[selected];
+  if (!strategy) return;
+  button.disabled = true;
+  try {
+    if (kind === 'export') await exportStrategy(strategy);
+    const changed = kind === 'exclude' ? await excludeFromAnalysis(strategy)
+      : kind === 'reinstate' ? await reinstateMember({...strategy.exclusion, set_name: strategySetPath(strategy).split(/[\\/]/).pop()})
+      : false;
+    if (changed) await load({keepSelection: true});
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 // --- La pantalla ----------------------------------------------------------
 // Relanzar sólo las que faltaban parte una comprobación en dos carpetas: la
 // pantalla las junta, y cada estrategia dice de cuál salió si no es la pedida.
@@ -204,7 +293,8 @@ function fromEarlierCheck(strategy) {
 }
 
 function strategyButton(strategy, index) {
-  const missing = (strategy.comparable ? '' : ' · falta un tipo de datos')
+  const missing = (strategy.exclusion?.excluded ? ' · excluida' : '')
+    + (strategy.comparable ? '' : ' · falta un tipo de datos')
     + (exceedsHistory(strategy) ? ' · valle por encima del histórico' : '');
   return `<button type="button" data-index="${index}" class="${index === selected ? 'active' : ''}">`
     + `<strong>${esc(strategy.symbol || strategy.set_name)} ${esc(strategy.timeframe)}</strong>`
@@ -230,7 +320,7 @@ function renderStrategy() {
     .join(' · ') || 'Sin informes';
   heading.innerHTML = `<div><strong>${esc(strategy.symbol)} ${esc(strategy.timeframe)}</strong>`
     + `<p>${esc(strategy.set_name)}${esc(fromEarlierCheck(strategy))}</p></div>`
-    + `<span class="badge idle">${esc(closed)}</span>`;
+    + `<div class="manual-analysis-side"><span class="badge idle">${esc(closed)}</span>${strategyActions(strategy)}</div>`;
   document.querySelector('#strategy-metrics').innerHTML = metricRows(strategy);
   renderValleys(strategy);
   renderChart(strategy);
@@ -249,7 +339,8 @@ function render() {
   renderStrategy();
 }
 
-async function load() {
+// Tras excluir se vuelve a leer, pero sin saltar a la primera estrategia.
+async function load({keepSelection = false} = {}) {
   const button = document.querySelector('#analysis-refresh');
   button.disabled = true;
   try {
@@ -260,7 +351,7 @@ async function load() {
         body: JSON.stringify({check_id: checkId}),
       },
     ));
-    selected = 0;
+    if (!keepSelection || selected >= (analysis.strategies || []).length) selected = 0;
     render();
     document.querySelector('#analysis-back').href =
       `/portfolios.html?node=${encodeURIComponent(nodeId)}`;
@@ -282,5 +373,9 @@ document.querySelector('#strategy-list').addEventListener('click', event => {
   });
   renderStrategy();
 });
-document.querySelector('#analysis-refresh').addEventListener('click', load);
+document.querySelector('#strategy-heading').addEventListener('click', event => {
+  const button = event.target.closest('button[data-strategy-action]');
+  if (button) strategyAction(button.dataset.strategyAction, button);
+});
+document.querySelector('#analysis-refresh').addEventListener('click', () => load());
 load();

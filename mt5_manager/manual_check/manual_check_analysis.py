@@ -104,6 +104,7 @@ def _strategy_rows(work: Path, request: dict[str, Any]) -> list[dict[str, Any]]:
             "key": stem,
             "identity": str(strategy.get("set_path") or strategy.get("set_name") or stem),
             "check_id": work.name,
+            "set_path": str(strategy.get("set_path") or ""),
             "set_name": str(strategy.get("set_name") or stem),
             "symbol": str(strategy.get("symbol") or ""),
             "timeframe": str(strategy.get("timeframe") or ""),

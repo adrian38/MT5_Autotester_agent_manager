@@ -179,9 +179,12 @@ def attach_history(result: dict[str, Any], source: Any) -> dict[str, Any]:
     requested_lot = safe_float(result.get("lot"), 0.0)
     portfolio_id = int(result.get("portfolio_id") or 0)
     saved, manual = _saved_members(source, portfolio_id, str(result.get("scope") or ""))
-    members = [_member_for(saved, strategy) or _orphan(strategy) for strategy in strategies]
+    found = [_member_for(saved, strategy) for strategy in strategies]
+    members = [member or _orphan(strategy) for member, strategy in zip(found, strategies)]
     histories = _histories(source, members, manual)
-    for strategy, member in zip(strategies, members):
+    for strategy, member, saved_member in zip(strategies, members, found):
+        # Excluir desde el análisis lo apunta al portafolio sólo si sigue en él.
+        strategy["in_portfolio"] = saved_member is not None
         lot = safe_float(_from_runs(strategy, "volume"), requested_lot)
         currency = str(_from_runs(strategy, "currency") or "").upper()
         try:

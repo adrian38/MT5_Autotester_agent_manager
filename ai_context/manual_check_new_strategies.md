@@ -361,3 +361,25 @@ la última y enseñaba **dos**.
 - Sólo lo pide el coordinador de la pantalla. La validación Prop llama sin la
   bandera porque espera exactamente lo que acaba de lanzar, y además usa
   `portfolio_id: 1` para todas sus comprobaciones.
+
+## Exportar y excluir estrategia a estrategia desde el análisis (2026-12-21)
+
+Petición del usuario: en el desglose de «Análisis manual», por estrategia, el
+botón de excluir y el de exportar el set con los informes OHLC y every tick.
+
+- **«Exportar set e informes»** es `manual-check-strategy-download`
+  (`portfolio_manual_check.strategy_archive`) con el `check_id` de la fila —la
+  comprobación de la que salió, que tras un relanzamiento parcial no es
+  siempre la pedida— y su `report_stem`. El ZIP lleva el `.set` de `sets/`
+  de la comprobación, el que MT5 abrió con su `StartLots` y `UseEveryTick=true`,
+  **con el nombre del original**; y `ohlc/` y `tick/` con el `.htm`, sus
+  imágenes y el journal aparte en `journals/`, como el ZIP de la comprobación.
+- **«Excluir»** es el mismo diálogo que el detalle (`exclusion_reason.js`:
+  motivo, familiares y portafolios compartidos), así que escribe lo mismo en
+  la memoria del agente. Va con `portfolio_id` sólo si la estrategia sigue en
+  el portafolio (`in_portfolio`, de `attach_history`); si el portafolio ya no
+  existe o no la tiene, es exclusión del pool del bróker.
+- Cada fila trae `exclusion` (`_attach_manual_check_exclusions`, con la misma
+  `_mark_excluded_members` que pinta en rojo a los miembros): si ya está
+  excluida, la pantalla lo dice y el botón pasa a «Reintegrar». Una cuarentena
+  ilegible no tumba el análisis: la fila sale sin la marca.

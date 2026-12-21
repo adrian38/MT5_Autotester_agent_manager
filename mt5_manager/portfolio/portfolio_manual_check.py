@@ -415,6 +415,62 @@ def reports_archive(project: Path, check_id: str) -> dict[str, Any]:
     }
 
 
+def _strategy_request(work: Path, report_stem: str) -> dict[str, Any]:
+    """Lo que la comprobación apuntó de esa estrategia, buscado por su informe."""
+    config = work / "check.json"
+    try:
+        request = json.loads(config.read_text(encoding="utf-8")) if config.is_file() else {}
+    except ValueError:
+        request = {}
+    for strategy in request.get("strategies") or []:
+        if isinstance(strategy, dict) and str(strategy.get("report_stem") or "") == report_stem:
+            return strategy
+    raise ValueError("Esa estrategia no está en esta comprobación")
+
+
+def _set_file_name(strategy: dict[str, Any], fallback: str) -> str:
+    """El nombre del `.set` original, venga la ruta del agente o de Windows."""
+    raw = str(strategy.get("set_path") or strategy.get("set_name") or "")
+    name = re.split(r"[\\/]", raw)[-1]
+    return name if name.casefold().endswith(".set") else fallback
+
+
+def strategy_archive(project: Path, check_id: str, report_stem: str) -> dict[str, Any]:
+    """El `.set` y los dos informes de **una** estrategia de la comprobación.
+
+    El set es la copia de `sets/` que MT5 abrió —con su `StartLots` y su
+    `UseEveryTick=true`—, guardada con el nombre del original: es el que
+    reproduce los informes que van al lado. Cada informe va en la carpeta de su
+    tipo de datos con sus imágenes, porque el `.htm` las cita por nombre.
+    """
+    work = check_dir(project, check_id)
+    stem = str(report_stem or "")
+    strategy = _strategy_request(work, stem)
+    set_name = _set_file_name(strategy, f"{stem}.set")
+    folder = _safe_name(Path(set_name).stem, stem)
+    files: list[tuple[str, Path]] = []
+    for name, path in _report_files(work):
+        model, filename = name.split("/", 1)
+        if filename == stem or filename.startswith((f"{stem}.", f"{stem}-")):
+            journal = "journals/" if path.suffix.casefold() == ".txt" else ""
+            files.append((f"{folder}/{model}/{journal}{filename}", path))
+    runtime_set = work / "sets" / str(strategy.get("runtime_set") or f"{stem}.set")
+    if not runtime_set.is_file() and not files:
+        raise ValueError("Esta estrategia no dejó ni su set ni ningún informe")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        if runtime_set.is_file():
+            archive.write(runtime_set, f"{folder}/{set_name}")
+        for name, path in files:
+            archive.write(path, name)
+    return {
+        "filename": f"{folder}_{_safe_name(work.name, 'manual')}.zip",
+        "content": buffer.getvalue(),
+        "exported": len(files) + int(runtime_set.is_file()),
+        "missing": [] if runtime_set.is_file() else [set_name],
+    }
+
+
 def sets_archive(source: Any, portfolio_id: int, scope: str) -> dict[str, Any]:
     """El ZIP con sólo los `.set` de las estrategias nuevas, con cada tick marcado.
 
