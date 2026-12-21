@@ -38,7 +38,7 @@ class StrategyArchiveTests(unittest.TestCase):
         for model in ("ohlc", "tick"):
             reports = work / "reports" / model
             reports.mkdir(parents=True)
-            for suffix in (".htm", ".png", "-hst.png", ".mt5log.txt"):
+            for suffix in (".htm", ".png", "-hst.png", ".mt5log.txt", ".set"):
                 (reports / f"{STEM}{suffix}").write_text(model, encoding="utf-8")
             # Otra estrategia de la misma comprobación: no viaja.
             (reports / "check_002_TESLA_D1.htm").write_text("otra", encoding="utf-8")

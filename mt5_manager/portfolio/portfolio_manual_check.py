@@ -451,6 +451,9 @@ def strategy_archive(project: Path, check_id: str, report_stem: str) -> dict[str
     files: list[tuple[str, Path]] = []
     for name, path in _report_files(work):
         model, filename = name.split("/", 1)
+        # MT5 copia el set junto a cada informe: ya va uno, arriba y con su nombre.
+        if path.suffix.casefold() == ".set":
+            continue
         if filename == stem or filename.startswith((f"{stem}.", f"{stem}-")):
             journal = "journals/" if path.suffix.casefold() == ".txt" else ""
             files.append((f"{folder}/{model}/{journal}{filename}", path))
