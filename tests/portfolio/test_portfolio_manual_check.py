@@ -186,6 +186,26 @@ class NewStrategyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             portfolio_manual_check.start_request(self.source, 62, "full_history", {})
 
+    def test_only_the_strategies_marked_in_the_modal_are_sent(self) -> None:
+        # Relanzar sólo las que se quedaron sin informe; la selección recorta lo
+        # recalculado aquí y no puede colar un set que no sea nuevo.
+        del self.source.portfolios[53]
+
+        request = portfolio_manual_check.start_request(self.source, 62, "full_history", {
+            "selected_set_paths": [
+                "/data/ic/outputs/tres.set", "/data/ic/outputs/uno.set",
+            ],
+        })
+
+        self.assertEqual([row["set_name"] for row in request["strategies"]], ["tres.set"])
+
+    def test_a_selection_with_nothing_new_left_does_not_start(self) -> None:
+        for selection in ([], ["/data/ic/outputs/uno.set"], "tres.set"):
+            with self.subTest(selection=selection), self.assertRaises(ValueError):
+                portfolio_manual_check.start_request(
+                    self.source, 62, "full_history", {"selected_set_paths": selection},
+                )
+
     def test_generation_keeps_the_automatic_check_out_of_builder_settings(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             coordinator = PortfolioCoordinator(

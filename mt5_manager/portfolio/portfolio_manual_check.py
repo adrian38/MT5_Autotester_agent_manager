@@ -218,6 +218,7 @@ def start_request(
     preview = new_strategies(source, portfolio_id, scope, remembered)
     if not preview["strategies"]:
         raise ValueError("Este portafolio no tiene estrategias nuevas que comprobar")
+    strategies = selected_strategies(preview["strategies"], payload)
     requested = payload.get("models")
     models = [str(value).lower() for value in requested] if isinstance(requested, list) else []
     return {
@@ -234,8 +235,28 @@ def start_request(
         "retries": safe_int(
             payload.get("retries", preview["retries"]), DEFAULT_RETRIES, minimum=0, maximum=10,
         ),
-        "strategies": preview["strategies"],
+        "strategies": strategies,
     }
+
+
+def selected_strategies(
+    strategies: list[dict[str, Any]], payload: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Las nuevas que el usuario marcó en el modal; sin selección, todas.
+
+    La selección sólo **recorta** lo recalculado aquí, nunca añade: un set que
+    ya no es nuevo, o que salió del portafolio con la pantalla abierta, no
+    entra aunque el navegador lo mande. Sirve para relanzar sólo las que se
+    quedaron sin informe sin repetir horas de MT5 con las demás.
+    """
+    requested = payload.get("selected_set_paths")
+    if requested is None:
+        return strategies
+    wanted = {str(value) for value in requested} if isinstance(requested, list) else set()
+    chosen = [row for row in strategies if row["set_path"] in wanted]
+    if not chosen:
+        raise ValueError("Marca al menos una de las estrategias nuevas del portafolio")
+    return chosen
 
 
 EVERY_TICK_KEY = "UseEveryTick"

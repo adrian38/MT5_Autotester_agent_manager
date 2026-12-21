@@ -295,6 +295,26 @@ hacer nada. `stopped` no es reanudable, y por eso detener la liberaba.
 - Los reintentos del apartado anterior hacen esto **más** probable, no menos:
   una comprobación que agota sus intentos acaba en `failed`.
 
+## Elegir qué estrategias se lanzan (2026-12-21)
+
+Petición del usuario, tras quedarse sin informe USTEC y XTIUSD en el #114 de
+AXI: «para no lanzarlos todos de nuevo permíteme seleccionar en la ventana de
+comprobación manual a cuáles hacérselo».
+
+- El modal pone una casilla por estrategia y «todas» en la cabecera, el mismo
+  patrón que la selección del detalle. Abren **todas marcadas**, que es lo que
+  hacía el botón antes; el botón dice «(2 de 7)» cuando no van todas.
+- Viaja `selected_set_paths` y lo aplica `selected_strategies` en
+  `start_request`. **Sólo recorta** lo recalculado en el manager: un set que ya
+  no es nuevo o salió del portafolio no entra aunque el navegador lo mande, así
+  que la regla de «las estrategias no se toman del navegador» sigue en pie.
+- Sin la clave, todas: así siguen funcionando la comprobación encadenada a
+  construcción, mejora y arreglo, y cualquier llamante viejo. Con la clave y
+  nada nuevo dentro, `ValueError`.
+- La selección no se recuerda (`REMEMBERED_KEYS` no la lleva) y «Exportar
+  estos sets» sigue exportando todas las nuevas.
+- El agente no cambia: recibe la lista de estrategias de siempre, más corta.
+
 ## El valle del periodo frente al top 3 histórico (2026-12-21)
 
 Petición del usuario: en «Análisis manual», ver si el valle más grande del

@@ -30,8 +30,8 @@
         <label><input name="model_tick" type="checkbox" checked> Tick a tick</label>
       </div></fieldset>
       <div class="universe-table-wrap manual-check-table-wrap">
-        <table class="universe-table"><thead><tr><th>Símbolo</th><th>TF</th><th>Set</th></tr></thead>
-        <tbody id="manual-check-rows"><tr><td colspan="3">Cargando…</td></tr></tbody></table>
+        <table class="universe-table"><thead><tr><th><input id="manual-check-select-all" type="checkbox" checked aria-label="Seleccionar todas las estrategias"></th><th>Símbolo</th><th>TF</th><th>Set</th></tr></thead>
+        <tbody id="manual-check-rows"><tr><td colspan="4">Cargando…</td></tr></tbody></table>
       </div>
       <p class="portfolio-note" id="manual-check-reports" hidden></p>
       <div class="builder-actions">
@@ -167,11 +167,42 @@
     return parts.join(' ');
   }
 
+  // Se lanzan sólo las marcadas: relanzar las dos que se quedaron sin informe
+  // no tiene que repetir horas de MT5 con las demás. Abren todas marcadas,
+  // que es lo que hacía el botón antes de poder elegir.
   function renderRows(strategies) {
     dialog.querySelector('#manual-check-rows').innerHTML = strategies.length
-      ? strategies.map(row => `<tr><td>${esc(row.symbol)}</td><td>${esc(row.timeframe)}</td><td>${esc(row.set_name)}</td></tr>`).join('')
-      : '<tr><td colspan="3">No hay estrategias nuevas.</td></tr>';
+      ? strategies.map((row, index) => `<tr><td><input type="checkbox" data-manual-check-row="${index}" checked aria-label="Comprobar ${esc(row.set_name)}"></td><td>${esc(row.symbol)}</td><td>${esc(row.timeframe)}</td><td>${esc(row.set_name)}</td></tr>`).join('')
+      : '<tr><td colspan="4">No hay estrategias nuevas.</td></tr>';
+    syncSelection();
   }
+
+  function rowBoxes() {
+    return [...dialog.querySelectorAll('[data-manual-check-row]')];
+  }
+
+  function selectedSetPaths() {
+    return rowBoxes().filter(box => box.checked)
+      .map(box => preview.strategies[Number(box.dataset.manualCheckRow)].set_path);
+  }
+
+  function syncSelection() {
+    const boxes = rowBoxes();
+    const marked = boxes.filter(box => box.checked).length;
+    const all = dialog.querySelector('#manual-check-select-all');
+    all.checked = boxes.length > 0 && marked === boxes.length;
+    all.indeterminate = marked > 0 && marked < boxes.length;
+    all.disabled = !boxes.length;
+    if (dialogMode !== 'launch') return;
+    form.querySelector('button[type="submit"]').textContent = boxes.length && marked < boxes.length
+      ? `Lanzar comprobación (${marked} de ${boxes.length})` : 'Lanzar comprobación';
+  }
+
+  dialog.querySelector('#manual-check-select-all').addEventListener('change', event => {
+    rowBoxes().forEach(box => { box.checked = event.target.checked; });
+    syncSelection();
+  });
+  dialog.querySelector('#manual-check-rows').addEventListener('change', syncSelection);
 
   async function refreshLastCheck() {
     const note = dialog.querySelector('#manual-check-reports');
@@ -337,6 +368,11 @@
     }
     if (!preview || !preview.strategies.length) {
       toast('Este portafolio no tiene estrategias nuevas que comprobar.', true);
+      return;
+    }
+    request.selected_set_paths = selectedSetPaths();
+    if (!request.selected_set_paths.length) {
+      toast('Marca al menos una estrategia que comprobar.', true);
       return;
     }
     const submit = form.querySelector('button[type="submit"]');
