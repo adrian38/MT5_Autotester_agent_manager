@@ -139,7 +139,8 @@ peor que ninguno: quien lo lea creerá que ya ha visto lo que hay.
   al terminar.
 - `manual_runner_needs_the_broker_universe.md`: por qué el histórico OHLC manual
   y la comprobación manual tienen que mandar `--symbol-universe` con los
-  sufijos, y qué pasaba sin él (`ForceSymbol: XAUUSD -> XAUUSD.r` en Vantage).
+  sufijos, y qué pasaba sin él (`ForceSymbol: XAUUSD -> XAUUSD.r` en Vantage);
+  y por qué además necesitan el mapa por defecto del broker (`USTEC.sa` en AXI).
 
 ## Auditoría de cuenta real
 

@@ -133,6 +133,34 @@ class ManualCheckForkParityTests(NodeRuntimeForkParityBase):
 
         self._assert_on_every_fork(check, "la comprobación manual")
 
+    def test_manual_runner_commands_fall_back_to_the_broker_symbol_map(self) -> None:
+        # Comprobación del #114 en AXI, 2026-12-21: con el mapa deshabilitado el
+        # runner sólo recibía el sufijo y pedía `USTEC.sa` y `XTIUSD.sa`, que no
+        # existen; las omitió sin abrir MT5. La generación sí las resolvía
+        # (`USTECH.sa`, `USOIL.sa`) porque `ubs_agent.py` cae al mapa por defecto
+        # del broker, y `run_tests.py` no tiene esa caída.
+        def check(project: Path, _source: str) -> None:
+            self._assert_present(
+                fork_node_source(project), r"def _add_runner_symbol_options\(",
+                f"{project}: falta `_add_runner_symbol_options` en "
+                "manager_node_runtime/node_commands.py. Portarlo desde una copia ya "
+                "portada; no vale cambiar `_add_symbol_options`, que también arma la "
+                "orden de ubs_agent.py.",
+            )
+            for name in ("manual_portfolio_history.py", "manual_check.py"):
+                self._assert_present(
+                    (project / "manager_node_runtime" / name).read_text(
+                        encoding="utf-8", errors="replace",
+                    ),
+                    r"_add_runner_symbol_options\(command, cfg, broker\)",
+                    f"{project}: manager_node_runtime/{name} manda a `run_tests.py` "
+                    "el sufijo sin el mapa del broker, así que una seed escrita con "
+                    "el nombre de otro broker pide un símbolo que el servidor no "
+                    "ofrece. Hay que reiniciar la aplicación del agente.",
+                )
+
+        self._assert_on_every_fork(check, "mapa del broker en las órdenes manuales")
+
 
 if __name__ == "__main__":
     unittest.main()

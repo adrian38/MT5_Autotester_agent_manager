@@ -76,3 +76,37 @@ argumentos.
 vacío sin error y cada prueba reventaba con `PermissionError`. Ahora se intenta
 leer el fichero antes de aceptar la copia, y la lista de «no verificadas» sale
 de las que de verdad se comprobaron.
+
+## El mapa del broker tampoco viajaba (2026-12-21, nodo AXI)
+
+La comprobación manual del #114 (`check_20261221_165544_082400`) dejó sin
+informe **USTEC H1** y **XTIUSD H2**: «falta un tipo de datos» en las dos
+corridas. El log del runner:
+
+```
+OMITIDO: Symbol=USTEC.sa ya no esta en el universo del broker; no se abre MT5.
+OMITIDO: Symbol=XTIUSD.sa ya no esta en el universo del broker; no se abre MT5.
+```
+
+Son seeds escritas con el nombre de IC Markets. En AXI el Nasdaq es `USTECH.sa`
+y el WTI `USOIL.sa`, y así las resolvía la generación: `ubs_agent.py`, si el
+nodo no le manda `--symbol-map`, cae al mapa por defecto del broker
+(`default_symbol_map_for_broker`, en `ubs/agent/cli.py`). `run_tests.py` **no
+tiene esa caída**, y AXI tiene `symbol_map_enabled=0` y `symbol_map_axi=`
+vacío, así que las dos órdenes manuales sólo llevaban el sufijo `.sa`. Con
+universo y todo, `USTEC` sin mapa es `USTEC.sa`, y el universo, en vez de
+resolverlo, lo descartaba.
+
+Corrección: `_add_runner_symbol_options` en `node_commands.py`, que llama a
+`_add_symbol_options` y, si de ahí no sale `--symbol-map`, añade el mapa por
+defecto del broker. Un mapa configurado y habilitado sigue mandando. Va aparte
+por lo mismo que el universo: `_add_symbol_options` arma también la orden de
+`ubs_agent.py`, que ya tiene su propia caída. Comprobado contra los dos `.set`
+reales y el `axi_assets.ini` del agente con `mapped_set_text_for_tester`:
+`USTEC -> USTECH.sa`, `XTIUSD -> USOIL.sa`, y `US30 -> US30.sa` igual que antes.
+
+Afecta igual al histórico OHLC manual, y a Vantage e IC, que también tienen el
+mapa deshabilitado. RoboForex lo tiene habilitado y no cambia. Guarda:
+`test_manual_runner_commands_fall_back_to_the_broker_symbol_map` en
+`tests/node/test_node_runtime_manual_check_parity.py`; en el agente,
+`test_the_check_maps_other_broker_names_like_the_generation_does`.
