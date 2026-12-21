@@ -18,7 +18,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ..portfolio.portfolio_manual_check import REPORT_MODELS, check_dir, check_state
+from ..portfolio.portfolio_manual_check import (
+    REPORT_MODELS, check_dir, check_state, portfolio_checks,
+)
 from ..portfolio.portfolio_report_cache import cached_report
 from .manual_check_valleys import period_valley, traded_volume
 
@@ -100,6 +102,8 @@ def _strategy_rows(work: Path, request: dict[str, Any]) -> list[dict[str, Any]]:
         }
         rows.append({
             "key": stem,
+            "identity": str(strategy.get("set_path") or strategy.get("set_name") or stem),
+            "check_id": work.name,
             "set_name": str(strategy.get("set_name") or stem),
             "symbol": str(strategy.get("symbol") or ""),
             "timeframe": str(strategy.get("timeframe") or ""),
@@ -110,14 +114,72 @@ def _strategy_rows(work: Path, request: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
-def analysis(project: Path, check_id: str) -> dict[str, Any]:
-    """Las dos lecturas de cada estrategia de esa comprobación."""
+SAME_RUN_KEYS = ("from_date", "to_date", "lot")
+"""Lo que tiene que coincidir para que dos comprobaciones cuenten como una.
+
+Relanzar sólo las estrategias que se quedaron sin informe (la casilla de cada
+una en el modal) parte una comprobación en dos carpetas. Con el mismo periodo
+y el mismo lote son la misma comprobación; con otro, sus cifras no se pueden
+poner una junto a otra.
+"""
+
+
+def _rank(row: dict[str, Any]) -> int:
+    """Qué lectura de una estrategia gana: las dos corridas, una, ninguna."""
+    available = sum(1 for model in row["models"].values() if model["available"])
+    return 2 if row["comparable"] else (1 if available else 0)
+
+
+def _earlier_runs(project: Path, work: Path, request: dict[str, Any]) -> list[tuple[Path, dict]]:
+    """Las comprobaciones anteriores del portafolio con el mismo periodo y lote."""
+    portfolio_id = int(request.get("portfolio_id") or 0)
+    if not portfolio_id:
+        return []
+    same = lambda other: all(str(other.get(key)) == str(request.get(key)) for key in SAME_RUN_KEYS)
+    return [
+        (path, other)
+        for name, path, other in portfolio_checks(
+            project, portfolio_id, str(request.get("scope") or "full_history"),
+        )
+        if name < work.name and same(other)
+    ]
+
+
+def _merged_rows(project: Path, work: Path, request: dict[str, Any]) -> list[dict[str, Any]]:
+    """Cada estrategia con su lectura más reciente y completa, venga de donde venga.
+
+    Se recorre de la comprobación más vieja a la pedida: el orden de la lista
+    es el de la primera vez que salió cada estrategia, y una lectura más nueva
+    sólo sustituye a otra si no es peor (dos corridas ganan a una, una a
+    ninguna).
+    """
+    chosen: dict[str, dict[str, Any]] = {}
+    for path, other in [*_earlier_runs(project, work, request), (work, request)]:
+        for row in _strategy_rows(path, other):
+            current = chosen.get(row["identity"])
+            if current is None or _rank(row) >= _rank(current):
+                chosen[row["identity"]] = row
+    return list(chosen.values())
+
+
+def analysis(project: Path, check_id: str, *, merge_earlier: bool = False) -> dict[str, Any]:
+    """Las dos lecturas de cada estrategia de esa comprobación.
+
+    Con `merge_earlier` entran también las estrategias de las comprobaciones
+    anteriores del mismo portafolio, periodo y lote: es lo que pide la pantalla
+    cuando se relanzaron sólo las que faltaban. La validación Prop no lo pide
+    porque espera exactamente lo que acaba de lanzar.
+    """
     work = check_dir(project, check_id)
     state = check_state(project, check_id)
     request = state.get("request") or {}
-    rows = _strategy_rows(work, request)
+    if merge_earlier:
+        rows = _merged_rows(project, work, request)
+    else:
+        rows = _strategy_rows(work, request)
     return {
         "check_id": state["check_id"],
+        "check_ids": sorted({row["check_id"] for row in rows} | {state["check_id"]}),
         "portfolio_id": int(request.get("portfolio_id") or 0),
         "scope": str(request.get("scope") or "full_history"),
         "from_date": str(request.get("from_date") or ""),

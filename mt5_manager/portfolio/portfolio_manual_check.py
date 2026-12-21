@@ -323,9 +323,24 @@ def latest_check(project: Path, portfolio_id: int, scope: str) -> dict[str, Any]
     exportar informes sabe si hay algo que exportar en cualquier dispositivo,
     y una comprobación lanzada desde el móvil se ve desde el PC.
     """
+    found = portfolio_checks(project, portfolio_id, scope)
+    if not found:
+        return {}
+    name, work, _request = found[-1]
+    return check_state(project, work.name) | {"check_id": name}
+
+
+def portfolio_checks(
+    project: Path, portfolio_id: int, scope: str,
+) -> list[tuple[str, Path, dict[str, Any]]]:
+    """Todas las comprobaciones de ese portafolio, de la más vieja a la última.
+
+    El identificador lleva fecha y hora (`check_AAAAMMDD_HHMMSS_…`), así que
+    ordenar por nombre es ordenar por cuándo se lanzaron.
+    """
     scope = normalize_portfolio_scope(scope)
     found: list[tuple[str, Path, dict[str, Any]]] = []
-    for config in sorted((project / "runtime").glob(f"*/{CHECKS_DIRNAME}/*/check.json")):
+    for config in (project / "runtime").glob(f"*/{CHECKS_DIRNAME}/*/check.json"):
         try:
             request = json.loads(config.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -333,10 +348,7 @@ def latest_check(project: Path, portfolio_id: int, scope: str) -> dict[str, Any]
         same = safe_int(request.get("portfolio_id"), 0) == int(portfolio_id)
         if same and normalize_portfolio_scope(request.get("scope") or "") == scope:
             found.append((config.parent.name, config.parent, request))
-    if not found:
-        return {}
-    name, work, _request = max(found, key=lambda row: row[0])
-    return check_state(project, work.name) | {"check_id": name}
+    return sorted(found, key=lambda row: row[0])
 
 
 def _report_files(work: Path) -> list[tuple[str, Path]]:

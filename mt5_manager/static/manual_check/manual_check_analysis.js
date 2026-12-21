@@ -196,6 +196,13 @@ function renderChart(strategy) {
 }
 
 // --- La pantalla ----------------------------------------------------------
+// Relanzar sólo las que faltaban parte una comprobación en dos carpetas: la
+// pantalla las junta, y cada estrategia dice de cuál salió si no es la pedida.
+function fromEarlierCheck(strategy) {
+  return strategy.check_id && strategy.check_id !== analysis.check_id
+    ? ` · de ${strategy.check_id}` : '';
+}
+
 function strategyButton(strategy, index) {
   const missing = (strategy.comparable ? '' : ' · falta un tipo de datos')
     + (exceedsHistory(strategy) ? ' · valle por encima del histórico' : '');
@@ -222,7 +229,8 @@ function renderStrategy() {
     .map(model => `${model === 'ohlc' ? 'OHLC M1' : 'Tick a tick'}: ${strategy.models[model].closed_trades} cerradas`)
     .join(' · ') || 'Sin informes';
   heading.innerHTML = `<div><strong>${esc(strategy.symbol)} ${esc(strategy.timeframe)}</strong>`
-    + `<p>${esc(strategy.set_name)}</p></div><span class="badge idle">${esc(closed)}</span>`;
+    + `<p>${esc(strategy.set_name)}${esc(fromEarlierCheck(strategy))}</p></div>`
+    + `<span class="badge idle">${esc(closed)}</span>`;
   document.querySelector('#strategy-metrics').innerHTML = metricRows(strategy);
   renderValleys(strategy);
   renderChart(strategy);
@@ -236,7 +244,7 @@ function render() {
     `${strategies.length} estrategia(s) · ${analysis.from_date} — ${analysis.to_date}`
     + ` · lote ${analysis.lot} · OHLC M1 frente a tick a tick`;
   document.querySelector('#analysis-count').textContent = `${strategies.length} ESTRATEGIAS`;
-  document.querySelector('#analysis-period').textContent = esc(analysis.check_id);
+  document.querySelector('#analysis-period').textContent = (analysis.check_ids || [analysis.check_id]).join(' + ');
   document.querySelector('#strategy-list').innerHTML = strategies.map(strategyButton).join('');
   renderStrategy();
 }

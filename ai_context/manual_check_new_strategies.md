@@ -339,3 +339,25 @@ añade el coordinador (`manual_check_analysis` de
   el miembro no aparece, el histórico se busca por `candidate_id` en la memoria
   UBS (`read_histories`). Lo que no se puede medir lleva `available: false` y
   su motivo; nunca se compara contra cero.
+
+## Un relanzamiento parcial se ve junto a la comprobación original (2026-12-21)
+
+Al relanzar sólo las que se quedaron sin informe (la casilla de cada estrategia
+en el modal), la comprobación queda partida en dos carpetas. El #114 de AXI:
+`check_20261221_165544_082400` lanzó siete y dejó informe de cinco;
+`check_20261221_172804_183200` relanzó USTEC y XTIUSD. «Análisis manual» abre
+la última y enseñaba **dos**.
+
+- `analysis(..., merge_earlier=True)` junta las comprobaciones **anteriores**
+  del mismo portafolio y scope con el mismo `from_date`, `to_date` y `lot`
+  (`SAME_RUN_KEYS`). Otro periodo u otro lote es otra comprobación: sus cifras
+  no se ponen al lado.
+- La identidad de la estrategia es su `set_path` (el `set_name` de respaldo).
+  Por cada una gana la lectura más nueva que no sea peor: dos corridas ganan a
+  una, una a ninguna. Un relanzamiento que vuelve a fallar no tapa un informe
+  bueno de antes.
+- Cada fila lleva su `check_id` y la respuesta trae `check_ids`; la pantalla
+  pone «de check_…» en las que no salen de la comprobación pedida.
+- Sólo lo pide el coordinador de la pantalla. La validación Prop llama sin la
+  bandera porque espera exactamente lo que acaba de lanzar, y además usa
+  `portfolio_id: 1` para todas sus comprobaciones.

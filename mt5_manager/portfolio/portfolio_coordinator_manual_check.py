@@ -127,7 +127,7 @@ class PortfolioCoordinatorManualCheckMixin:
         estrategia, para ver si el periodo nuevo cavó uno más hondo.
         """
         result = manual_check_analysis.analysis(
-            PortfolioSource(self._node(node_id)).project, check_id
+            PortfolioSource(self._node(node_id)).project, check_id, merge_earlier=True,
         )
         if result.get("portfolio_id"):
             manual_check_valleys.attach_history(

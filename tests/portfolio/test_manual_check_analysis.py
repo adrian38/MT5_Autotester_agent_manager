@@ -136,6 +136,93 @@ class AnalysisTests(unittest.TestCase):
                     analysis(self.project, check_id)
 
 
+class RelaunchedCheckTests(unittest.TestCase):
+    """Relanzar sólo las que faltaban no deja la pantalla con esas pocas.
+
+    Pasó el 2026-12-21 con el #114 de AXI: siete estrategias, dos sin informe,
+    y al relanzar esas dos el análisis enseñaba dos.
+    """
+
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.project = Path(self.temp.name)
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def _check(self, check_id: str, names: list[str], reported: list[str], **request) -> None:
+        work = self.project / "runtime" / "nodo" / "manual_checks" / check_id
+        strategies = []
+        for index, name in enumerate(names, 1):
+            stem = f"check_{index:03d}_{name}"
+            strategies.append({
+                "set_path": f"/data/sets/{name}.set", "set_name": f"{name}.set",
+                "symbol": name.upper(), "timeframe": "H1", "report_stem": stem,
+            })
+            for model in ("ohlc", "tick"):
+                (work / "reports" / model).mkdir(parents=True, exist_ok=True)
+                if name in reported:
+                    (work / "reports" / model / f"{stem}.htm").write_text(
+                        _report("10.00", "1.00 (0.10%)", "2"), encoding="utf-8",
+                    )
+        (work / "check.json").write_text(json.dumps({
+            "portfolio_id": 114, "scope": "full_history", "from_date": "2026.01.01",
+            "to_date": "2026.12.20", "lot": 0.01, "models": ["ohlc", "tick"],
+            "strategies": strategies, **request,
+        }), encoding="utf-8")
+
+    def _shown(self, check_id: str, **kwargs) -> list[tuple[str, str]]:
+        data = analysis(self.project, check_id, **kwargs)
+        return [(row["symbol"], row["check_id"]) for row in data["strategies"]]
+
+    def test_the_relaunch_is_shown_with_the_ones_the_first_check_already_did(self) -> None:
+        first, second = "check_20261221_165544_000001", "check_20261221_172804_000001"
+        self._check(first, ["uno", "dos", "tres"], reported=["uno", "dos"])
+        self._check(second, ["tres"], reported=["tres"])
+
+        self.assertEqual(self._shown(second, merge_earlier=True), [
+            ("UNO", first), ("DOS", first), ("TRES", second),
+        ])
+        data = analysis(self.project, second, merge_earlier=True)
+        self.assertEqual(data["check_ids"], [first, second])
+
+    def test_a_newer_reading_without_reports_does_not_hide_an_older_one(self) -> None:
+        first, second = "check_20261221_165544_000001", "check_20261221_172804_000001"
+        self._check(first, ["uno"], reported=["uno"])
+        self._check(second, ["uno"], reported=[])
+
+        self.assertEqual(self._shown(second, merge_earlier=True), [("UNO", first)])
+
+    def test_another_period_or_lot_is_another_check(self) -> None:
+        self._check("check_20261201_100000_000001", ["uno"], reported=["uno"], lot=0.1)
+        self._check("check_20261202_100000_000001", ["dos"], reported=["dos"],
+                    to_date="2026.11.30")
+        self._check("check_20261221_172804_000001", ["tres"], reported=["tres"])
+
+        self.assertEqual(
+            [symbol for symbol, _ in self._shown("check_20261221_172804_000001", merge_earlier=True)],
+            ["TRES"],
+        )
+
+    def test_a_later_check_is_not_pulled_into_an_older_one(self) -> None:
+        self._check("check_20261221_165544_000001", ["uno"], reported=["uno"])
+        self._check("check_20261221_172804_000001", ["dos"], reported=["dos"])
+
+        self.assertEqual(
+            [symbol for symbol, _ in self._shown("check_20261221_165544_000001", merge_earlier=True)],
+            ["UNO"],
+        )
+
+    def test_without_asking_only_that_check_comes_back(self) -> None:
+        # La validación Prop espera exactamente lo que acaba de lanzar.
+        self._check("check_20261221_165544_000001", ["uno"], reported=["uno"])
+        self._check("check_20261221_172804_000001", ["dos"], reported=["dos"])
+
+        self.assertEqual(
+            [symbol for symbol, _ in self._shown("check_20261221_172804_000001")], ["DOS"],
+        )
+
+
 class RouteTests(unittest.TestCase):
     class Handler:
         def __init__(self, portfolios) -> None:
