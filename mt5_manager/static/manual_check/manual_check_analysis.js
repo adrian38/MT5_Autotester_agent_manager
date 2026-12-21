@@ -296,7 +296,9 @@ function strategyButton(strategy, index) {
   const missing = (strategy.exclusion?.excluded ? ' · excluida' : '')
     + (strategy.comparable ? '' : ' · falta un tipo de datos')
     + (exceedsHistory(strategy) ? ' · valle por encima del histórico' : '');
-  return `<button type="button" data-index="${index}" class="${index === selected ? 'active' : ''}">`
+  const classes = [index === selected ? 'active' : '', strategy.exclusion?.excluded ? 'excluded' : '']
+    .filter(Boolean).join(' ');
+  return `<button type="button" data-index="${index}" class="${classes}">`
     + `<strong>${esc(strategy.symbol || strategy.set_name)} ${esc(strategy.timeframe)}</strong>`
     + `<small>${esc(strategy.set_name)}${esc(missing)}</small></button>`;
 }
@@ -304,6 +306,8 @@ function strategyButton(strategy, index) {
 function renderStrategy() {
   const strategy = (analysis.strategies || [])[selected];
   const heading = document.querySelector('#strategy-heading');
+  // En rojo si ya está excluida, igual que el miembro en el detalle del portafolio.
+  heading.classList.toggle('excluded', Boolean(strategy?.exclusion?.excluded));
   document.querySelector('#chart-heading').textContent = strategy
     ? `${strategy.symbol || strategy.set_name} ${strategy.timeframe}`.trim()
     : 'Estrategia seleccionada';

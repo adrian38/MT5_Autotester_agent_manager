@@ -29,3 +29,13 @@
   .audit-analysis-strategy-heading { flex-direction: column; align-items: stretch; }
   .manual-analysis-side, .manual-analysis-actions { justify-items: start; justify-content: flex-start; }
 }
+/* Una estrategia ya excluida va en rojo, en la lista y en su cabecera: los
+   mismos colores que `.member-excluded` en las tablas de portafolio. */
+#strategy-list button.excluded { background: #2a151a; }
+#strategy-list button.excluded:hover, #strategy-list button.excluded.active { background: #331a20; }
+#strategy-list button.excluded.active { box-shadow: inset 3px 0 #ff9da5; }
+#strategy-list button.excluded strong { color: #ff9da5; }
+#strategy-list button.excluded small { color: #f0a8ae; }
+.audit-analysis-strategy-heading.excluded { background: #2a151a; }
+.audit-analysis-strategy-heading.excluded > div > strong { color: #ff9da5; }
+.audit-analysis-strategy-heading.excluded p { color: #f0a8ae; }

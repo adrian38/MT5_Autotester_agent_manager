@@ -140,6 +140,16 @@ class ScreenTests(unittest.TestCase):
         self.assertIn('data-strategy-action="export"', script)
         self.assertIn('data-strategy-action="exclude"', script)
 
+    def test_an_excluded_strategy_goes_red_as_everywhere_else(self) -> None:
+        script = static_source("manual_check_analysis.js")
+        style = static_source("manual_check_analysis.css")
+
+        self.assertIn("heading.classList.toggle('excluded'", script)
+        self.assertIn("strategy.exclusion?.excluded ? 'excluded'", script)
+        # Los colores de `.member-excluded`, el rojo de las tablas de portafolio.
+        self.assertIn("#strategy-list button.excluded { background: #2a151a; }", style)
+        self.assertIn(".audit-analysis-strategy-heading.excluded { background: #2a151a; }", style)
+
 
 if __name__ == "__main__":
     unittest.main()
