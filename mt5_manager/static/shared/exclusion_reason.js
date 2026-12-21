@@ -201,15 +201,9 @@ function siblingDialogNote(data, reasonCode) {
   const parent = data.seed_name ? `Salieron de ${reasonEsc(shortSetName(data.seed_name))}` : 'Salieron del mismo padre';
   const free = rows.filter(row => row.selectable).length;
   const head = `${parent} y corren sobre ${reasonEsc(data.symbol)}.`;
-  if (!free) {
-    // Ninguno arrastrable no es «no hay hermanos»: es que la parentela ya cayó
-    // sola. Decirlo es la mitad de lo que se venía a ver.
-    return `${head} Ninguno sigue en el pool, así que no hay nada que arrastrar: ya cayeron por su cuenta. `
-      + 'Esto es sólo para que lo veas.';
-  }
   const blocked = rows.length - free;
   const note = blocked
-    ? ` Otro${blocked === 1 ? '' : 's'} ${blocked} ya no se puede${blocked === 1 ? '' : 'n'} excluir desde aquí y sale${blocked === 1 ? '' : 'n'} sin casilla, con su estado.`
+    ? ` Otro${blocked === 1 ? '' : 's'} ${blocked} ya está${blocked === 1 ? '' : 'n'} excluido${blocked === 1 ? '' : 's'} y sale${blocked === 1 ? '' : 'n'} sin casilla, con su motivo.`
     : '';
   return `${head} Los que marques se excluirán con el mismo motivo, `
     + `«${reasonEsc(exclusionReasonLabel(reasonCode))}».${note}`;
@@ -290,13 +284,12 @@ async function planReasonAndSiblings({setPath, setName, title, detail} = {}) {
   } catch (error) {
     return {reasonCode, siblings: []};
   }
-  if (!data || !(data.siblings || []).length) {
-    // Sin hermanos no hay ventana. Pero con hermanos la ventana sale AUNQUE
-    // ninguno se pueda arrastrar: el caso real que lo demostró tenía tres, dos
-    // suspendidos en Final Tick y uno rechazado de base, y la pantalla no dijo
-    // nada. Saber que la parentela entera ya cayó es justo lo que se venía a
-    // ver; esconderla porque no hay casillas que marcar era peor que el paso
-    // de más que intentaba ahorrar.
+  if (!data || !(data.siblings || []).some(row => row.selectable)) {
+    // La ventana sólo sale si hay algún hermano que arrastrar. Los que
+    // suspendieron una etapa ya no llegan (el servidor los quita), y una
+    // ventana con sólo hermanos ya excluidos no pide ninguna decisión:
+    // el usuario la vio el 2026-12-21 con cuatro USDJPY suspendidos en Final
+    // Tick y ninguna casilla, y era un paso de más.
     return {reasonCode, siblings: []};
   }
   const siblings = await openSiblingDialog(data, reasonCode, setName || data.set_name);

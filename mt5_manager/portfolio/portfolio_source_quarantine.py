@@ -174,9 +174,10 @@ class PortfolioSourceQuarantineMixin:
         un padre XAUUSD—, y arrastrar a ésos por lo que hizo el oro sería otra
         decisión, no la que se está tomando.
 
-        Salen todos, se puedan excluir o no: el que ya cayó y el que se quedó
-        por el camino van con su estado y sin casilla. Enseñar sólo los
-        excluibles daría una lista corta con pinta de completa.
+        El que ya está excluido sale con su motivo y sin casilla. El que
+        suspendió una etapa **no sale** (decisión del usuario, 2026-12-21): no
+        está en el pool ni va a entrar en ninguna generación, así que no hay
+        nada que decidir sobre él, y enseñarlo sólo estorbaba.
 
         Esto sólo **lee**. Excluir a los elegidos es una llamada normal a
         `exclude` por cada uno, así que no hay nada nuevo que portar al nodo.
@@ -209,9 +210,10 @@ class PortfolioSourceQuarantineMixin:
             for row in self.candidate_rows(include_quarantined=True)
         }
         used = {self._path_key(path) for path in self.used_set_paths("full_history")}
-        siblings = [
+        described = [
             self._describe_sibling(child, quarantine, pool, used) for child in children
         ]
+        siblings = [row for row in described if row["state"] != "dropped"]
         siblings.sort(key=lambda item: str(item["set_name"]).casefold())
         result["siblings"] = siblings
         return result

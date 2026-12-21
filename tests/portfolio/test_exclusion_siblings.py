@@ -71,13 +71,12 @@ class SiblingCandidateTests(unittest.TestCase):
             self.assertEqual(result["symbol"], "EURUSD")
             self.assertEqual(result["seed_name"], "padre.set")
             # El de GBPUSD sale del mismo padre y aun así no está: excluirlo por
-            # lo que hizo el euro sería otra decisión. El que ya suspendió sí
-            # sale, porque esconderlo daría una lista corta con pinta de
-            # completa; lo que no lleva es casilla.
+            # lo que hizo el euro sería otra decisión. El que suspendió una
+            # etapa tampoco: no está en el pool ni va a entrar, así que no hay
+            # nada que decidir sobre él (decisión del usuario, 2026-12-21).
             rows = {row["set_name"]: row for row in result["siblings"]}
-            self.assertEqual(sorted(rows), ["a_v2.set", "a_v3.set", "a_v5.set"])
-            self.assertEqual([rows[name]["selectable"] for name in sorted(rows)], [True, True, False])
-            self.assertEqual(rows["a_v5.set"]["state_label"], "Fuera del pool")
+            self.assertEqual(sorted(rows), ["a_v2.set", "a_v3.set"])
+            self.assertTrue(all(row["selectable"] for row in rows.values()))
 
     def test_the_strategy_being_excluded_is_never_its_own_sibling(self) -> None:
         # Se descarta por identificador y no por ruta: la del pool viene

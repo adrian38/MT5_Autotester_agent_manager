@@ -78,11 +78,12 @@ Decisiones que no son obvias y que conviene no deshacer sin motivo:
 - **Se acota al símbolo.** Un mismo padre explora varios
   (`EBAY_H4_GOLD_XAUUSD_H4_GOLD_…` sale de un padre XAUUSD), y arrastrar a ésos
   por lo que hizo el oro sería otra decisión, no la que se está tomando.
-- **Salen todos, se puedan excluir o no.** El que ya está excluido va con su
-  motivo y el que se quedó por el camino con «Fuera del pool», los dos sin
-  casilla. Enseñar sólo los excluibles daría una lista corta con pinta de
-  completa. Quién es arrastrable lo dice el servidor en `selectable`, porque las
-  tres pantallas pintan la misma lista.
+- **El que suspendió una etapa no sale** (decisión del usuario, 2026-12-21;
+  antes salía «Fuera del pool» y sin casilla). No está en el pool ni va a
+  entrar en ninguna generación, así que no hay nada que decidir sobre él. Lo
+  quita el servidor en `sibling_candidates`, porque las tres pantallas pintan
+  la misma lista. El que ya está **excluido** sí sale, con su motivo y sin
+  casilla: excluirlo otra vez le reescribiría el motivo.
 - **Todos desmarcados.** El diálogo ofrece «Todos» y «Ninguno»; arrastrar
   hermanos es una decisión del usuario, no un valor por defecto.
 - **La lista sale de `candidates`, no de `candidate_rows`.** A un hermano ya
@@ -93,12 +94,13 @@ Decisiones que no son obvias y que conviene no deshacer sin motivo:
 - **Sólo en la exclusión individual.** Con N estrategias marcadas por casilla no
   hay una sola de la que colgar el parentesco, y unir los hermanos de todas
   convertiría una selección explícita en una lista sorpresa.
-- **La ventana sale si HAY hermanos, no si hay alguno arrastrable.** Primero se
-  escribió al revés, por ahorrar un paso cuando no había nada que marcar, y el
-  primer caso real lo tumbó: `XAUUSD_H4_GOLD_…_g002_s021_v006.set` en RoboForex
-  tiene tres hermanos del mismo símbolo —dos suspendidos en Final Tick y uno
-  rechazado de base— y la pantalla no dijo nada. Que la parentela entera ya
-  cayera es justo lo que se venía a ver.
+- **La ventana sólo sale si hay algún hermano que arrastrar.** Hasta el
+  2026-12-21 salía con que hubiera hermanos, aunque ninguno se pudiera marcar
+  (el caso de RoboForex: tres, dos suspendidos en Final Tick y uno rechazado de
+  base). El usuario la vio con los cuatro hermanos de
+  `USDJPY_H1_…_117a2714_g002_s028_v009.set` en AXI, todos suspendidos en Final
+  Tick continuo por la diferencia OHLC/tick (tres por profit factor, uno por
+  drawdown), y preguntó por qué se enseñaban: no se deberían haber visto.
 
 Y nada de esto toca al nodo: cada hermano elegido se excluye con la llamada
 `exclude` de siempre y el mismo `reason_code`, así que **no hay port**. La ruta
