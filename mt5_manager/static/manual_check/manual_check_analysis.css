@@ -13,3 +13,10 @@
 .manual-analysis-delta.worse { color: #ff9d9d; font-weight: 700; }
 .manual-analysis-note { padding: 14px 18px; color: var(--muted); font-size: 12px; line-height: 1.55; }
 .manual-analysis-note strong { color: var(--text); }
+/* El valle del periodo contra el top 3 del histórico. Un valle histórico
+   superado se pinta como empeoramiento: el periodo nuevo cavó más hondo. */
+.manual-analysis-valleys { padding: 14px 0 0; }
+.manual-analysis-valleys h3 { margin: 0 18px 4px; font-size: 14px; }
+.manual-analysis-valleys .subtitle { margin: 0 18px 10px; }
+.manual-analysis-valley-table th:first-child, .manual-analysis-valley-table td:first-child { width: 16%; }
+.manual-analysis-valley-table small { display: block; color: var(--muted); font-size: 11px; }

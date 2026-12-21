@@ -294,3 +294,28 @@ hacer nada. `stopped` no es reanudable, y por eso detener la liberaba.
   espera.
 - Los reintentos del apartado anterior hacen esto **más** probable, no menos:
   una comprobación que agota sus intentos acaba en `failed`.
+
+## El valle del periodo frente al top 3 histórico (2026-12-21)
+
+Petición del usuario: en «Análisis manual», ver si el valle más grande del
+periodo nuevo supera alguno de los tres valles más hondos del histórico de la
+estrategia. Lo calcula `mt5_manager/manual_check/manual_check_valleys.py` y lo
+añade el coordinador (`manual_check_analysis` de
+`portfolio_coordinator_manual_check.py`); la validación Prop, que también lee
+`analysis()`, recibe el valle del periodo pero no el histórico.
+
+- **El histórico es el del Auditor real** (`live_audit_valleys._reports` y
+  `_measure`): Base + Robustez OOS unidos en una curva, el continuo si sólo
+  existe ése, o el informe manual. Dos reglas para «el valle histórico» darían
+  dos cifras.
+- **El valle del periodo no se reescala**: es el del informe y coincide con su
+  «Reducción máxima del balance». El histórico se lleva al **volumen más
+  repetido de la corrida** (`traded_volume`), no al lote pedido. En TESLA+ se
+  pide 0,01 y el tester opera 1,00: reescalar a 0,01 enseñaba 0,18 junto a una
+  reducción de 17,84 (comprobación `check_20261120_114815_627700` de AXI).
+- Igualar un valle no es superarlo. `position` dice en qué puesto quedaría
+  entre los tres (1 = el más hondo de su historia).
+- **La comprobación sobrevive al portafolio**: el #113 de AXI ya no existe. Si
+  el miembro no aparece, el histórico se busca por `candidate_id` en la memoria
+  UBS (`read_histories`). Lo que no se puede medir lleva `available: false` y
+  su motivo; nunca se compara contra cero.

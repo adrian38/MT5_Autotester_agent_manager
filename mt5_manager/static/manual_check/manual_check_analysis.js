@@ -70,6 +70,62 @@ function metricRows(strategy) {
   }).join('');
 }
 
+// --- El valle del periodo contra el top 3 del histórico --------------------
+// Las cuentas las hace el manager (`manual_check_valleys.py`): aquí sólo se
+// pinta qué valles del histórico supera cada corrida.
+const MODEL_LABELS = {ohlc: 'OHLC M1', tick: 'Tick a tick'};
+const ORDINALS = ['1.º', '2.º', '3.º'];
+
+function money(value) {
+  return Number(value).toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+
+function valleyDates(valley) {
+  const day = text => (text ? new Date(text).toLocaleDateString('es-ES') : '');
+  const end = valley.recovered_at ? `recuperado ${day(valley.recovered_at)}` : 'sin recuperar';
+  return valley.started_at ? `${day(valley.started_at)} → fondo ${day(valley.trough_at)} · ${end}` : '';
+}
+
+function valleyVerdict(valley) {
+  const beaten = (valley.exceeds || [])
+    .map((exceeded, index) => (exceeded ? ORDINALS[index] : null)).filter(Boolean);
+  if (!beaten.length) return {text: 'No supera ninguno', tone: 'better'};
+  if (valley.position === 1) return {text: 'Supera los tres: el más hondo de su historia', tone: 'worse'};
+  return {text: `Supera el ${beaten.join(' y el ')} · quedaría ${ORDINALS[valley.position - 1]}`, tone: 'worse'};
+}
+
+function valleyRow(model, data, history) {
+  const label = MODEL_LABELS[model] || model;
+  if (!data?.available) return `<tr><td>${esc(label)}</td><td colspan="5">Sin informe de esta corrida.</td></tr>`;
+  const valley = data.valley || {};
+  const own = `<td>${esc(money(valley.depth || 0))}<small>${esc(valleyDates(valley))}</small></td>`;
+  if (!history?.available) return `<tr><td>${esc(label)}</td>${own}<td colspan="4">—</td></tr>`;
+  const cells = ORDINALS.map((_ordinal, index) => {
+    const value = (valley.historical || [])[index];
+    if (value === undefined) return '<td>—</td>';
+    const tone = valley.exceeds[index] ? 'worse' : '';
+    return `<td class="manual-analysis-delta ${tone}">${esc(money(value))}</td>`;
+  }).join('');
+  const verdict = valleyVerdict(valley);
+  return `<tr><td>${esc(label)}</td>${own}${cells}`
+    + `<td class="manual-analysis-delta ${verdict.tone}">${esc(verdict.text)}</td></tr>`;
+}
+
+function renderValleys(strategy) {
+  const history = strategy?.history_valleys;
+  const note = document.querySelector('#strategy-valleys-note');
+  document.querySelector('#strategy-valleys').innerHTML = strategy
+    ? ['ohlc', 'tick'].map(model => valleyRow(model, strategy.models[model], history)).join('')
+    : '<tr><td colspan="6">Sin datos.</td></tr>';
+  if (!history) note.textContent = 'El histórico no se ha leído para esta comprobación.';
+  else if (!history.available) note.textContent = `Sin top 3 histórico: ${history.reason}.`;
+  else note.textContent = `Histórico llevado al volumen operado, ${history.lot} lotes: ${(history.reports || []).join(' + ')}.`;
+}
+
+function exceedsHistory(strategy) {
+  return Object.values(strategy.models || {}).some(model => model?.valley?.exceeds_any);
+}
+
 // --- La curva -------------------------------------------------------------
 function points(curve) {
   return (curve || []).map(point => ({time: new Date(point.time).getTime(), value: Number(point.value)}))
@@ -141,7 +197,8 @@ function renderChart(strategy) {
 
 // --- La pantalla ----------------------------------------------------------
 function strategyButton(strategy, index) {
-  const missing = strategy.comparable ? '' : ' · falta un tipo de datos';
+  const missing = (strategy.comparable ? '' : ' · falta un tipo de datos')
+    + (exceedsHistory(strategy) ? ' · valle por encima del histórico' : '');
   return `<button type="button" data-index="${index}" class="${index === selected ? 'active' : ''}">`
     + `<strong>${esc(strategy.symbol || strategy.set_name)} ${esc(strategy.timeframe)}</strong>`
     + `<small>${esc(strategy.set_name)}${esc(missing)}</small></button>`;
@@ -156,6 +213,7 @@ function renderStrategy() {
   if (!strategy) {
     heading.innerHTML = '<p>Esta comprobación no tiene estrategias.</p>';
     document.querySelector('#strategy-metrics').innerHTML = '<tr><td colspan="4">Sin datos.</td></tr>';
+    renderValleys(null);
     renderChart(null);
     return;
   }
@@ -166,6 +224,7 @@ function renderStrategy() {
   heading.innerHTML = `<div><strong>${esc(strategy.symbol)} ${esc(strategy.timeframe)}</strong>`
     + `<p>${esc(strategy.set_name)}</p></div><span class="badge idle">${esc(closed)}</span>`;
   document.querySelector('#strategy-metrics').innerHTML = metricRows(strategy);
+  renderValleys(strategy);
   renderChart(strategy);
 }
 

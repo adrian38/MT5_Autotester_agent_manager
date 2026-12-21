@@ -16,7 +16,7 @@ from typing import Any
 
 from ..manager import manager_http
 from . import portfolio_manual_check
-from ..manual_check import manual_check_analysis
+from ..manual_check import manual_check_analysis, manual_check_valleys
 from .portfolio_source import PortfolioSource
 
 
@@ -121,7 +121,16 @@ class PortfolioCoordinatorManualCheckMixin:
         )
 
     def manual_check_analysis(self, node_id: str, check_id: str) -> dict[str, Any]:
-        """Los dos informes de cada estrategia de esa comprobación, ya comparados."""
-        return manual_check_analysis.analysis(
+        """Los dos informes de cada estrategia de esa comprobación, ya comparados.
+
+        Con el portafolio a mano añade el top 3 de valles del histórico de cada
+        estrategia, para ver si el periodo nuevo cavó uno más hondo.
+        """
+        result = manual_check_analysis.analysis(
             PortfolioSource(self._node(node_id)).project, check_id
         )
+        if result.get("portfolio_id"):
+            manual_check_valleys.attach_history(
+                result, self._persistence_source(node_id, result["scope"]),
+            )
+        return result

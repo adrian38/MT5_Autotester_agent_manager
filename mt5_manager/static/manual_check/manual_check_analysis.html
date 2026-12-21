@@ -14,6 +14,9 @@
         <div class="audit-analysis-strategy-detail">
           <div id="strategy-heading" class="audit-analysis-strategy-heading"></div>
           <div class="universe-table-wrap"><table class="universe-table manual-analysis-table"><thead><tr><th>Dato del informe</th><th>OHLC M1</th><th>Tick a tick</th><th>Diferencia</th></tr></thead><tbody id="strategy-metrics"><tr><td colspan="4">Cargando…</td></tr></tbody></table></div>
+          <div class="manual-analysis-valleys"><h3>Valle del periodo frente al top 3 histórico</h3><p class="subtitle">El valle más hondo de cada corrida —la mayor caída del beneficio cerrado acumulado desde un máximo— comparado con los tres valles más hondos del histórico de la estrategia. El valle del periodo es el del informe —coincide con su reducción máxima del balance— y el histórico se lleva al volumen que operó la comprobación. Es el mismo histórico que usa el Auditor real: Base y Robustez OOS unidos en una curva.</p>
+            <div class="universe-table-wrap"><table class="universe-table manual-analysis-table manual-analysis-valley-table"><thead><tr><th>Corrida</th><th>Valle del periodo</th><th>1.º histórico</th><th>2.º histórico</th><th>3.º histórico</th><th>Resultado</th></tr></thead><tbody id="strategy-valleys"><tr><td colspan="6">Cargando…</td></tr></tbody></table></div>
+            <p id="strategy-valleys-note" class="manual-analysis-note"></p></div>
           <p class="manual-analysis-note"><strong>Cada tick marcado.</strong> Los sets de la comprobación manual salen con <code>UseEveryTick=true</code>, así que las dos corridas revisan cada tick por dentro y lo único que cambia entre ellas es el detalle de precio que el tester les da. Una comprobación lanzada antes del 2026-10-21 corrió con el valor que trajera el set.</p>
         </div>
       </div>

@@ -20,6 +20,7 @@ from typing import Any
 
 from ..portfolio.portfolio_manual_check import REPORT_MODELS, check_dir, check_state
 from ..portfolio.portfolio_report_cache import cached_report
+from .manual_check_valleys import period_valley, traded_volume
 
 
 METRIC_KEYS = (
@@ -81,6 +82,9 @@ def _model_analysis(path: Path | None) -> dict[str, Any]:
         "net": curve[-1]["value"] if curve else 0.0,
         "symbol": str(getattr(report, "symbol", "") or ""),
         "timeframe": str(getattr(report, "timeframe", "") or ""),
+        "currency": str(getattr(report, "currency", "") or ""),
+        "volume": traded_volume(report),
+        "valley": period_valley(report),
     }
 
 
