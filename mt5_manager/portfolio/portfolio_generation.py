@@ -289,6 +289,8 @@ def _eligible_generation_rows(
     if progress:
         progress("1/5 · Leyendo candidatos Final Tick aceptados")
     rows = source.candidate_rows(include_quarantined=False)
+    if inputs.get("include_accepted_seeds"):
+        rows = source.with_accepted_seeds(rows, warnings)
     if not rows:
         raise ValueError("No hay candidatos con Final Tick continuo y 6M aceptados")
     rows = filter_rows_by_active_portfolios(rows, inputs, warnings)

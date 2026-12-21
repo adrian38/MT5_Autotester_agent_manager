@@ -108,6 +108,9 @@ peor que ninguno: quien lo lea creerá que ya ha visto lo que hay.
 - `no_usar_excluidas_ni_familiares.md`: la casilla de Crear, Mejorar y
   Arreglar que saca del pool lo excluido en el bróker, sus copias y sus hermanos
   de semilla.
+- `seeds_aceptadas_en_el_pool_ubs.md`: la casilla que añade al pool de Crear,
+  Mejorar y Arreglar las seeds del bróker aceptadas en Final Tick 6M, con el
+  criterio de Experimenta Prop.
 - `exclusion_verdict.md`: excluir con veredicto —degradación— y por qué OHLC no
   es lo mismo que every tick.
 

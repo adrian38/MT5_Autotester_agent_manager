@@ -188,6 +188,7 @@ SAVED_INPUT_FALLBACKS: dict[str, Any] = {
     "grid_off": False,
     "exclude_used_sets": True,
     "exclude_excluded_families": False,
+    "include_accepted_seeds": False,
     "experimental_full_search": False,
     "min_strategy_recent_contribution_pct": COMMON_DEFAULTS["min_strategy_recent_contribution_pct"],
     "exclude_monthly_used": False,

@@ -446,6 +446,8 @@ def _candidate_rows_for_improvement(
     warnings: list[str],
 ) -> list[dict[str, Any]]:
     rows = source.candidate_rows(include_quarantined=False)
+    if inputs.get("include_accepted_seeds"):
+        rows = source.with_accepted_seeds(rows, warnings)
     rows = filter_rows_by_active_portfolios(rows, inputs, warnings)
     if inputs.get("exclude_excluded_families"):
         rows = source.without_excluded_families(rows, warnings)

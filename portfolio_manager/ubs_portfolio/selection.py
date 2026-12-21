@@ -148,10 +148,14 @@ class _RobustSetLoader:
         Una fila que nunca paso el embudo no tiene el par IS/OOS: trae en
         `single_pass_report_path` la pasada OHLC completa, que se parte por
         fecha en los dos tramos. Sin esa clave no cambia nada.
+
+        Un par cuyos dos informes son el mismo fichero también es una pasada
+        única: es lo que guarda un miembro que entró así —una seed o un set
+        manual— y, leído como par, contaría dos veces todo el histórico.
         """
         is_path, oos_path = _RobustSetLoader._required_report_paths(row)
         if is_path.is_file() and oos_path.is_file():
-            return is_path, oos_path, False
+            return is_path, oos_path, _norm_path(str(is_path)) == _norm_path(str(oos_path))
         value = str(_row_value(row, "single_pass_report_path", default="")).strip()
         single = resolve_workspace_path(value) if value else None
         if single is not None and single.is_file():
