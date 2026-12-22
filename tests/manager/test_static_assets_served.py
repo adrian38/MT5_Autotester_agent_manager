@@ -17,12 +17,13 @@ from mt5_manager.manager.manager_handler import STATIC_DIR, STATIC_FILES
 from mt5_manager.manager.shared_exclusion_routes import STATIC_FILES as SHARED_EXCLUSION_FILES
 from mt5_manager.experiment.seed_experiment_routes import STATIC_FILES as SEED_FILES
 from mt5_manager.prop.prop_experiment_routes import STATIC_FILES as PROP_EXPERIMENT_FILES
+from mt5_manager.manager.tester_routes import STATIC_FILES as TESTER_FILES
 from tools.package_layout import static_matching, static_path
 
 
 SERVED = (
     STATIC_FILES | CORRELATION_FILES | EXPERIMENT_FILES | SEED_FILES
-    | PROP_EXPERIMENT_FILES | SHARED_EXCLUSION_FILES
+    | PROP_EXPERIMENT_FILES | SHARED_EXCLUSION_FILES | TESTER_FILES
 )
 """Lista general y las pantallas con ruta propia.
 

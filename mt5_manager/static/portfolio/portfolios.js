@@ -872,7 +872,7 @@ function renderSavedVariant(portfolio, requestedKey = '') {
     // reescribiría el motivo que ya tiene.
     const selectorCell = isBundle ? `<td><input type="checkbox"${memberIsExcluded(member) ? ' disabled' : ''} aria-label="Seleccionar ${esc(member.set_name || member.set_id)}" onchange="toggleDetailSelection(${index},this.checked)"></td>` : '';
     const excludeAction = isBundle && !memberIsExcluded(member) ? '' : memberExclusionButton(member, 'detail', index);
-    return `<tr${memberRowClass(member)}>${selectorCell}<td>${esc(member.variant_label || member.variant_key || '—')}</td><td>${esc(candidate)}</td><td title="${esc(member.set_id)}">${esc(member.set_name || member.set_id)}${excludedMemberChip(member)}</td><td><strong>${esc(member.symbol)}</strong></td><td>${esc(member.timeframe)}</td>${previousLotCell(member)}<td>${number(member.lot, 2)}</td><td>${number(member.net_profit_contribution)}</td><td>${number(member.standalone_valley_dd, 2)}</td>${historicalDdCell(member)}<td title="Peor periodo: ${esc(member.floating_dd_source || '—')} · balance ${number(member.max_balance_dd_001, 2)} · equity ${number(member.max_equity_dd_001, 2)} por 0.01">${number(member.standalone_floating_dd, 2)}</td><td>${recentContributionText(member, detailRecentTotals[memberVariant] || 0)}</td><td>${number(member.standalone_point_dd, 2)}</td><td title="Lev. ${number(member.margin_leverage)} · contrato ${number(member.margin_contract_size, 2)} · precio ${number(member.margin_price, 4)}">${number(member.margin_required, 2)}${member.margin_pct ? ` (${number(member.margin_pct, 1)}%)` : ''}</td><td>${esc(seasonalText)}</td><td><div class="table-actions"><button type="button" class="secondary table-action" onclick="openReport(${index})">Abrir reporte</button><button type="button" class="secondary table-action" onclick="exportMemberReports(${index})">Exportar reportes</button>${excludeAction}</div></td></tr>`;
+    return `<tr${memberRowClass(member)}>${selectorCell}<td>${esc(member.variant_label || member.variant_key || '—')}</td><td>${esc(candidate)}</td><td title="${esc(member.set_id)}">${esc(member.set_name || member.set_id)}${excludedMemberChip(member)}</td><td><strong>${esc(member.symbol)}</strong></td><td>${esc(member.timeframe)}</td>${previousLotCell(member)}<td>${number(member.lot, 2)}</td><td>${number(member.net_profit_contribution)}</td><td>${number(member.standalone_valley_dd, 2)}</td>${historicalDdCell(member)}<td title="Peor periodo: ${esc(member.floating_dd_source || '—')} · balance ${number(member.max_balance_dd_001, 2)} · equity ${number(member.max_equity_dd_001, 2)} por 0.01">${number(member.standalone_floating_dd, 2)}</td><td>${recentContributionText(member, detailRecentTotals[memberVariant] || 0)}</td><td>${number(member.standalone_point_dd, 2)}</td><td title="Lev. ${number(member.margin_leverage)} · contrato ${number(member.margin_contract_size, 2)} · precio ${number(member.margin_price, 4)}">${number(member.margin_required, 2)}${member.margin_pct ? ` (${number(member.margin_pct, 1)}%)` : ''}</td><td>${esc(seasonalText)}</td><td><div class="table-actions"><button type="button" class="secondary table-action" onclick="openReport(${index})">Abrir reporte</button><button type="button" class="secondary table-action" onclick="exportMemberReports(${index})">Exportar reportes</button>${scope === 'full_history' ? `<button type="button" class="secondary table-action" onclick="testStrategy(${index})">Probar</button>` : ''}${excludeAction}</div></td></tr>`;
   }).join('') : '<tr><td colspan="17">Esta variante no tiene estrategias guardadas.</td></tr>';
   updateDetailSelection();
   const decisions = selectedDetailVariant && variant.label
@@ -1005,6 +1005,22 @@ async function exportMemberReports(index) {
       `REPORTES_${member.set_name || member.symbol || selectedId}.zip`,
     );
     toast(`Exportados ${data.exported} reporte(s) de ${member.set_name || member.symbol}.`);
+  } catch (error) { toast(error.message, true); }
+}
+
+// Aparta la estrategia en el Probador, para probarla antes de pasarla a real.
+async function testStrategy(index) {
+  const member = detailMembers[index];
+  if (!member || !selectedId) return;
+  try {
+    const response = await fetch('/api/tester/add', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({node: nodeId, portfolio_id: selectedId, set_path: member.set_path || member.set_id}),
+    });
+    const data = await jsonResponse(response);
+    if (!response.ok) throw new Error(data.error || response.statusText);
+    const name = member.set_name || member.symbol;
+    toast(data.item?.already ? `${name} ya estaba en el Probador.` : `${name} añadida al Probador.`);
   } catch (error) { toast(error.message, true); }
 }
 

@@ -277,6 +277,8 @@ class HeaderActionsOrderTests(unittest.TestCase):
         "portfolios.html": ["Actualizar", *NAV, BACK_ARROW, BELL, RESTART_LABEL],
         "portfolios_grid.html": ["Actualizar", *NAV, BACK_ARROW, BELL, RESTART_LABEL],
         "portfolios_monthly.html": ["Actualizar", *NAV, BACK_ARROW, BELL, RESTART_LABEL],
+        # Las estrategias apartadas con «Probar» en el detalle UBS.
+        "probador.html": ["Cargando…", "Actualizar", *NAV, BACK_ARROW, BELL, RESTART_LABEL],
         # Se abre desde «Portafolios activos» y sólo lee.
         "shared_exclusions.html": [
             "Cargando…", "Actualizar", *NAV, BACK_ARROW, BELL, RESTART_LABEL,

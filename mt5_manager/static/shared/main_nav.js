@@ -57,6 +57,10 @@
     {label: 'Carteras', url: '/carteras.html', className: 'dashboard-link'},
     {label: 'Generación', url: '/generation.html', className: 'generation-link'},
     {
+      label: 'Probador', url: '/probador.html', className: 'generation-link',
+      title: 'Estrategias apartadas para probarlas antes de pasarlas a real',
+    },
+    {
       label: 'Experimenta 1M', url: '/experiment.html', blank: true,
       className: 'experiment-link',
       title: 'Laboratorio: combinar los tres brokers en una cuenta y medir el '

@@ -38,6 +38,7 @@ from . import manager_summary_routes
 from . import manager_tls
 from . import manager_wallet_optimize_routes
 from . import shared_exclusion_routes
+from . import tester_routes
 from ..prop import prop_experiment_routes
 from ..common import json_bytes, safe_int, utc_now
 from .manager_http import NODE_CONTROL_ACTIONS, NODE_CONTROL_TIMEOUT, submit_guided_to_node, submit_repair_request
@@ -428,6 +429,9 @@ class ManagerHandler(BaseHTTPRequestHandler):
         # Resumen de excluidas compartidas: pantalla y lectura, en su módulo.
         if shared_exclusion_routes.handle_get(self, parsed):
             return
+        # Probador: estrategias apartadas antes de pasarlas a real.
+        if tester_routes.handle_get(self, parsed):
+            return
         # Laboratorio «Experimenta»: pantalla y endpoints propios, en su módulo.
         if experiment_routes.handle_get(self, parsed):
             return
@@ -550,6 +554,8 @@ class ManagerHandler(BaseHTTPRequestHandler):
         if seed_experiment_routes.handle_post(self, parsed):
             return
         if prop_experiment_routes.handle_post(self, parsed):
+            return
+        if tester_routes.handle_post(self, parsed):
             return
         for route in (self._post_manager_routes, self._post_live_audit_routes):
             if route(parsed, parts):

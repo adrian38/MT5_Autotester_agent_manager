@@ -1,0 +1,19 @@
+/* Probador: las estrategias apartadas antes de pasarlas a real, una tabla por
+ * portafolio dentro de cada bróker. Mismo armazón que «Excluidas compartidas». */
+.tester-page main{max-width:1400px;margin:0 auto}
+.tester-broker{margin-bottom:20px;border:1px solid var(--line);border-radius:16px;background:rgba(17,27,39,.9);overflow:hidden}
+.tester-broker>h2{padding:16px 18px;border-bottom:1px solid var(--line);font-size:17px}
+.tester-broker h2 span,.tester-portfolio h3 span{margin-left:6px;color:var(--muted);font-size:13px;font-weight:400}
+.tester-portfolio+.tester-portfolio{border-top:1px solid var(--line)}
+.tester-portfolio h3{margin:0;padding:14px 18px 10px;font-size:15px}
+.tester-portfolio .universe-table-wrap{max-height:none}
+.tester-table{width:100%;min-width:1080px;table-layout:fixed}
+.tester-table :is(th,td){text-align:left}
+.tester-table th:nth-child(2){width:110px}.tester-table th:nth-child(3){width:60px}.tester-table th:nth-child(4){width:110px}.tester-table th:nth-child(5){width:70px}.tester-table th:nth-child(6){width:190px}.tester-table th:nth-child(7){width:135px}
+.tester-table th:last-child{width:190px}
+.tester-table td:first-child{overflow-wrap:anywhere}
+.tester-table :is(th,td):nth-child(n+2){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tester-loading{display:grid;gap:12px;justify-items:center;padding:34px 18px;text-align:center}
+.tester-loading p{margin:0;font-size:14px;font-weight:700}
+.tester-loading.failed p{color:var(--danger)}
+.tester-empty{padding:22px 18px;color:var(--muted);font-size:13px}

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Probador · MT5 Manager</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/probador.css">
+  <link rel="stylesheet" href="/live_audit_schedule.css">
+</head>
+<body class="tester-page">
+  <header>
+    <div>
+      <p class="eyebrow">PORTAFOLIOS</p>
+      <h1>Probador</h1>
+      <p class="subtitle">Estrategias apartadas para probarlas antes de pasarlas a real, por portafolio. Se añaden con «Probar» en el detalle de un portafolio UBS. Al exportar, el <code>.set</code> lleva el nombre de la estrategia en <code>EA_Comment</code>.</p>
+    </div>
+    <div class="header-actions">
+      <span id="refresh-state">Cargando…</span>
+      <button id="refresh" class="secondary" type="button">Actualizar</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="tester-brokers" aria-live="polite">
+      <div class="tester-loading"><span class="save-spinner" aria-hidden="true"></span><p>Leyendo el probador…</p></div>
+    </div>
+  </main>
+  <div id="toast" role="status"></div>
+  <script src="/probador.js"></script>
+  <script src="/manager_restart.js"></script>
+  <script src="/main_nav.js"></script>
+  <script src="/live_audit_schedule.js"></script>
+</body>
+</html>
