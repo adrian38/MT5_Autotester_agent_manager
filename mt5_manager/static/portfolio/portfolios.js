@@ -764,6 +764,16 @@ function rememberSavedVariant(portfolioId, key) {
   catch { /* La vista sigue funcionando aunque el navegador bloquee storage. */ }
 }
 
+// Frente a la base del arreglo o de la mejora (`previous_portfolio_id`): si la
+// estrategia entró en este portafolio y el lote que tenía allí. Sin base, nada.
+function previousLotCells(member, previousId) {
+  if (!previousId) return '';
+  if (member.previous_lot == null) {
+    return `<td title="No estaba en el portafolio #${previousId}"><strong>Sí</strong></td><td title="No estaba en el portafolio #${previousId}">—</td>`;
+  }
+  return `<td title="Ya estaba en el portafolio #${previousId}">No</td><td title="Lote en el portafolio #${previousId}">${number(member.previous_lot, 2)}</td>`;
+}
+
 function renderSavedVariant(portfolio, requestedKey = '') {
   const metrics = portfolio.metrics || {};
   const variants = metrics.variants || {};
@@ -846,6 +856,9 @@ function renderSavedVariant(portfolio, requestedKey = '') {
   const previousHeader = document.querySelector('#detail-previous-lot-column');
   previousHeader.hidden = !previousId;
   previousHeader.title = previousId ? `Lote en el portafolio #${previousId}` : '';
+  const introducedHeader = document.querySelector('#detail-introduced-column');
+  introducedHeader.hidden = !previousId;
+  introducedHeader.title = previousId ? `Sí: entró en este portafolio; no estaba en el #${previousId}` : '';
   // Verde: la estrategia ya la lleva el portafolio de esta línea que opera el
   // auditor; amarillo: es nueva frente a él. La excluida sigue en rojo.
   const activeLine = (portfolio.active_line_portfolio_ids || []).map(id => `#${id}`).join(', ');
@@ -855,9 +868,6 @@ function renderSavedVariant(portfolio, requestedKey = '') {
   const memberRowClass = member => memberIsExcluded(member) ? excludedRowClass(member)
     : member.active_line === 'kept' ? ' class="member-line-kept"'
     : member.active_line === 'new' ? ' class="member-line-new"' : '';
-  const previousLotCell = member => !previousId ? ''
-    : member.previous_lot == null ? `<td title="No estaba en el portafolio #${previousId}">Nueva</td>`
-    : `<td title="Lote en el portafolio #${previousId}">${number(member.previous_lot, 2)}</td>`;
   const detailRecentTotals = detailMembers.reduce((totals, member) => {
     const key = member.variant_key || member.variant_label || 'default';
     totals[key] = (totals[key] || 0) + recentContribution(member);
@@ -872,8 +882,8 @@ function renderSavedVariant(portfolio, requestedKey = '') {
     // reescribiría el motivo que ya tiene.
     const selectorCell = isBundle ? `<td><input type="checkbox"${memberIsExcluded(member) ? ' disabled' : ''} aria-label="Seleccionar ${esc(member.set_name || member.set_id)}" onchange="toggleDetailSelection(${index},this.checked)"></td>` : '';
     const excludeAction = isBundle && !memberIsExcluded(member) ? '' : memberExclusionButton(member, 'detail', index);
-    return `<tr${memberRowClass(member)}>${selectorCell}<td>${esc(member.variant_label || member.variant_key || '—')}</td><td>${esc(candidate)}</td><td title="${esc(member.set_id)}">${esc(member.set_name || member.set_id)}${excludedMemberChip(member)}</td><td><strong>${esc(member.symbol)}</strong></td><td>${esc(member.timeframe)}</td>${previousLotCell(member)}<td>${number(member.lot, 2)}</td><td>${number(member.net_profit_contribution)}</td><td>${number(member.standalone_valley_dd, 2)}</td>${historicalDdCell(member)}<td title="Peor periodo: ${esc(member.floating_dd_source || '—')} · balance ${number(member.max_balance_dd_001, 2)} · equity ${number(member.max_equity_dd_001, 2)} por 0.01">${number(member.standalone_floating_dd, 2)}</td><td>${recentContributionText(member, detailRecentTotals[memberVariant] || 0)}</td><td>${number(member.standalone_point_dd, 2)}</td><td title="Lev. ${number(member.margin_leverage)} · contrato ${number(member.margin_contract_size, 2)} · precio ${number(member.margin_price, 4)}">${number(member.margin_required, 2)}${member.margin_pct ? ` (${number(member.margin_pct, 1)}%)` : ''}</td><td>${esc(seasonalText)}</td><td><div class="table-actions"><button type="button" class="secondary table-action" onclick="openReport(${index})">Abrir reporte</button><button type="button" class="secondary table-action" onclick="exportMemberReports(${index})">Exportar reportes</button>${scope === 'full_history' ? `<button type="button" class="secondary table-action" onclick="testStrategy(${index})">Probar</button>` : ''}${excludeAction}</div></td></tr>`;
-  }).join('') : '<tr><td colspan="17">Esta variante no tiene estrategias guardadas.</td></tr>';
+    return `<tr${memberRowClass(member)}>${selectorCell}<td>${esc(member.variant_label || member.variant_key || '—')}</td><td>${esc(candidate)}</td><td title="${esc(member.set_id)}">${esc(member.set_name || member.set_id)}${excludedMemberChip(member)}</td><td><strong>${esc(member.symbol)}</strong></td><td>${esc(member.timeframe)}</td>${previousLotCells(member, previousId)}<td>${number(member.lot, 2)}</td><td>${number(member.net_profit_contribution)}</td><td>${number(member.standalone_valley_dd, 2)}</td>${historicalDdCell(member)}<td title="Peor periodo: ${esc(member.floating_dd_source || '—')} · balance ${number(member.max_balance_dd_001, 2)} · equity ${number(member.max_equity_dd_001, 2)} por 0.01">${number(member.standalone_floating_dd, 2)}</td><td>${recentContributionText(member, detailRecentTotals[memberVariant] || 0)}</td><td>${number(member.standalone_point_dd, 2)}</td><td title="Lev. ${number(member.margin_leverage)} · contrato ${number(member.margin_contract_size, 2)} · precio ${number(member.margin_price, 4)}">${number(member.margin_required, 2)}${member.margin_pct ? ` (${number(member.margin_pct, 1)}%)` : ''}</td><td>${esc(seasonalText)}</td><td><div class="table-actions"><button type="button" class="secondary table-action" onclick="openReport(${index})">Abrir reporte</button><button type="button" class="secondary table-action" onclick="exportMemberReports(${index})">Exportar reportes</button>${scope === 'full_history' ? `<button type="button" class="secondary table-action" onclick="testStrategy(${index})">Probar</button>` : ''}${excludeAction}</div></td></tr>`;
+  }).join('') : '<tr><td colspan="18">Esta variante no tiene estrategias guardadas.</td></tr>';
   updateDetailSelection();
   const decisions = selectedDetailVariant && variant.label
     ? (portfolio.decisions || []).filter(row => String(row.reason || '').startsWith(`${variant.label}:`))
@@ -926,7 +936,7 @@ async function loadDetail(id) {
   renderList();
   emptyEl.hidden = true;
   detailEl.hidden = false;
-  document.querySelector('#portfolio-members').innerHTML = '<tr><td colspan="17">Cargando detalle…</td></tr>';
+  document.querySelector('#portfolio-members').innerHTML = '<tr><td colspan="18">Cargando detalle…</td></tr>';
   try {
     const response = await fetch(`/api/nodes/${encodeURIComponent(nodeId)}/portfolios/${id}?scope=${scope}`, {cache: 'no-store'});
     const data = await jsonResponse(response);

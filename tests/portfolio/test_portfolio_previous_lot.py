@@ -63,9 +63,9 @@ class PreviousLotScreenTests(unittest.TestCase):
         page = html.fromstring(static_source("portfolios.html"))
         headers = [th.text_content().strip() for th in page.xpath("//tbody[@id='portfolio-members']/../thead//th")]
         self.assertNotIn("Unidades", headers)
-        self.assertEqual(headers[headers.index("Lote") - 1], "Lote anterior")
+        self.assertEqual(headers[headers.index("Lote") - 2:headers.index("Lote")], ["Introducida aquí", "Lote anterior"])
         script = static_source("portfolios.js")
-        self.assertIn("${previousLotCell(member)}<td>${number(member.lot, 2)}</td>", script)
+        self.assertIn("${previousLotCells(member, previousId)}<td>${number(member.lot, 2)}</td>", script)
         self.assertNotIn("<td>${esc(member.timeframe)}</td><td>${number(member.units)}</td>", script)
 
 
