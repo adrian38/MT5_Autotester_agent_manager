@@ -18,6 +18,7 @@ from typing import Any
 from .. import dev_branch
 from . import manager_http
 from ..common import safe_int
+from ..portfolio.portfolio_active_line import mark_active_line
 from ..portfolio.portfolio_scope import PORTFOLIO_SCOPES, normalize_portfolio_scope
 from . import manager_config
 from ..portfolio.portfolio_service import PortfolioCoordinator
@@ -60,6 +61,28 @@ def portfolio_aliases(handler, node: dict, ids: list[int]) -> dict[str, str]:
             for row in value.get("portfolios") or [] if isinstance(row, dict)
         }
     return {str(portfolio_id): found.get(portfolio_id, "") for portfolio_id in ids}
+
+
+def _saved_with_active_line(handler, node_id: str, scope: str, portfolio_id: int | None) -> dict:
+    """El listado o el detalle guardado; el detalle UBS, con su línea marcada.
+
+    Sólo la pantalla lo pide: `portfolios.saved` también lo usa el auditor, que
+    no necesita abrir cada `.set` para comparar. Un fallo al marcar no tumba el
+    detalle, se queda sin colores.
+    """
+    coordinator = handler.server.portfolios
+    payload = coordinator.saved(node_id, scope, portfolio_id)
+    if portfolio_id is None or scope != "full_history":
+        return payload
+    settings = getattr(coordinator, "live_audit_settings", None)
+    try:
+        mark_active_line(
+            coordinator._persistence_source(node_id, scope), payload["portfolio"],
+            settings.state(node_id) if settings else {},
+        )
+    except (KeyError, OSError, TypeError, ValueError, sqlite3.Error):
+        pass
+    return payload
 
 
 def handle_get(handler, parsed: Any, parts: list[str]) -> bool:
@@ -106,7 +129,7 @@ def handle_get(handler, parsed: Any, parts: list[str]) -> bool:
             scope = normalize_portfolio_scope(query.get("scope", ["full_history"])[0])
             portfolio_id = safe_int(parts[4], 0, minimum=1) if len(parts) == 5 else None
             if str(node.get("portfolio_project_dir") or "").strip():
-                handler._send_json(200, handler.server.portfolios.saved(str(node["id"]), scope, portfolio_id))
+                handler._send_json(200, _saved_with_active_line(handler, str(node["id"]), scope, portfolio_id))
             else:
                 suffix = f"/{portfolio_id}" if portfolio_id is not None else ""
                 status, value = manager_http.node_request(node, "GET", f"/api/v1/portfolios{suffix}?scope={scope}")

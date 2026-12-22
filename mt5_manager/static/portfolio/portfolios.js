@@ -846,6 +846,15 @@ function renderSavedVariant(portfolio, requestedKey = '') {
   const previousHeader = document.querySelector('#detail-previous-lot-column');
   previousHeader.hidden = !previousId;
   previousHeader.title = previousId ? `Lote en el portafolio #${previousId}` : '';
+  // Verde: la estrategia ya la lleva el portafolio de esta línea que opera el
+  // auditor; amarillo: es nueva frente a él. La excluida sigue en rojo.
+  const activeLine = (portfolio.active_line_portfolio_ids || []).map(id => `#${id}`).join(', ');
+  const lineLegend = document.querySelector('#detail-active-line');
+  lineLegend.hidden = !activeLine;
+  lineLegend.innerHTML = activeLine ? `<span class="line-kept">Verde</span>: ya está en ${esc(activeLine)}, el activo del auditor · <span class="line-new">Amarillo</span>: estrategia nueva` : '';
+  const memberRowClass = member => memberIsExcluded(member) ? excludedRowClass(member)
+    : member.active_line === 'kept' ? ' class="member-line-kept"'
+    : member.active_line === 'new' ? ' class="member-line-new"' : '';
   const previousLotCell = member => !previousId ? ''
     : member.previous_lot == null ? `<td title="No estaba en el portafolio #${previousId}">Nueva</td>`
     : `<td title="Lote en el portafolio #${previousId}">${number(member.previous_lot, 2)}</td>`;
@@ -863,7 +872,7 @@ function renderSavedVariant(portfolio, requestedKey = '') {
     // reescribiría el motivo que ya tiene.
     const selectorCell = isBundle ? `<td><input type="checkbox"${memberIsExcluded(member) ? ' disabled' : ''} aria-label="Seleccionar ${esc(member.set_name || member.set_id)}" onchange="toggleDetailSelection(${index},this.checked)"></td>` : '';
     const excludeAction = isBundle && !memberIsExcluded(member) ? '' : memberExclusionButton(member, 'detail', index);
-    return `<tr${excludedRowClass(member)}>${selectorCell}<td>${esc(member.variant_label || member.variant_key || '—')}</td><td>${esc(candidate)}</td><td title="${esc(member.set_id)}">${esc(member.set_name || member.set_id)}${excludedMemberChip(member)}</td><td><strong>${esc(member.symbol)}</strong></td><td>${esc(member.timeframe)}</td>${previousLotCell(member)}<td>${number(member.lot, 2)}</td><td>${number(member.net_profit_contribution)}</td><td>${number(member.standalone_valley_dd, 2)}</td>${historicalDdCell(member)}<td title="Peor periodo: ${esc(member.floating_dd_source || '—')} · balance ${number(member.max_balance_dd_001, 2)} · equity ${number(member.max_equity_dd_001, 2)} por 0.01">${number(member.standalone_floating_dd, 2)}</td><td>${recentContributionText(member, detailRecentTotals[memberVariant] || 0)}</td><td>${number(member.standalone_point_dd, 2)}</td><td title="Lev. ${number(member.margin_leverage)} · contrato ${number(member.margin_contract_size, 2)} · precio ${number(member.margin_price, 4)}">${number(member.margin_required, 2)}${member.margin_pct ? ` (${number(member.margin_pct, 1)}%)` : ''}</td><td>${esc(seasonalText)}</td><td><div class="table-actions"><button type="button" class="secondary table-action" onclick="openReport(${index})">Abrir reporte</button><button type="button" class="secondary table-action" onclick="exportMemberReports(${index})">Exportar reportes</button>${excludeAction}</div></td></tr>`;
+    return `<tr${memberRowClass(member)}>${selectorCell}<td>${esc(member.variant_label || member.variant_key || '—')}</td><td>${esc(candidate)}</td><td title="${esc(member.set_id)}">${esc(member.set_name || member.set_id)}${excludedMemberChip(member)}</td><td><strong>${esc(member.symbol)}</strong></td><td>${esc(member.timeframe)}</td>${previousLotCell(member)}<td>${number(member.lot, 2)}</td><td>${number(member.net_profit_contribution)}</td><td>${number(member.standalone_valley_dd, 2)}</td>${historicalDdCell(member)}<td title="Peor periodo: ${esc(member.floating_dd_source || '—')} · balance ${number(member.max_balance_dd_001, 2)} · equity ${number(member.max_equity_dd_001, 2)} por 0.01">${number(member.standalone_floating_dd, 2)}</td><td>${recentContributionText(member, detailRecentTotals[memberVariant] || 0)}</td><td>${number(member.standalone_point_dd, 2)}</td><td title="Lev. ${number(member.margin_leverage)} · contrato ${number(member.margin_contract_size, 2)} · precio ${number(member.margin_price, 4)}">${number(member.margin_required, 2)}${member.margin_pct ? ` (${number(member.margin_pct, 1)}%)` : ''}</td><td>${esc(seasonalText)}</td><td><div class="table-actions"><button type="button" class="secondary table-action" onclick="openReport(${index})">Abrir reporte</button><button type="button" class="secondary table-action" onclick="exportMemberReports(${index})">Exportar reportes</button>${excludeAction}</div></td></tr>`;
   }).join('') : '<tr><td colspan="17">Esta variante no tiene estrategias guardadas.</td></tr>';
   updateDetailSelection();
   const decisions = selectedDetailVariant && variant.label
