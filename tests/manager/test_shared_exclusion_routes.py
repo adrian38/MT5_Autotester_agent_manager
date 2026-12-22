@@ -125,7 +125,12 @@ class SharedExclusionScreenTests(unittest.TestCase):
         for name in ("portfolios.js", "portfolios_monthly.js"):
             with self.subTest(script=name):
                 self.assertIn("confirmSharedMembers(members, selectedId)", static_source(name))
-        self.assertIn("confirmSharedStrategies(strategies, {exclude})", static_source("manual_portfolios.js"))
+        # Desde 7318783 la cartera manual excluye y reintegra por lotes de sets:
+        # pregunta en las dos operaciones, y eliminar no toca las demás copias.
+        batch = static_source("manual_portfolios.js").split("async function applyMemberBatch(")[1].split(chr(10) + "}")[0]
+        guarded = batch.split("if (!remove) {")[1].split(chr(10) + "    }")[0]
+        self.assertIn("sharedStrategies(postNode, members.map(member => member.set_path), portfolioId)", guarded)
+        self.assertIn("confirmSharedStrategies(strategies, {exclude: operation === 'exclude'})", guarded)
 
     def test_the_manual_screens_load_the_shared_dialog_before_using_it(self) -> None:
         for page, script in (
