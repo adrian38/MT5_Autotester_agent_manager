@@ -151,11 +151,29 @@ class ExclusionReasonScreenTests(unittest.TestCase):
         self.assertIn("data-sibling-none", script)
         # La ventana sólo sale si hay algún hermano que arrastrar: con cuatro
         # suspendidos y ninguna casilla era un paso de más (2026-12-21).
-        self.assertIn("if (!data || !(data.siblings || []).some(row => row.selectable))", script)
+        # El árbol cuenta igual: sin hermanos libres puede quedar alguien de él.
+        self.assertIn("if (!data || !(offered(data.siblings) || offered(data.tree)))", script)
         self.assertNotIn("Ninguno sigue en el pool", script)
         # Un hermano ya excluido se enseña, pero no se vuelve a excluir: eso le
         # reescribiría el motivo que ya tiene.
         self.assertIn("input[data-sibling]:not(:disabled)", script)
+
+    def test_the_rest_of_the_tree_is_a_separate_folded_option(self) -> None:
+        # Decisión del usuario (2026-12-22): el árbol entero se ofrece, pero
+        # aparte de los hermanos, plegado, por relación y sin nada marcado. En
+        # AXI el de un SALESFORCE H1 eran 330 sets: no puede caer de un clic.
+        script = self.static("exclusion_reason.js")
+        section = script.split("function treeSectionMarkup")[1].split("\n}\n")[0]
+        self.assertIn("<details class=\"sibling-tree\">", section)
+        self.assertNotIn("<details class=\"sibling-tree\" open", section)
+        self.assertNotIn("checked", script.split("function treeGroupMarkup")[1].split("\n}\n")[0])
+        # «Todos los hermanos» no arrastra al árbol; «Ninguno» limpia los dos.
+        all_button = script.split("[data-sibling-all]').onclick")[1].split("};")[0]
+        self.assertNotIn("treeInputs", all_button)
+        self.assertIn("[...inputs, ...treeInputs].forEach(input => { input.checked = false; })", script)
+        # El botón y el aviso separan hermanas del árbol.
+        self.assertIn("tree ? `${tree} del árbol` : ''", script)
+        self.assertIn(".sibling-tree>summary{", self.static("styles.css"))
 
     def test_every_reason_code_matches_the_python_side(self) -> None:
         script = self.static("exclusion_reason.js")

@@ -66,6 +66,44 @@ def _fingerprint(identifier: int) -> str:
     return f"{identifier:064x}"
 
 
+def _complete_stages(conn, identifier: int) -> None:
+    """Las tres etapas aceptadas que meten a un candidato en el pool."""
+    conn.execute("insert into candidate_robustness values(?,'r','accepted',80.0,1,'2026-08-01')", (identifier,))
+    conn.execute(
+        "insert into candidate_final_tick values(?,'r','2020.01.01','2026.06.30','accepted',1,'x')",
+        (identifier,),
+    )
+    conn.execute(
+        "insert into candidate_final_tick_6m values(?,'o','t','2026.01.01','2026.06.30','accepted',1,'x')",
+        (identifier,),
+    )
+
+
+TREE_ROWS = """
+insert into candidates(id,set_path,seed_path,symbol,target_symbol,period,family,status,score,accepted)
+values(8,'sets/hijo.set','sets/a.set','EURUSD','EURUSD','H1','f','accepted',80.0,1),
+      (9,'sets/nieto.set','F:\\TRADING\\agente\\sets\\hijo.set','EURUSD','EURUSD','H1','f','accepted',79.0,1),
+      (10,'sets/hijo_gbp.set','sets/a.set','GBPUSD','GBPUSD','H1','f','accepted',78.0,1),
+      (51,'sets/tio.set','sets/padre_guiado.set','EURUSD','EURUSD','H1','f','accepted',77.0,1);
+"""
+
+
+def with_family_tree(source, memory: Path) -> None:
+    """El árbol entero alrededor de a.set, mezclando las dos formas de enlace.
+
+    50 es el padre (lote guiado); 51 es otro hijo de 50 —un hermano— que
+    suspendió y no sale; 7 cuelga de 51 y es otra rama; 8 es hijo de a.set por
+    `seed_path` y 9 nieto, con la ruta de Windows del agente; 10 es hijo pero
+    de otro símbolo.
+    """
+    with_guided_batches(source, memory)
+    with contextlib.closing(sqlite3.connect(memory)) as conn:
+        conn.executescript(TREE_ROWS)
+        for identifier in (50, 8, 9, 10):
+            _complete_stages(conn, identifier)
+        conn.commit()
+
+
 def with_guided_batches(source, memory: Path) -> None:
     """Los mismos hijos, pero nacidos de lotes guiados como los de AXI.
 
@@ -83,9 +121,7 @@ def with_guided_batches(source, memory: Path) -> None:
             " values(50,'sets/padre_guiado.set','EURUSD','EURUSD','H1','f','accepted',95.0,1),"
             " (7,'sets/primo.set','EURUSD','EURUSD','H1','f','accepted',87.0,1)"
         )
-        conn.execute("insert into candidate_robustness values(7,'r','accepted',80.0,1,'2026-08-01')")
-        conn.execute("insert into candidate_final_tick values(7,'r','2020.01.01','2026.06.30','accepted',1,'x')")
-        conn.execute("insert into candidate_final_tick_6m values(7,'o','t','2026.01.01','2026.06.30','accepted',1,'x')")
+        _complete_stages(conn, 7)
         for lot, parents in lots.items():
             folder = batches / lot
             folder.mkdir(parents=True)
@@ -127,6 +163,44 @@ class GuidedSiblingTests(unittest.TestCase):
             result = source.sibling_candidates({"set_path": "sets/a.set"})
 
             self.assertEqual(result["siblings"], [])
+
+
+    def test_the_rest_of_the_tree_comes_apart_with_its_relation(self) -> None:
+        with broker_project() as (source, memory):
+            with_family_tree(source, memory)
+
+            result = source.sibling_candidates({"set_path": "sets/a.set"})
+
+            # Los hermanos no cambian: el árbol es una lista aparte.
+            self.assertEqual(
+                sorted(row["set_name"] for row in result["siblings"]), ["a_v2.set", "a_v3.set"],
+            )
+            self.assertEqual(
+                [(row["set_name"], row["relation"], row["relation_label"]) for row in result["tree"]],
+                [
+                    ("padre_guiado.set", "parent", "Padre"),
+                    ("hijo.set", "child", "Hijo"),
+                    ("nieto.set", "descendant", "Descendiente"),
+                    ("primo.set", "branch", "Otra rama"),
+                ],
+            )
+            self.assertTrue(all(row["selectable"] for row in result["tree"]))
+            # El padre no tiene padre anotado: el árbol sale de él.
+            self.assertEqual(result["tree_root"], "padre_guiado.set")
+
+    def test_an_excluded_relative_of_the_tree_comes_without_a_box(self) -> None:
+        with broker_project() as (source, memory):
+            with_family_tree(source, memory)
+            source.exclude_strategy({"set_path": "sets/hijo.set", "reason_code": "degradation"})
+
+            tree = {row["set_name"]: row for row in source.sibling_candidates(
+                {"set_path": "sets/a.set"}
+            )["tree"]}
+
+            self.assertEqual(tree["hijo.set"]["state"], "excluded")
+            self.assertFalse(tree["hijo.set"]["selectable"])
+            # Su nieto sigue colgando de él aunque el hijo ya no esté en el pool.
+            self.assertTrue(tree["nieto.set"]["selectable"])
 
 
 class SiblingCandidateTests(unittest.TestCase):

@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
-from typing import Any
+from typing import Any, Callable
 
 from portfolio_manager.ubs_portfolio import portfolio_display_symbol, portfolio_symbol_key
 
@@ -14,6 +13,9 @@ from .portfolio_manual_reports import mark_manual_audit_exclusions
 from .portfolio_saved import _saved_member_rows, _stored_metrics
 from .portfolio_schema import _table_exists
 from .portfolio_source_inventory import _pool_symbol
+from .portfolio_source_lineage import RELATION_LABELS, RELATION_ORDER, Lineage, guided_parents
+
+LINEAGE_COLUMNS = ("id", "seed_path", "set_path", "symbol", "target_symbol", "period", "family")
 
 
 def _set_basename(value: Any) -> str:
@@ -27,68 +29,6 @@ def _set_basename(value: Any) -> str:
     los dos separadores, así que sirve para las dos formas.
     """
     return PureWindowsPath(str(value or "").strip()).name
-
-
-GUIDED_PARENT_SUFFIX = ".parent.set"
-
-
-def _guided_parent_copy(seed_path: str, project: Path) -> tuple[Path, str] | None:
-    """La carpeta del lote y la huella del hijo, si la semilla es de un lote guiado.
-
-    Un lote guiado no apunta al padre: deja **una copia por hijo**, llamada
-    como el hijo (`guided_batches/<lote>/<huella>.parent.set`). Con eso
-    `candidates.seed_path` es distinto en cada candidato guiado y buscar
-    hermanos por esa ruta no encontraba nunca a ninguno. Se vio en AXI el
-    2026-12-22: nueve SALESFORCE H1 del mismo árbol excluidos uno a uno, cada
-    uno en su portafolio, sin que el diálogo ofreciera a sus hermanos.
-    """
-    name = _set_basename(seed_path)
-    if not name.casefold().endswith(GUIDED_PARENT_SUFFIX):
-        return None
-    batch = Path(_resolve_source_path(seed_path, project)).parent
-    if batch.parent.name.casefold() != "guided_batches":
-        return None
-    return batch, name[: -len(GUIDED_PARENT_SUFFIX)].casefold()
-
-
-def _read_json(path: Path) -> dict[str, Any]:
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return value if isinstance(value, dict) else {}
-
-
-def _guided_children(batch: Path, fingerprint: str) -> tuple[int, list[int]]:
-    """El candidato padre de verdad y los identificadores de todos sus hijos.
-
-    El padre sale de `batch.json` (`parent_candidate_id`) y el identificador de
-    cada hijo del `run.json` de su lote, que es quien le dio número en la
-    memoria. Se recorren todos los lotes porque el mismo padre se explora en
-    varios: en AXI, 107 de 337 padres guiados aparecen en más de uno.
-    """
-    origin = next((
-        item for item in _read_json(batch / "batch.json").get("candidates") or []
-        if str(item.get("fingerprint") or "").casefold() == fingerprint
-    ), {})
-    parent_id = safe_int(origin.get("parent_candidate_id"), 0)
-    if parent_id <= 0:
-        return 0, []
-    children: list[int] = []
-    for folder in sorted(batch.parent.iterdir()):
-        matched = [
-            str(item.get("fingerprint") or "").casefold()
-            for item in _read_json(folder / "batch.json").get("candidates") or []
-            if safe_int(item.get("parent_candidate_id"), 0) == parent_id
-        ]
-        if not matched:
-            continue
-        numbers = {
-            str(key).casefold(): safe_int(value, 0)
-            for key, value in (_read_json(folder / "run.json").get("candidate_ids") or {}).items()
-        }
-        children.extend(numbers[key] for key in matched if numbers.get(key, 0) > 0)
-    return parent_id, children
 
 
 class PortfolioSourceQuarantineMixin:
@@ -154,61 +94,56 @@ class PortfolioSourceQuarantineMixin:
             "timeframe": str(row.get("period") or ""),
         }
 
-    def _seed_children_rows(self, conn: Any, seed_path: str) -> tuple[list[dict[str, Any]], str]:
-        """Las filas de `candidates` del mismo padre y el nombre de ese padre.
+    def _lineage(self, memory: Path) -> Lineage | None:
+        """El parentesco de toda la memoria, leyendo sólo las columnas que hacen falta.
 
-        Del lote guiado el padre es un candidato (`parent_candidate_id`), y se
-        enseña su set y no la copia `<huella>.parent.set`, que no dice nada. Si
-        el lote ya no está en disco se cae a la ruta, que sólo se encuentra a sí
-        misma: mejor no ofrecer hermanos que inventarlos.
-        """
-        guided = _guided_parent_copy(seed_path, self.project)
-        parent_id, ids = _guided_children(*guided) if guided else (0, [])
-        if ids:
-            cursor = conn.execute(
-                "select * from candidates where id in (select value from json_each(?))",
-                (json.dumps(ids),),
-            )
-            parent = conn.execute("select set_path from candidates where id=?", (parent_id,)).fetchone()
-            seed_name = _set_basename(parent[0]) if parent else ""
-        else:
-            cursor = conn.execute("select * from candidates where seed_path=?", (seed_path,))
-            seed_name = _set_basename(seed_path)
-        names = [str(column[0]) for column in cursor.description]
-        return [dict(zip(names, values)) for values in cursor.fetchall()], seed_name
-
-    def _children_of_seed(
-        self, memory: Path, seed_path: str, symbol_key: str, origin_id: Any,
-    ) -> tuple[list[dict[str, Any]], str]:
-        """Los candidatos nacidos de ese padre para ese símbolo, crudos.
-
-        La lista NO puede salir de `candidate_rows`: un hermano al que ya se le
+        La lista NO puede salir de `candidate_rows`: un pariente al que ya se le
         aplicó un veredicto perdió sus etapas y no está ahí, y es precisamente el
         que hay que enseñar para que no parezca que falta. La autoridad es
-        `candidates`, que es quien guarda el padre.
-
-        Se leen las columnas por nombre y no por posición: así no hace falta
-        exigir `target_symbol`, que una memoria vieja puede no tener.
+        `candidates`, que es quien guarda el padre. Una memoria vieja sin
+        `seed_path` no tiene parentesco que leer, y sin `target_symbol` se usa
+        `symbol`.
         """
         with self.connect_memory(Path(memory).absolute()) as conn:
             if not _table_exists(conn, "candidates"):
-                return [], _set_basename(seed_path)
-            rows, seed_name = self._seed_children_rows(conn, seed_path)
-        children: list[dict[str, Any]] = []
-        for row in rows:
-            # El origen se descarta por identificador y no por ruta: la del pool
-            # viene ya resuelta contra el proyecto y la cruda no, así que
-            # compararlas dejaba a la propia estrategia dentro de sus hermanos.
-            if safe_int(row.get("id"), 0) == safe_int(origin_id, -1):
-                continue
-            display = portfolio_display_symbol(
-                str(row.get("target_symbol") or row.get("symbol") or ""),
-                universe_files=[self.universe],
-            )
-            if portfolio_symbol_key(display) != symbol_key:
-                continue
-            children.append({**row, "display_symbol": display})
-        return children, seed_name
+                return None
+            columns = {str(row[1]) for row in conn.execute("pragma table_info(candidates)")}
+            if "seed_path" not in columns:
+                return None
+            wanted = [name for name in LINEAGE_COLUMNS if name in columns]
+            cursor = conn.execute(f"select {','.join(wanted)} from candidates")
+            rows = [dict(zip(wanted, values)) for values in cursor.fetchall()]
+        return Lineage(rows, guided_parents(self.project))
+
+    def _symbol_matcher(self, lineage: Lineage, symbol_key: str) -> Callable[[int], bool]:
+        """`same(id)`: si ese candidato corre sobre el símbolo, y le anota cuál es.
+
+        El símbolo se traduce una vez por nombre crudo: la memoria de AXI tiene
+        71.000 candidatos y apenas unos cientos de nombres distintos.
+        """
+        cache: dict[str, str] = {}
+
+        def same(ident: int) -> bool:
+            row = lineage.rows.get(ident) or {}
+            raw = str(row.get("target_symbol") or row.get("symbol") or "")
+            if raw not in cache:
+                cache[raw] = portfolio_display_symbol(raw, universe_files=[self.universe])
+            row["display_symbol"] = cache[raw]
+            return portfolio_symbol_key(cache[raw]) == symbol_key
+
+        return same
+
+    @staticmethod
+    def _parent_name(lineage: Lineage, parent_key: tuple[str, Any], seed_path: str) -> str:
+        """El set del padre si es un candidato; si no, el fichero de semillas.
+
+        Del lote guiado se enseña el set del padre y no la copia
+        `<huella>.parent.set`, que no dice nada.
+        """
+        kind, value = parent_key
+        if kind == "candidate":
+            return _set_basename((lineage.rows.get(value) or {}).get("set_path"))
+        return _set_basename(seed_path) if kind == "seed" else ""
 
     def _describe_sibling(
         self,
@@ -255,7 +190,7 @@ class PortfolioSourceQuarantineMixin:
         `candidates.seed_path` idéntico; en el nombre del set son las variantes
         `v###` de un mismo `g###_s###`. En un lote guiado esa ruta es una copia
         por hijo y el padre es el `parent_candidate_id` de su `batch.json`: ver
-        `_guided_parent_copy`. Se acota al símbolo **a propósito**:
+        `portfolio_source_lineage`. Se acota al símbolo **a propósito**:
         un mismo padre explora varios —`EBAY_H4_GOLD_XAUUSD_H4_GOLD_…` sale de
         un padre XAUUSD—, y arrastrar a ésos por lo que hizo el oro sería otra
         decisión, no la que se está tomando.
@@ -264,6 +199,12 @@ class PortfolioSourceQuarantineMixin:
         suspendió una etapa **no sale** (decisión del usuario, 2026-12-21): no
         está en el pool ni va a entrar en ninguna generación, así que no hay
         nada que decidir sobre él, y enseñarlo sólo estorbaba.
+
+        `tree` trae el resto del árbol del mismo símbolo —padre, antecesores,
+        hijos, descendientes y las otras ramas—, cada uno con su relación. Es
+        una opción aparte en el diálogo (decisión del usuario, 2026-12-22): los
+        hermanos son lo mismo con una mutación de diferencia; el árbol entero es
+        una decisión más grande y tiene que verse como tal.
 
         Esto sólo **lee**. Excluir a los elegidos es una llamada normal a
         `exclude` por cada uno, así que no hay nada nuevo que portar al nodo.
@@ -276,18 +217,44 @@ class PortfolioSourceQuarantineMixin:
         result: dict[str, Any] = {
             "set_path": str(origin.get("set_path") or ""),
             "set_name": _set_basename(origin.get("set_path")),
-            "symbol": symbol,
-            "seed_name": _set_basename(seed_path),
-            "siblings": [],
+            "symbol": symbol, "seed_name": "", "siblings": [], "tree": [],
         }
-        if not seed_path:
-            # Memoria sin `candidates.seed_path`: no hay padre que consultar, así
-            # que no se inventa parentesco ninguno y se excluye sólo ésta.
+        lineage = self._lineage(Path(str(origin.get("source_memory_path") or self.memory)))
+        origin_id = safe_int(origin.get("source_candidate_id"), 0)
+        if lineage is None or origin_id not in lineage.rows:
+            # Sin padre anotado no se inventa parentesco: se excluye sólo ésta.
             return result
-        memory = Path(str(origin.get("source_memory_path") or self.memory)).absolute()
-        children, result["seed_name"] = self._children_of_seed(
-            memory, seed_path, portfolio_symbol_key(symbol), origin.get("source_candidate_id"),
+        same = self._symbol_matcher(lineage, portfolio_symbol_key(symbol))
+        parent_key = lineage.parent_of[origin_id]
+        result["seed_name"] = self._parent_name(lineage, parent_key, seed_path)
+        siblings = [
+            ident for ident in lineage.children_of.get(parent_key, [])
+            if ident != origin_id and same(ident)
+        ]
+        describe = self._relative_describer()
+        result["siblings"] = sorted(
+            (row for row in (describe(lineage.rows[ident]) for ident in siblings) if row),
+            key=lambda item: str(item["set_name"]).casefold(),
         )
+        result["tree"] = self._tree_rows(lineage.tree(origin_id, same), lineage, describe)
+        if result["tree"]:
+            result["tree_root"] = self._tree_root(lineage, origin_id, same)
+        return result
+
+    def _tree_root(self, lineage: Lineage, origin_id: int, same: Callable[[int], bool]) -> str:
+        """De dónde sale todo el árbol: con eso se entiende por qué son tantos.
+
+        Si el de arriba no tiene padre anotado, la raíz es él mismo.
+        """
+        chain, root = lineage.climb(origin_id, same)
+        top = lineage.rows[chain[-1] if chain else origin_id]
+        return (
+            self._parent_name(lineage, root, str(top.get("seed_path") or ""))
+            or _set_basename(top.get("set_path"))
+        )
+
+    def _relative_describer(self) -> Callable[[dict[str, Any]], dict[str, Any] | None]:
+        """Describe a un pariente, o `None` si suspendió una etapa y no sale."""
         quarantine = {
             self._path_key(row.get("set_path")): row for row in self.quarantine_rows()
         }
@@ -296,13 +263,28 @@ class PortfolioSourceQuarantineMixin:
             for row in self.candidate_rows(include_quarantined=True)
         }
         used = {self._path_key(path) for path in self.used_set_paths("full_history")}
-        described = [
-            self._describe_sibling(child, quarantine, pool, used) for child in children
-        ]
-        siblings = [row for row in described if row["state"] != "dropped"]
-        siblings.sort(key=lambda item: str(item["set_name"]).casefold())
-        result["siblings"] = siblings
-        return result
+
+        def describe(child: dict[str, Any]) -> dict[str, Any] | None:
+            row = self._describe_sibling(child, quarantine, pool, used)
+            return None if row["state"] == "dropped" else row
+
+        return describe
+
+    @staticmethod
+    def _tree_rows(
+        relations: dict[int, str], lineage: Lineage,
+        describe: Callable[[dict[str, Any]], dict[str, Any] | None],
+    ) -> list[dict[str, Any]]:
+        """El resto del árbol, cada uno con su relación: padre primero, otras ramas al final."""
+        rows = []
+        for ident, relation in relations.items():
+            row = describe(lineage.rows[ident])
+            if row:
+                rows.append({**row, "relation": relation, "relation_label": RELATION_LABELS[relation]})
+        rows.sort(key=lambda item: (
+            RELATION_ORDER.index(item["relation"]), str(item["set_name"]).casefold(),
+        ))
+        return rows
 
     def _stage_restore_snapshot(
         self, candidate_memory: Path, candidate_id: Any, reason_code: str,

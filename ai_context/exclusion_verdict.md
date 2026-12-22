@@ -112,8 +112,21 @@ Decisiones que no son obvias y que conviene no deshacer sin motivo:
   ofrecen hermanos. Lo vio el usuario en AXI: nueve SALESFORCE H1 distintos,
   de los portafolios 114 a 122, excluidos uno a uno por `ohlc_mismatch`, todos
   del árbol del candidato 67640, sin que el diálogo ofreciera a ninguno. Lo
-  resuelve `_guided_parent_copy` en `portfolio_source_quarantine.py`, y el
-  diálogo enseña el set del padre en vez de la copia.
+  resuelve `guided_parents` en `portfolio_source_lineage.py`, y el diálogo
+  enseña el set del padre en vez de la copia.
+- **El resto del árbol es una opción aparte** (decisión del usuario,
+  2026-12-22: «agrégalo como opción, que se sepa»). `siblings` devuelve también
+  `tree`: padre, antecesores, hijos, descendientes y otras ramas **del mismo
+  símbolo**, cada uno con `relation`, y `tree_root`, de dónde sale todo. El
+  parentesco sigue las dos formas de enlace del agente: el `batch.json` de los
+  lotes guiados y el `seed_path` que es el set de otro candidato (9.568 en AXI,
+  9.445 en IC, 20.333 en RoboForex). Se sube por antecesores del mismo símbolo
+  hasta uno cuyo padre no lo es, y de ahí se baja sin salir del símbolo. El
+  diálogo lo enseña plegado, agrupado por relación con su cuenta, sin nada
+  marcado, y el botón separa «hermanas» de «del árbol»: el de un SALESFORCE H1
+  de AXI son unos 325 sets que salen todos de un seed de oro
+  (`GOLD_Various_Old__…_Q.set`), y no pueden caer de un clic. Cuesta leer la
+  columna de parentesco de toda la memoria: 2–3 s en AXI desde Windows.
 
 Y nada de esto toca al nodo: cada hermano elegido se excluye con la llamada
 `exclude` de siempre y el mismo `reason_code`, así que **no hay port**. La ruta

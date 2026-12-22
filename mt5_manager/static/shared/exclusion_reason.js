@@ -184,23 +184,66 @@ function openReasonDialog({title, detail, options, selected, confirmLabel, eyebr
  * la misma llamada `exclude` y el mismo motivo, así que no hay nada que portar
  * al nodo de ningún agente.
  */
-function siblingRowMarkup(row, index) {
+function siblingRowMarkup(row, kind = 'sibling') {
   // `selectable` lo decide el servidor: las tres pantallas pintan esta misma
   // lista y la regla de quién se puede arrastrar no puede vivir tres veces.
   const blocked = !row.selectable;
   const chip = `<span class="symbol-set-state ${reasonEsc(row.state)}">${reasonEsc(row.state_label)}</span>`;
+  const relation = row.relation_label ? ` · ${reasonEsc(row.relation_label)}` : '';
+  const mark = kind === 'tree' ? `data-tree data-relation="${reasonEsc(row.relation)}"` : 'data-sibling';
   return `<label class="sibling-option${blocked ? ' sibling-done' : ''}">
-    <input type="checkbox" data-sibling="${index}" value="${reasonEsc(row.set_path)}"${blocked ? ' disabled' : ''}>
+    <input type="checkbox" ${mark} value="${reasonEsc(row.set_path)}"${blocked ? ' disabled' : ''}>
     <span><strong title="${reasonEsc(row.set_path)}">${reasonEsc(shortSetName(row.set_name))}</strong>
-    <small>${reasonEsc(row.timeframe || '—')}</small></span>${chip}
+    <small>${reasonEsc(row.timeframe || '—')}${relation}</small></span>${chip}
   </label>`;
+}
+
+/* El resto del árbol, aparte de los hermanos y plegado (decisión del usuario,
+ * 2026-12-22). No son la misma variante con una mutación de diferencia:
+ * comparten antepasado, y en AXI el árbol de un SALESFORCE H1 eran 330 sets.
+ * Por eso va agrupado por relación, con su cuenta, y nada sale marcado. */
+const TREE_GROUPS = {
+  parent: ['Padre', 'padre', 'padres'],
+  ancestor: ['Antecesores', 'antecesor', 'antecesores'],
+  child: ['Hijos', 'hijo', 'hijos'],
+  descendant: ['Descendientes', 'descendiente', 'descendientes'],
+  branch: ['Otras ramas del árbol', 'de otra rama', 'de otras ramas'],
+};
+
+function treeGroupMarkup(relation, rows) {
+  const free = rows.filter(row => row.selectable).length;
+  const done = rows.length - free ? ` · ${rows.length - free} ya excluido${rows.length - free === 1 ? '' : 's'}` : '';
+  return `<div class="sibling-tree-group">
+    <label class="sibling-tree-head"><input type="checkbox" data-tree-group="${relation}"${free ? '' : ' disabled'}>
+    <strong>${TREE_GROUPS[relation][0]}</strong><small>${rows.length}${done}</small></label>
+    ${rows.map(row => siblingRowMarkup(row, 'tree')).join('')}
+  </div>`;
+}
+
+function treeSectionMarkup(data) {
+  const rows = data.tree || [];
+  if (!rows.some(row => row.selectable)) return '';
+  const groups = Object.keys(TREE_GROUPS)
+    .map(relation => [relation, rows.filter(row => row.relation === relation)])
+    .filter(([, items]) => items.length);
+  const counts = groups.map(([relation, items]) => {
+    const [, one, many] = TREE_GROUPS[relation];
+    return `${items.length} ${items.length === 1 ? one : many}`;
+  }).join(' · ');
+  const root = data.tree_root ? `Todo sale de ${reasonEsc(shortSetName(data.tree_root))}. ` : '';
+  return `<details class="sibling-tree">
+    <summary>Resto del árbol: ${rows.length} más <small>${counts}</small></summary>
+    <p class="sibling-tree-note">${root}No son hermanos: comparten antepasado, a más de una mutación de distancia.
+    Márcalos sólo si lo que no funciona en ${reasonEsc(data.symbol)} es la estrategia entera y no esta variante.</p>
+    ${groups.map(([relation, items]) => treeGroupMarkup(relation, items)).join('')}
+  </details>`;
 }
 
 function siblingDialogNote(data, reasonCode) {
   const rows = data.siblings || [];
   const parent = data.seed_name ? `Salieron de ${reasonEsc(shortSetName(data.seed_name))}` : 'Salieron del mismo padre';
   const free = rows.filter(row => row.selectable).length;
-  const head = `${parent} y corren sobre ${reasonEsc(data.symbol)}.`;
+  const head = rows.length ? `${parent} y corren sobre ${reasonEsc(data.symbol)}.` : `No tiene hermanos en ${reasonEsc(data.symbol)}.`;
   const blocked = rows.length - free;
   const note = blocked
     ? ` Otro${blocked === 1 ? '' : 's'} ${blocked} ya está${blocked === 1 ? '' : 'n'} excluido${blocked === 1 ? '' : 's'} y sale${blocked === 1 ? '' : 'n'} sin casilla, con su motivo.`
@@ -210,6 +253,8 @@ function siblingDialogNote(data, reasonCode) {
 }
 
 function siblingDialogMarkup(data, reasonCode, setName) {
+  const free = data.siblings.some(row => row.selectable);
+  const title = data.siblings.length ? `<p class="sibling-section">Hermanos · ${data.siblings.length}</p>` : '';
   return `
     <div class="dialog-head">
       <div><p class="eyebrow">HERMANOS DE LA ESTRATEGIA</p><h2>¿Caen también sus hermanos?</h2></div>
@@ -218,11 +263,12 @@ function siblingDialogMarkup(data, reasonCode, setName) {
     <p class="subtitle">${siblingDialogNote(data, reasonCode)}</p>
     <div class="sibling-toolbar">
       <span>Excluyendo <strong>${reasonEsc(shortSetName(setName))}</strong></span>
-      <span><button type="button" class="secondary" data-sibling-all${data.siblings.some(row => row.selectable) ? '' : ' disabled'}>Todos</button>
-      <button type="button" class="secondary" data-sibling-none${data.siblings.some(row => row.selectable) ? '' : ' disabled'}>Ninguno</button></span>
+      <span><button type="button" class="secondary" data-sibling-all${free ? '' : ' disabled'}>Todos los hermanos</button>
+      <button type="button" class="secondary" data-sibling-none>Ninguno</button></span>
     </div>
     <form method="dialog" class="sibling-options">
-      ${data.siblings.map(siblingRowMarkup).join('')}
+      ${title}${data.siblings.map(row => siblingRowMarkup(row)).join('')}
+      ${treeSectionMarkup(data)}
       <div class="reason-actions">
         <button type="button" class="secondary" data-sibling-cancel>Cancelar</button>
         <button type="button" class="danger" data-sibling-confirm>Excluir sólo ésta</button>
@@ -230,7 +276,27 @@ function siblingDialogMarkup(data, reasonCode, setName) {
     </form>`;
 }
 
-/* Devuelve las rutas elegidas (puede ser []), o null si se cancela. */
+/* El botón dice lo que va a pasar, y separa hermanas del árbol: «cinco» no es
+ * lo mismo si son cinco variantes que si son cinco ramas de otra generación. */
+function siblingConfirmText(siblings, tree) {
+  const parts = [
+    siblings ? `${siblings} hermana${siblings === 1 ? '' : 's'}` : '',
+    tree ? `${tree} del árbol` : '',
+  ].filter(Boolean);
+  if (!parts.length) return 'Excluir sólo ésta';
+  return parts.length === 1 ? `Excluir ésta y ${parts[0]}` : `Excluir ésta, ${parts[0]} y ${parts[1]}`;
+}
+
+function syncTreeGroups(dialog) {
+  dialog.querySelectorAll('input[data-tree-group]:not(:disabled)').forEach(head => {
+    const items = Array.from(dialog.querySelectorAll(`input[data-tree][data-relation="${head.dataset.treeGroup}"]:not(:disabled)`));
+    const marked = items.filter(input => input.checked).length;
+    head.checked = marked > 0 && marked === items.length;
+    head.indeterminate = marked > 0 && marked < items.length;
+  });
+}
+
+/* Devuelve {siblings, tree} con las rutas elegidas, o null si se cancela. */
 function openSiblingDialog(data, reasonCode, setName) {
   let dialog = document.querySelector('#exclusion-sibling-dialog');
   if (!dialog) {
@@ -241,20 +307,24 @@ function openSiblingDialog(data, reasonCode, setName) {
   }
   dialog.innerHTML = siblingDialogMarkup(data, reasonCode, setName);
   const inputs = Array.from(dialog.querySelectorAll('input[data-sibling]:not(:disabled)'));
+  const treeInputs = Array.from(dialog.querySelectorAll('input[data-tree]:not(:disabled)'));
   const confirm = dialog.querySelector('[data-sibling-confirm]');
-  const chosen = () => inputs.filter(input => input.checked).map(input => input.value);
-  // El botón dice lo que va a pasar: sin esto, «Excluir» con cero marcados y
-  // «Excluir» con cuatro son el mismo cartel para dos cosas muy distintas.
+  const picked = list => list.filter(input => input.checked).map(input => input.value);
   const refresh = () => {
-    const count = chosen().length;
-    confirm.textContent = count ? `Excluir ésta y ${count} hermana${count === 1 ? '' : 's'}` : 'Excluir sólo ésta';
+    syncTreeGroups(dialog);
+    confirm.textContent = siblingConfirmText(picked(inputs).length, picked(treeInputs).length);
   };
-  inputs.forEach(input => input.addEventListener('change', refresh));
+  [...inputs, ...treeInputs].forEach(input => input.addEventListener('change', refresh));
+  dialog.querySelectorAll('input[data-tree-group]').forEach(head => head.addEventListener('change', () => {
+    treeInputs.filter(input => input.dataset.relation === head.dataset.treeGroup)
+      .forEach(input => { input.checked = head.checked; });
+    refresh();
+  }));
   dialog.querySelector('[data-sibling-all]').onclick = () => {
     inputs.forEach(input => { input.checked = true; }); refresh();
   };
   dialog.querySelector('[data-sibling-none]').onclick = () => {
-    inputs.forEach(input => { input.checked = false; }); refresh();
+    [...inputs, ...treeInputs].forEach(input => { input.checked = false; }); refresh();
   };
   refresh();
   return new Promise(resolve => {
@@ -263,7 +333,7 @@ function openSiblingDialog(data, reasonCode, setName) {
     dialog.querySelectorAll('[data-sibling-cancel]').forEach(button => {
       button.onclick = () => { answer = null; dialog.close(); };
     });
-    confirm.onclick = () => { answer = chosen(); dialog.close(); };
+    confirm.onclick = () => { answer = {siblings: picked(inputs), tree: picked(treeInputs)}; dialog.close(); };
     dialog.addEventListener('close', finish);
     dialog.showModal();
   });
@@ -284,16 +354,20 @@ async function planReasonAndSiblings({setPath, setName, title, detail} = {}) {
   } catch (error) {
     return {reasonCode, siblings: []};
   }
-  if (!data || !(data.siblings || []).some(row => row.selectable)) {
+  const offered = rows => (rows || []).some(row => row.selectable);
+  if (!data || !(offered(data.siblings) || offered(data.tree))) {
     // La ventana sólo sale si hay algún hermano que arrastrar. Los que
     // suspendieron una etapa ya no llegan (el servidor los quita), y una
     // ventana con sólo hermanos ya excluidos no pide ninguna decisión:
     // el usuario la vio el 2026-12-21 con cuatro USDJPY suspendidos en Final
-    // Tick y ninguna casilla, y era un paso de más.
+    // Tick y ninguna casilla, y era un paso de más. El árbol cuenta igual:
+    // sin hermanos libres puede quedar alguien del árbol que decidir.
     return {reasonCode, siblings: []};
   }
-  const siblings = await openSiblingDialog(data, reasonCode, setName || data.set_name);
-  return siblings === null ? null : {reasonCode, siblings};
+  const chosen = await openSiblingDialog(data, reasonCode, setName || data.set_name);
+  // `siblings` lleva todas las rutas que caen; `treeCount` sólo sirve al aviso.
+  return chosen === null ? null
+    : {reasonCode, siblings: [...chosen.siblings, ...chosen.tree], treeCount: chosen.tree.length};
 }
 
 /* Sets recién guardados que el bróker ya tenía excluidos: entran, pero avisando. */
@@ -406,10 +480,11 @@ function sharedOutcomeNote(results, exclude = true) {
 
 /* Cuántas han caído, para el aviso final. */
 function exclusionCountNote(plan) {
-  const siblings = plan.siblings.length
-    ? ` Con ${plan.siblings.length} hermana${plan.siblings.length === 1 ? '' : 's'}.`
-    : '';
-  return siblings + sharedOutcomeNote(plan.shared || []);
+  const tree = plan.treeCount || 0;
+  const count = plan.siblings.length - tree;
+  const parts = [count ? `${count} hermana${count === 1 ? '' : 's'}` : '', tree ? `${tree} del árbol` : '']
+    .filter(Boolean);
+  return (parts.length ? ` Con ${parts.join(' y ')}.` : '') + sharedOutcomeNote(plan.shared || []);
 }
 
 /* Un miembro de un portafolio guardado que ya está excluido.
