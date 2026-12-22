@@ -41,6 +41,7 @@ from .portfolio_saved import (
     _saved_risk_targets,
     _stored_metrics,
     _update_recalculated_row,
+    annotate_previous_lots,
 )
 from .portfolio_schema import _table_exists
 from .portfolio_shared import annotate_exclusions
@@ -185,6 +186,7 @@ class PortfolioSourceSavedMixin:
             selected["history"] = manual_history_summary(self.project, selected["members"], portfolio_id)
         annotate_exclusions(self, selected)
         with self.connect() as conn:
+            annotate_previous_lots(conn, selected)
             versions = [dict(item) for item in conn.execute(
                 "select id,version_no,created_at,reason from portfolio_versions where portfolio_id=? order by version_no desc",
                 (portfolio_id,),

@@ -42,6 +42,34 @@ def _saved_member_rows(conn: sqlite3.Connection, portfolio_id: int) -> list[dict
     return members
 
 
+def annotate_previous_lots(conn: sqlite3.Connection, portfolio: dict[str, Any]) -> None:
+    """Pone en cada miembro el lote que tenía en el portafolio del que sale.
+
+    El padre es el de `revision.source_id`: la base de un arreglo o de una
+    mejora. Una estrategia que el padre no tenía queda con `None`, que la
+    tabla enseña como nueva. Si el padre es un paquete, manda la fila de la
+    misma variante, o la del modo del hijo, que es la que se mejoró o arregló
+    (`_selected_variant_detail`); sin ninguna, sólo vale un lote que sea el
+    mismo en todas.
+    """
+    parent = safe_int((portfolio.get("revision") or {}).get("source_id"))
+    portfolio["previous_portfolio_id"] = parent if parent > 0 else None
+    if parent <= 0:
+        return
+    mode = str(portfolio.get("portfolio_type") or "")
+    by_variant: dict[tuple[str, str], float] = {}
+    by_set: dict[str, set[float]] = {}
+    for raw in _saved_member_rows(conn, parent):
+        set_id, lot = str(raw.get("set_id") or ""), float(raw.get("lot") or 0)
+        by_variant[(str(raw.get("variant_key") or ""), set_id)] = lot
+        by_set.setdefault(set_id, set()).add(round(lot, 6))
+    for member in portfolio.get("members") or []:
+        key = (str(member.get("variant_key") or ""), str(member.get("set_id") or ""))
+        lots = by_set.get(key[1], set())
+        unique = next(iter(lots)) if len(lots) == 1 else None
+        member["previous_lot"] = by_variant.get(key, by_variant.get((mode, key[1]), unique))
+
+
 def _saved_portfolio_row(row: Any, value: Callable[..., Any], portfolio_scope: str) -> dict[str, Any]:
     """Una fila de `portfolios` como la espera el listado, con tipos ya fijados."""
     try:
