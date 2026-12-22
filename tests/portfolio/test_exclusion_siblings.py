@@ -11,6 +11,7 @@ al `manager_node_runtime/` de ningún agente.
 from __future__ import annotations
 
 import contextlib
+import json
 import sqlite3
 import sys
 import unittest
@@ -59,6 +60,73 @@ def with_siblings(memory: Path) -> None:
                 (identifier, f"reports/{identifier}_ohlc.html", f"reports/{identifier}_tick.html"),
             )
         conn.commit()
+
+
+def _fingerprint(identifier: int) -> str:
+    return f"{identifier:064x}"
+
+
+def with_guided_batches(source, memory: Path) -> None:
+    """Los mismos hijos, pero nacidos de lotes guiados como los de AXI.
+
+    Cada hijo trae su propia copia del padre (`<huella>.parent.set`), así que
+    `seed_path` ya no coincide entre hermanos. El padre de verdad es el
+    candidato 50, y el hijo 4 salió de él en otro lote. El 7 es del mismo
+    símbolo y está en el pool, pero su padre es el 51.
+    """
+    with_siblings(memory)
+    batches = Path(source.project) / "outputs" / "guided_batches"
+    lots = {"a" * 64: {1: 50, 3: 50, 5: 50, 6: 50, 7: 51}, "b" * 64: {4: 50}}
+    with contextlib.closing(sqlite3.connect(memory)) as conn:
+        conn.execute(
+            "insert into candidates(id,set_path,symbol,target_symbol,period,family,status,score,accepted)"
+            " values(50,'sets/padre_guiado.set','EURUSD','EURUSD','H1','f','accepted',95.0,1),"
+            " (7,'sets/primo.set','EURUSD','EURUSD','H1','f','accepted',87.0,1)"
+        )
+        conn.execute("insert into candidate_robustness values(7,'r','accepted',80.0,1,'2026-08-01')")
+        conn.execute("insert into candidate_final_tick values(7,'r','2020.01.01','2026.06.30','accepted',1,'x')")
+        conn.execute("insert into candidate_final_tick_6m values(7,'o','t','2026.01.01','2026.06.30','accepted',1,'x')")
+        for lot, parents in lots.items():
+            folder = batches / lot
+            folder.mkdir(parents=True)
+            for identifier in parents:
+                conn.execute(
+                    "update candidates set seed_path=? where id=?",
+                    (f"F:\\TRADING\\agente\\outputs\\guided_batches\\{lot}\\"
+                     f"{_fingerprint(identifier)}.parent.set", identifier),
+                )
+            (folder / "batch.json").write_text(json.dumps({"candidates": [
+                {"fingerprint": _fingerprint(identifier), "parent_candidate_id": parent}
+                for identifier, parent in parents.items()
+            ]}), encoding="utf-8")
+            (folder / "run.json").write_text(json.dumps({"candidate_ids": {
+                _fingerprint(identifier): identifier for identifier in parents
+            }}), encoding="utf-8")
+        conn.commit()
+
+
+class GuidedSiblingTests(unittest.TestCase):
+    def test_guided_siblings_come_from_the_real_parent_not_the_copy(self) -> None:
+        with broker_project() as (source, memory):
+            with_guided_batches(source, memory)
+
+            result = source.sibling_candidates({"set_path": "sets/a.set"})
+
+            # a_v3 nació del mismo padre en otro lote; el primo es de otro
+            # padre; a_v4 es de otro símbolo y a_v5 suspendió.
+            self.assertEqual(
+                sorted(row["set_name"] for row in result["siblings"]), ["a_v2.set", "a_v3.set"],
+            )
+            self.assertEqual(result["seed_name"], "padre_guiado.set")
+
+    def test_a_missing_batch_manifest_offers_no_invented_siblings(self) -> None:
+        with broker_project() as (source, memory):
+            with_guided_batches(source, memory)
+            (Path(source.project) / "outputs" / "guided_batches" / ("a" * 64) / "batch.json").unlink()
+
+            result = source.sibling_candidates({"set_path": "sets/a.set"})
+
+            self.assertEqual(result["siblings"], [])
 
 
 class SiblingCandidateTests(unittest.TestCase):

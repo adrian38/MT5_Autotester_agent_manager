@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 from typing import Any
@@ -26,6 +27,68 @@ def _set_basename(value: Any) -> str:
     los dos separadores, así que sirve para las dos formas.
     """
     return PureWindowsPath(str(value or "").strip()).name
+
+
+GUIDED_PARENT_SUFFIX = ".parent.set"
+
+
+def _guided_parent_copy(seed_path: str, project: Path) -> tuple[Path, str] | None:
+    """La carpeta del lote y la huella del hijo, si la semilla es de un lote guiado.
+
+    Un lote guiado no apunta al padre: deja **una copia por hijo**, llamada
+    como el hijo (`guided_batches/<lote>/<huella>.parent.set`). Con eso
+    `candidates.seed_path` es distinto en cada candidato guiado y buscar
+    hermanos por esa ruta no encontraba nunca a ninguno. Se vio en AXI el
+    2026-12-22: nueve SALESFORCE H1 del mismo árbol excluidos uno a uno, cada
+    uno en su portafolio, sin que el diálogo ofreciera a sus hermanos.
+    """
+    name = _set_basename(seed_path)
+    if not name.casefold().endswith(GUIDED_PARENT_SUFFIX):
+        return None
+    batch = Path(_resolve_source_path(seed_path, project)).parent
+    if batch.parent.name.casefold() != "guided_batches":
+        return None
+    return batch, name[: -len(GUIDED_PARENT_SUFFIX)].casefold()
+
+
+def _read_json(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _guided_children(batch: Path, fingerprint: str) -> tuple[int, list[int]]:
+    """El candidato padre de verdad y los identificadores de todos sus hijos.
+
+    El padre sale de `batch.json` (`parent_candidate_id`) y el identificador de
+    cada hijo del `run.json` de su lote, que es quien le dio número en la
+    memoria. Se recorren todos los lotes porque el mismo padre se explora en
+    varios: en AXI, 107 de 337 padres guiados aparecen en más de uno.
+    """
+    origin = next((
+        item for item in _read_json(batch / "batch.json").get("candidates") or []
+        if str(item.get("fingerprint") or "").casefold() == fingerprint
+    ), {})
+    parent_id = safe_int(origin.get("parent_candidate_id"), 0)
+    if parent_id <= 0:
+        return 0, []
+    children: list[int] = []
+    for folder in sorted(batch.parent.iterdir()):
+        matched = [
+            str(item.get("fingerprint") or "").casefold()
+            for item in _read_json(folder / "batch.json").get("candidates") or []
+            if safe_int(item.get("parent_candidate_id"), 0) == parent_id
+        ]
+        if not matched:
+            continue
+        numbers = {
+            str(key).casefold(): safe_int(value, 0)
+            for key, value in (_read_json(folder / "run.json").get("candidate_ids") or {}).items()
+        }
+        children.extend(numbers[key] for key in matched if numbers.get(key, 0) > 0)
+    return parent_id, children
 
 
 class PortfolioSourceQuarantineMixin:
@@ -91,10 +154,33 @@ class PortfolioSourceQuarantineMixin:
             "timeframe": str(row.get("period") or ""),
         }
 
+    def _seed_children_rows(self, conn: Any, seed_path: str) -> tuple[list[dict[str, Any]], str]:
+        """Las filas de `candidates` del mismo padre y el nombre de ese padre.
+
+        Del lote guiado el padre es un candidato (`parent_candidate_id`), y se
+        enseña su set y no la copia `<huella>.parent.set`, que no dice nada. Si
+        el lote ya no está en disco se cae a la ruta, que sólo se encuentra a sí
+        misma: mejor no ofrecer hermanos que inventarlos.
+        """
+        guided = _guided_parent_copy(seed_path, self.project)
+        parent_id, ids = _guided_children(*guided) if guided else (0, [])
+        if ids:
+            cursor = conn.execute(
+                "select * from candidates where id in (select value from json_each(?))",
+                (json.dumps(ids),),
+            )
+            parent = conn.execute("select set_path from candidates where id=?", (parent_id,)).fetchone()
+            seed_name = _set_basename(parent[0]) if parent else ""
+        else:
+            cursor = conn.execute("select * from candidates where seed_path=?", (seed_path,))
+            seed_name = _set_basename(seed_path)
+        names = [str(column[0]) for column in cursor.description]
+        return [dict(zip(names, values)) for values in cursor.fetchall()], seed_name
+
     def _children_of_seed(
         self, memory: Path, seed_path: str, symbol_key: str, origin_id: Any,
-    ) -> list[dict[str, Any]]:
-        """Los candidatos nacidos de esa semilla para ese símbolo, crudos.
+    ) -> tuple[list[dict[str, Any]], str]:
+        """Los candidatos nacidos de ese padre para ese símbolo, crudos.
 
         La lista NO puede salir de `candidate_rows`: un hermano al que ya se le
         aplicó un veredicto perdió sus etapas y no está ahí, y es precisamente el
@@ -106,10 +192,8 @@ class PortfolioSourceQuarantineMixin:
         """
         with self.connect_memory(Path(memory).absolute()) as conn:
             if not _table_exists(conn, "candidates"):
-                return []
-            cursor = conn.execute("select * from candidates where seed_path=?", (seed_path,))
-            names = [str(column[0]) for column in cursor.description]
-            rows = [dict(zip(names, values)) for values in cursor.fetchall()]
+                return [], _set_basename(seed_path)
+            rows, seed_name = self._seed_children_rows(conn, seed_path)
         children: list[dict[str, Any]] = []
         for row in rows:
             # El origen se descarta por identificador y no por ruta: la del pool
@@ -124,7 +208,7 @@ class PortfolioSourceQuarantineMixin:
             if portfolio_symbol_key(display) != symbol_key:
                 continue
             children.append({**row, "display_symbol": display})
-        return children
+        return children, seed_name
 
     def _describe_sibling(
         self,
@@ -169,7 +253,9 @@ class PortfolioSourceQuarantineMixin:
 
         «Hermano» es lo que el agente llama descendencia de una misma semilla,
         `candidates.seed_path` idéntico; en el nombre del set son las variantes
-        `v###` de un mismo `g###_s###`. Se acota al símbolo **a propósito**:
+        `v###` de un mismo `g###_s###`. En un lote guiado esa ruta es una copia
+        por hijo y el padre es el `parent_candidate_id` de su `batch.json`: ver
+        `_guided_parent_copy`. Se acota al símbolo **a propósito**:
         un mismo padre explora varios —`EBAY_H4_GOLD_XAUUSD_H4_GOLD_…` sale de
         un padre XAUUSD—, y arrastrar a ésos por lo que hizo el oro sería otra
         decisión, no la que se está tomando.
@@ -199,7 +285,7 @@ class PortfolioSourceQuarantineMixin:
             # que no se inventa parentesco ninguno y se excluye sólo ésta.
             return result
         memory = Path(str(origin.get("source_memory_path") or self.memory)).absolute()
-        children = self._children_of_seed(
+        children, result["seed_name"] = self._children_of_seed(
             memory, seed_path, portfolio_symbol_key(symbol), origin.get("source_candidate_id"),
         )
         quarantine = {

@@ -101,6 +101,19 @@ Decisiones que no son obvias y que conviene no deshacer sin motivo:
   `USDJPY_H1_…_117a2714_g002_s028_v009.set` en AXI, todos suspendidos en Final
   Tick continuo por la diferencia OHLC/tick (tres por profit factor, uno por
   drawdown), y preguntó por qué se enseñaban: no se deberían haber visto.
+- **En un lote guiado el padre no está en `seed_path`** (2026-12-22). El lote
+  deja una copia del padre **por hijo**, llamada como el hijo
+  (`outputs/guided_batches/<lote>/<huella>.parent.set`), así que esa ruta es
+  distinta en cada candidato guiado y la búsqueda por ella no encontraba nunca
+  hermanos. El padre de verdad es el `parent_candidate_id` del `batch.json` del
+  lote, y el número de cada hijo en la memoria sale de su `run.json`
+  (`candidate_ids`). Se recorren todos los lotes: el mismo padre se explora en
+  varios (107 de 337 padres guiados de AXI). Si falta el manifiesto, no se
+  ofrecen hermanos. Lo vio el usuario en AXI: nueve SALESFORCE H1 distintos,
+  de los portafolios 114 a 122, excluidos uno a uno por `ohlc_mismatch`, todos
+  del árbol del candidato 67640, sin que el diálogo ofreciera a ninguno. Lo
+  resuelve `_guided_parent_copy` en `portfolio_source_quarantine.py`, y el
+  diálogo enseña el set del padre en vez de la copia.
 
 Y nada de esto toca al nodo: cada hermano elegido se excluye con la llamada
 `exclude` de siempre y el mismo `reason_code`, así que **no hay port**. La ruta
