@@ -84,8 +84,14 @@ class PortfolioCoordinatorSavedMixin:
             if str(job.get("save_request_id") or "") != str(request_id):
                 raise ValueError("La confirmación no corresponde a la propuesta pendiente")
             self.proposals.pop(key, None)
+            log_path = job.get("log_path") or job.get("last_log_path")
+            # El panel sigue mostrando este log: sin progreso caía en «Preparando
+            # cálculo» y lo guardado parecía un cálculo colgado en su última etapa.
+            stage_total = job.get("stage_total")
             self.jobs[key] = {"status": "idle", "operation": "generate", "last_saved_id": portfolio_id,
-                              "last_log_path": job.get("log_path") or job.get("last_log_path")}
+                              "last_log_path": log_path, "progress": f"Guardado como portafolio #{portfolio_id}",
+                              "stage": stage_total, "stage_total": stage_total}
+        self._append_job_log(str(log_path or ""), f"GUARDADO como portafolio #{portfolio_id}")
         # El nodo acaba de escribir la fila en su memoria; la copia que lee el
         # manager sigue siendo la anterior y la lista se repinta justo despues
         # del guardado, asi que sin esto el portafolio recien confirmado no

@@ -181,6 +181,7 @@ from .portfolio_coordinator_core import (
     scope_stage_count,
 )
 from .portfolio_coordinator_manual_check import PortfolioCoordinatorManualCheckMixin
+from .portfolio_job_notices import manual_check_log_line
 from .portfolio_coordinator_saved import PortfolioCoordinatorSavedMixin
 from .portfolio_coordinator_shared import PortfolioCoordinatorSharedMixin
 from .portfolio_source import PortfolioSource
@@ -306,6 +307,25 @@ class PortfolioCoordinator(
     PortfolioCoordinatorManualCheckMixin,
 ):
 
+    def _report_completion(
+        self, source: PortfolioSource, operation: str, portfolio_id: int | None,
+        proposal_count: int, automatic_save: dict[str, Any] | None, log_path: str,
+    ) -> None:
+        """Cierra el log con lo que pasó después de la última etapa y avisa al nodo.
+
+        Sin estas líneas el log acababa en «4/5 · Buscando…» y el cálculo
+        terminado y guardado parecía colgado.
+        """
+        saved = bool(automatic_save and automatic_save.get("status") == "saved")
+        manual_check = (automatic_save or {}).get("manual_check") if saved else None
+        if isinstance(manual_check, dict):
+            self._append_job_log(log_path, manual_check_log_line(manual_check))
+        source.notify(
+            f"Portfolio Builder {operation} listo en {source.broker}/{source.account}: "
+            f"{proposal_count} propuesta(s)" + (f" para portafolio #{portfolio_id}" if portfolio_id else "")
+            + (f" · guardado automáticamente como #{automatic_save['portfolio_id']}" if saved else "")
+        )
+
     def _worker(
         self, node_id: str, scope: str, settings: dict[str, Any], operation: str = "generate", portfolio_id: int | None = None
     ) -> None:
@@ -341,15 +361,10 @@ class PortfolioCoordinator(
             )
             raise_if_cancelled()
             self._mark_job_completed(key, availability, proposals)
+            self._append_job_log(str(log_path), f"Propuestas listas · {len(proposals)} propuesta(s)")
             automatic_save = self.automatic_save_completed(node_id, scope, settings)
-            saved_text = (
-                f" · guardado automáticamente como #{automatic_save['portfolio_id']}"
-                if automatic_save and automatic_save.get("status") == "saved" else ""
-            )
-            source.notify(
-                f"Portfolio Builder {operation} listo en {source.broker}/{source.account}: "
-                f"{len(proposals)} propuesta(s)" + (f" para portafolio #{portfolio_id}" if portfolio_id else "")
-                + saved_text
+            self._report_completion(
+                source, operation, portfolio_id, len(proposals), automatic_save, str(log_path),
             )
         except PortfolioCalculationCancelled:
             self._mark_job_stopped(key)

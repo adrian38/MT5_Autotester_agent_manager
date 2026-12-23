@@ -97,8 +97,14 @@ function stageFromProgress(job = {}) {
   visualStage = Math.max(visualStage, Number(job.stage || 0));
   const explicit = String(job.progress || '').match(/^(\d+)\/(\d+)\s*[·-]/);
   if (explicit) visualStage = Math.max(visualStage, Number(explicit[1]));
-  if (job.status === 'completed') visualStage = stageCount;
+  if (calculationDone(job)) visualStage = stageCount;
   return Math.min(visualStage, stageCount);
+}
+
+// Guardar deja el trabajo en «idle» con el log a la vista: sigue siendo un
+// cálculo terminado, no uno parado en su última etapa.
+function calculationDone(job = {}) {
+  return job.status === 'completed' || Boolean(job.last_saved_id);
 }
 
 function renderCalculationMonitor(job = {}) {
@@ -111,8 +117,8 @@ function renderCalculationMonitor(job = {}) {
   document.querySelector('#stage-count').textContent = `${stage} / ${Number(job.stage_total || stageCount)}`;
   document.querySelectorAll('#stage-list [data-stage]').forEach(item => {
     const value = Number(item.dataset.stage);
-    item.classList.toggle('completed', value < stage || job.status === 'completed');
-    item.classList.toggle('current', value === stage && job.status !== 'completed');
+    item.classList.toggle('completed', value < stage || calculationDone(job));
+    item.classList.toggle('current', value === stage && !calculationDone(job));
     item.classList.toggle('failed', value === stage && job.status === 'failed');
   });
 }

@@ -102,3 +102,18 @@ def job_notice(scope: str, job: Mapping[str, Any]) -> dict[str, Any] | None:
         "portfolio_id": portfolio_id,
         "link_text": "Ver propuestas" if status == "completed" else "Ver el cálculo",
     }
+
+
+MANUAL_CHECK_LOG_LINES = {
+    "started": "Comprobación manual iniciada en el agente",
+    "queued": "Comprobación manual encolada en el agente",
+    "skipped": "Comprobación manual omitida: no había estrategias nuevas",
+}
+
+
+def manual_check_log_line(outcome: Mapping[str, Any]) -> str:
+    """La línea del log para la comprobación que se encadenó al guardado."""
+    status = str(outcome.get("status") or "")
+    if status in MANUAL_CHECK_LOG_LINES:
+        return MANUAL_CHECK_LOG_LINES[status]
+    return f"ERROR comprobación manual · {outcome.get('error') or status or 'sin detalle'}"

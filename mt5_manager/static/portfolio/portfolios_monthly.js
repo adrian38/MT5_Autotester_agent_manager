@@ -91,8 +91,14 @@ function stageFromProgress(job = {}) {
   else if (/report/i.test(message)) visualStage = Math.max(visualStage, 3);
   else if (/filtr|grupo/i.test(message)) visualStage = Math.max(visualStage, 2);
   else if (/candidat|leyendo/i.test(message)) visualStage = Math.max(visualStage, 1);
-  if (job.status === 'completed') visualStage = 6;
+  if (calculationDone(job)) visualStage = 6;
   return visualStage;
+}
+
+// Guardar deja el trabajo en «idle» con el log a la vista: sigue siendo un
+// cálculo terminado, no uno parado en su última etapa.
+function calculationDone(job = {}) {
+  return job.status === 'completed' || Boolean(job.last_saved_id);
 }
 
 function renderMonthlyMonitor(job = {}) {
@@ -105,8 +111,8 @@ function renderMonthlyMonitor(job = {}) {
   document.querySelector('#monthly-stage-count').textContent = `${stage} / 6`;
   document.querySelectorAll('#monthly-stage-list [data-stage]').forEach(item => {
     const value = Number(item.dataset.stage);
-    item.classList.toggle('completed', value < stage || job.status === 'completed');
-    item.classList.toggle('current', value === stage && job.status !== 'completed');
+    item.classList.toggle('completed', value < stage || calculationDone(job));
+    item.classList.toggle('current', value === stage && !calculationDone(job));
     item.classList.toggle('failed', value === stage && job.status === 'failed');
   });
   const progressBar = document.querySelector('#builder-progress .progress-track span');
